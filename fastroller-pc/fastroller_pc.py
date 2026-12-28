@@ -1,0 +1,910 @@
+#!/usr/bin/env python3
+"""
+Fastroller PC Receiver (ViGEmBus + Win32 SendInput)
+
+Connects to Fastroller / DroidPad Android app over USB (ADB) or Wi-Fi
+using the binary DPAD TCP protocol (port 3141) with TCP_NODELAY and
+feeds:
+  - Joystick mode  -> ViGEmBus virtual Xbox 360 controller (vgamepad)
+  - Mouse mode     -> Win32 SendInput (relative mouse / trackpad)
+  - AbsMouse mode  -> Win32 SendInput (absolute virtual desktop pointer)
+  - Slideshow mode -> Win32 SendInput (keystrokes)
+"""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+from ctypes import wintypes
+import math
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
+
+# Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
+MODE_JS = 1
+MODE_ABSMOUSE = 2
+MODE_MOUSE = 3
+MODE_SLIDE = 4
+
+HEADER_FLAG_HAS_ACCEL = 0x1
+HEADER_FLAG_HAS_GYRO = 0x2
+HEADER_FLAG_STOP = 0x4
+
+ITEM_FLAG_BUTTON = 0x1
+ITEM_FLAG_TOGGLE_BUTTON = 0x2 | ITEM_FLAG_BUTTON
+ITEM_FLAG_SLIDER = 0x4
+ITEM_FLAG_TRACKPAD = 0x8
+ITEM_FLAG_HAS_X_AXIS = 0x10
+ITEM_FLAG_HAS_Y_AXIS = 0x20
+ITEM_FLAG_IS_RESET = 0x40
+ITEM_FLAG_IS_PEDAL = 0x80
+
+HEADER_STRUCT = struct.Struct(">4sII10f")
+HEADER_SIZE = HEADER_STRUCT.size  # 52 bytes
+ELEMENT_STRUCT = struct.Struct(">Iiii")
+ELEMENT_SIZE = ELEMENT_STRUCT.size  # 16 bytes
+
+SLIDER_TOT = 16384.0
+AXIS_SIZE = 32767.0
+GAMMA_CONST = 6.0
+
+DEFAULT_ADB_PATHS = (
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "adb", "adb.exe"),
+    r"C:\Program Files\DroidPad\data\adb\adb.exe",
+    r"C:\Program Files (x86)\DroidPad\data\adb\adb.exe",
+)
+
+
+# ---------------------------------------------------------------------------
+# Win32 SendInput (64-bit / 32-bit safe)
+# ---------------------------------------------------------------------------
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_MIDDLEDOWN = 0x0020
+MOUSEEVENTF_MIDDLEUP = 0x0040
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+MOUSEEVENTF_ABSOLUTE = 0x8000
+
+KEYEVENTF_KEYUP = 0x0002
+
+VK_UP = 0x26
+VK_DOWN = 0x28
+VK_HOME = 0x24
+VK_END = 0x23
+VK_ESCAPE = 0x1B
+VK_F5 = 0x74
+
+ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD),
+        ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [
+        ("mi", MOUSEINPUT),
+        ("ki", KEYBDINPUT),
+        ("hi", HARDWAREINPUT),
+    ]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [
+        ("type", wintypes.DWORD),
+        ("u", _INPUT_UNION),
+    ]
+
+
+_SendInput = ctypes.windll.user32.SendInput
+_SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+_SendInput.restype = wintypes.UINT
+
+
+class WinMouseKeyboard:
+    def __init__(self) -> None:
+        self.prev_buttons = (False, False, False)
+        self.prev_abs: Optional[Tuple[int, int]] = None
+        self.key_states: dict[int, bool] = {}
+
+    def _send_events(self, events: List[INPUT]) -> None:
+        if not events:
+            return
+        arr = (INPUT * len(events))(*events)
+        _SendInput(len(events), arr, ctypes.sizeof(INPUT))
+
+    def _button_flags(self, left: bool, middle: bool, right: bool) -> int:
+        pl, pm, pr = self.prev_buttons
+        flags = 0
+        if left != pl:
+            flags |= MOUSEEVENTF_LEFTDOWN if left else MOUSEEVENTF_LEFTUP
+        if middle != pm:
+            flags |= MOUSEEVENTF_MIDDLEDOWN if middle else MOUSEEVENTF_MIDDLEUP
+        if right != pr:
+            flags |= MOUSEEVENTF_RIGHTDOWN if right else MOUSEEVENTF_RIGHTUP
+        self.prev_buttons = (left, middle, right)
+        return flags
+
+    def send_mouse(self, dx: int, dy: int, left: bool, middle: bool, right: bool, wheel_clicks: int) -> None:
+        events: List[INPUT] = []
+        bflags = self._button_flags(left, middle, right)
+        if bflags:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, bflags, 0, 0))))
+        if wheel_clicks:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, wheel_clicks * 120, MOUSEEVENTF_WHEEL, 0, 0))))
+        if dx or dy:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dx, dy, 0, MOUSEEVENTF_MOVE, 0, 0))))
+        self._send_events(events)
+
+    def send_abs_mouse(self, x: int, y: int, left: bool, middle: bool, right: bool, wheel_clicks: int) -> None:
+        events: List[INPUT] = []
+        bflags = self._button_flags(left, middle, right)
+        if bflags:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, bflags, 0, 0))))
+        if wheel_clicks:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, wheel_clicks * 120, MOUSEEVENTF_WHEEL, 0, 0))))
+        pos = (max(0, min(65535, x)), max(0, min(65535, y)))
+        if pos != self.prev_abs:
+            events.append(
+                INPUT(
+                    type=INPUT_MOUSE,
+                    u=_INPUT_UNION(
+                        mi=MOUSEINPUT(pos[0], pos[1], 0, MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK, 0, 0)
+                    ),
+                )
+            )
+            self.prev_abs = pos
+        self._send_events(events)
+
+    def send_keys(self, key_map: List[Tuple[int, bool]]) -> None:
+        events: List[INPUT] = []
+        for vk, down in key_map:
+            if self.key_states.get(vk, False) == down:
+                continue
+            self.key_states[vk] = down
+            flags = 0 if down else KEYEVENTF_KEYUP
+            events.append(INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(vk, 0, flags, 0, 0))))
+        self._send_events(events)
+
+
+# ---------------------------------------------------------------------------
+# Protocol parsing
+# ---------------------------------------------------------------------------
+@dataclass
+class FrameData:
+    axes: List[float] = field(default_factory=list)        # normalized [-1, 1]
+    pedals: List[float] = field(default_factory=list)      # normalized [0, 1] spring-return pedals (LT/RT)
+    touchpad: List[int] = field(default_factory=list)      # raw trackpad units
+    buttons: List[bool] = field(default_factory=list)
+    contains_accel: bool = False
+    contains_gyro: bool = False
+    gyro_raw: float = 0.0
+    reset: bool = False
+    stopped: bool = False
+
+
+@dataclass
+class LiveConfig:
+    steering_mode: str = "accel"   # "accel" or "gyro"
+    tilt_angle: float = 120.0
+    rot_angle: float = 90.0
+    gamma: float = 0.0
+    deadzone: float = 0.02
+    mouse_sensitivity: float = 1.0
+    invert_x: bool = False
+    invert_y: bool = False
+    swap_sticks: bool = False
+    recenter_requested: bool = False
+
+
+def clamp(v: float, lo: float = -1.0, hi: float = 1.0) -> float:
+    return lo if v < lo else (hi if v > hi else v)
+
+
+def apply_gamma(v: float, gamma_norm: float) -> float:
+    if v == 0.0:
+        return 0.0
+    g = GAMMA_CONST ** gamma_norm
+    return math.copysign(abs(v) ** g, v)
+
+
+def apply_deadzone(v: float, deadzone: float) -> float:
+    av = abs(v)
+    if av <= deadzone:
+        return 0.0
+    return math.copysign((av - deadzone) / (1.0 - deadzone), v)
+
+
+def accel_to_axes(ax: float, ay: float, az: float, tilt_angle: float, gamma_norm: float, deadzone: float) -> Tuple[float, float]:
+    angle = tilt_angle if tilt_angle > 0 else 120.0
+    rng = 360.0 / angle
+    x = clamp((math.atan2(ax, math.sqrt(ay * ay + az * az)) / math.pi) * rng)
+    y = clamp((math.atan2(ay, az) / math.pi) * rng)
+    x = apply_deadzone(apply_gamma(x, gamma_norm), deadzone)
+    y = apply_deadzone(apply_gamma(y, gamma_norm), deadzone)
+    return (-x, -y)
+
+
+class BufferedSocketReader:
+    def __init__(self, sock: socket.socket) -> None:
+        self.sock = sock
+        self.buf = bytearray()
+        self.pos = 0
+
+    def _fill(self) -> None:
+        if self.pos > 0:
+            if self.pos == len(self.buf):
+                self.buf.clear()
+                self.pos = 0
+            elif self.pos >= 4096:
+                del self.buf[: self.pos]
+                self.pos = 0
+        chunk = self.sock.recv(8192)
+        if not chunk:
+            raise ConnectionError("Connection closed by phone")
+        self.buf.extend(chunk)
+
+    def peek_byte(self) -> int:
+        while len(self.buf) - self.pos < 1:
+            self._fill()
+        return self.buf[self.pos]
+
+    def read_exact(self, n: int) -> bytes:
+        while len(self.buf) - self.pos < n:
+            self._fill()
+        end = self.pos + n
+        out = bytes(memoryview(self.buf)[self.pos : end])
+        self.pos = end
+        if self.pos == len(self.buf):
+            self.buf.clear()
+            self.pos = 0
+        return out
+
+    def read_line(self) -> str:
+        while True:
+            idx = self.buf.find(b"\n", self.pos)
+            if idx != -1:
+                line = bytes(memoryview(self.buf)[self.pos : idx]).decode("utf-8", errors="replace")
+                self.pos = idx + 1
+                if self.pos == len(self.buf):
+                    self.buf.clear()
+                    self.pos = 0
+                return line
+            self._fill()
+
+
+def parse_mode_line(line: str) -> Tuple[int, int, int, int, bool]:
+    m_mode = re.search(r"<MODE>(.*?)</MODE>", line)
+    m_spec = re.search(r"<MODESPEC>(.*?)</MODESPEC>", line)
+    if not m_mode or not m_spec:
+        raise ValueError(f"Invalid mode handshake line: {line!r}")
+
+    mode_str = m_mode.group(1)
+    if mode_str.startswith("mouse"):
+        mode_type = MODE_MOUSE
+    elif mode_str.startswith("absmouse"):
+        mode_type = MODE_ABSMOUSE
+    elif mode_str.startswith("slide"):
+        mode_type = MODE_SLIDE
+    else:
+        mode_type = MODE_JS
+
+    parts = [int(p) for p in m_spec.group(1).split(",")]
+    num_raw = parts[0] if len(parts) > 0 else 1
+    num_axes = parts[1] if len(parts) > 1 else 0
+    num_buttons = parts[2] if len(parts) > 2 else 0
+    supports_binary = "<SUPPORTSBINARY>" in line
+    return mode_type, num_raw, num_axes, num_buttons, supports_binary
+
+
+def decode_text_line(line: str, tilt_angle: float, gamma_norm: float, deadzone: float) -> FrameData:
+    frame = FrameData()
+    if "<STOP>" in line:
+        frame.stopped = True
+        return frame
+    s = line.find("[")
+    e = line.find("]")
+    if s == -1 or e == -1 or e <= s:
+        return frame
+    for token in line[s + 1 : e].split(";"):
+        if not token:
+            continue
+        if token.startswith("{") and token.endswith("}"):
+            kind = token[1:2]
+            if kind in ("A", "S"):
+                for part in token[2:-1].split(","):
+                    if part:
+                        frame.axes.append(clamp(float(part) / SLIDER_TOT))
+            elif kind in ("C", "T"):
+                for idx, part in enumerate(token[2:-1].split(",")):
+                    if part:
+                        val = int(float(part))
+                        if idx == 1:
+                            val = -val
+                        frame.touchpad.append(val)
+            else:
+                vals = token[1:-1].split(",")
+                if len(vals) == 3:
+                    ax, ay, az = float(vals[0]), float(vals[1]), float(vals[2])
+                    x, y = accel_to_axes(ax, ay, az, tilt_angle, gamma_norm, deadzone)
+                    frame.axes.extend((x, y))
+                    frame.contains_accel = True
+        else:
+            frame.buttons.append(token == "1")
+    return frame
+
+
+def decode_binary_packet(
+    reader: BufferedSocketReader,
+    tilt_angle: float,
+    rot_angle: float,
+    gamma_norm: float,
+    deadzone: float,
+) -> FrameData:
+    hdr_bytes = reader.read_exact(HEADER_SIZE)
+    sig, num_elems, flags, ax, ay, az, gx, gy, gz, gzn, _rx, _ry, _rz = HEADER_STRUCT.unpack(hdr_bytes)
+    if sig != b"DPAD":
+        raise ValueError(f"Unexpected binary header: {sig!r}")
+    if num_elems > 256:
+        raise ValueError(f"Suspicious element count: {num_elems}")
+
+    frame = FrameData()
+    if flags & HEADER_FLAG_STOP:
+        frame.stopped = True
+        return frame
+
+    has_accel = bool(flags & HEADER_FLAG_HAS_ACCEL)
+    has_gyro = bool(flags & HEADER_FLAG_HAS_GYRO)
+    if has_accel:
+        x, y = accel_to_axes(ax, ay, az, tilt_angle, gamma_norm, deadzone)
+        frame.axes.extend((x, y))
+        frame.contains_accel = True
+    if has_gyro:
+        half_rad = math.radians(rot_angle if rot_angle > 0 else 90.0) / 2.0
+        g_val = gzn if has_accel else gz
+        frame.gyro_raw = g_val
+        frame.axes.append(clamp(g_val / half_rad))
+        frame.contains_gyro = True
+
+    if num_elems > 0:
+        raw_elems = reader.read_exact(num_elems * ELEMENT_SIZE)
+        for e_flags, d1, d2, _d3 in ELEMENT_STRUCT.iter_unpack(raw_elems):
+            if e_flags & ITEM_FLAG_BUTTON:
+                pressed = bool(d1)
+                frame.buttons.append(pressed)
+                if (e_flags & ITEM_FLAG_IS_RESET) and pressed:
+                    frame.reset = True
+            if e_flags & ITEM_FLAG_SLIDER:
+                if e_flags & ITEM_FLAG_IS_PEDAL:
+                    # 0% -> 100% spring-return pedal (0 when released, 16384 at full press)
+                    raw_p = d2 if (e_flags & ITEM_FLAG_HAS_Y_AXIS) else d1
+                    frame.pedals.append(clamp(raw_p / SLIDER_TOT, 0.0, 1.0))
+                else:
+                    if e_flags & ITEM_FLAG_HAS_X_AXIS:
+                        frame.axes.append(apply_deadzone(clamp(d1 / SLIDER_TOT), deadzone))
+                    if e_flags & ITEM_FLAG_HAS_Y_AXIS:
+                        frame.axes.append(apply_deadzone(clamp(d2 / SLIDER_TOT), deadzone))
+            if e_flags & ITEM_FLAG_TRACKPAD:
+                if e_flags & ITEM_FLAG_HAS_X_AXIS:
+                    frame.touchpad.append(d1)
+                if e_flags & ITEM_FLAG_HAS_Y_AXIS:
+                    frame.touchpad.append(-d2)
+    return frame
+
+
+# ---------------------------------------------------------------------------
+# Virtual Xbox 360 Controller Output (ViGEmBus via vgamepad)
+# ---------------------------------------------------------------------------
+class XboxOutput:
+    def __init__(self, swap_sticks: bool = False) -> None:
+        import vgamepad as vg
+
+        self.vg = vg
+        self.pad = vg.VX360Gamepad()
+        self.swap_sticks = swap_sticks
+        self.button_map = [
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_A,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_B,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_X,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_Y,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_SHOULDER,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_SHOULDER,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_BACK,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_START,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_LEFT_THUMB,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_RIGHT_THUMB,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_GUIDE,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_UP,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_DOWN,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_LEFT,
+            vg.XUSB_BUTTON.XUSB_GAMEPAD_DPAD_RIGHT,
+        ]
+        self._last_state: Optional[tuple] = None
+        print("[ViGEmBus] Virtual Xbox 360 controller connected.")
+
+    def send(self, frame: FrameData) -> None:
+        axes = frame.axes
+        pedals = frame.pedals
+        lx = axes[0] if len(axes) > 0 else 0.0
+        ly = axes[1] if len(axes) > 1 else 0.0
+        rx = axes[2] if len(axes) > 2 else 0.0
+        ry = axes[3] if len(axes) > 3 else 0.0
+
+        # Pedals map directly to LT (1st = BRAKE) and RT (2nd = GAS) in 0..1 range!
+        if len(pedals) >= 2:
+            lt = clamp(pedals[0], 0.0, 1.0)
+            rt = clamp(pedals[1], 0.0, 1.0)
+        elif len(pedals) == 1:
+            lt = 0.0
+            rt = clamp(pedals[0], 0.0, 1.0)
+        else:
+            lt = clamp((axes[4] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 4 else 0.0
+            rt = clamp((axes[5] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 5 else 0.0
+
+        # Android/DroidPad Y axis is positive down; XInput thumbstick Y is positive up.
+        ly = -ly
+        ry = -ry
+
+        if self.swap_sticks:
+            lx, ly, rx, ry = rx, ry, lx, ly
+
+        btn_tuple = tuple(frame.buttons[: len(self.button_map)])
+        state = (
+            round(lx * 32767),
+            round(ly * 32767),
+            round(rx * 32767),
+            round(ry * 32767),
+            round(lt * 255),
+            round(rt * 255),
+            btn_tuple,
+        )
+        if state == self._last_state:
+            return
+        self._last_state = state
+
+        self.pad.left_joystick_float(x_value_float=lx, y_value_float=ly)
+        self.pad.right_joystick_float(x_value_float=rx, y_value_float=ry)
+        self.pad.left_trigger_float(value_float=lt)
+        self.pad.right_trigger_float(value_float=rt)
+
+        for idx, xbtn in enumerate(self.button_map):
+            if idx < len(btn_tuple) and btn_tuple[idx]:
+                self.pad.press_button(button=xbtn)
+            else:
+                self.pad.release_button(button=xbtn)
+        self.pad.update()
+
+    def reset(self) -> None:
+        self._last_state = None
+        self.pad.reset()
+        self.pad.update()
+
+
+# ---------------------------------------------------------------------------
+# ADB helper (USB mode)
+# ---------------------------------------------------------------------------
+def find_adb(explicit: Optional[str]) -> Optional[str]:
+    if explicit and os.path.isfile(explicit):
+        return explicit
+    on_path = shutil.which("adb")
+    if on_path:
+        return on_path
+    for p in DEFAULT_ADB_PATHS:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def ensure_adb_server(adb_path: Optional[str]) -> bool:
+    """Start the ADB daemon detached (DEVNULL pipes) if port 5037 isn't listening."""
+    try:
+        with socket.create_connection(("127.0.0.1", 5037), timeout=0.4):
+            return True
+    except OSError:
+        pass
+    if not adb_path:
+        return False
+    try:
+        kwargs = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+        }
+        if hasattr(subprocess, "CREATE_NO_WINDOW"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | getattr(subprocess, "DETACHED_PROCESS", 0)
+        subprocess.Popen([adb_path, "start-server"], **kwargs)
+        for _ in range(25):
+            time.sleep(0.2)
+            try:
+                with socket.create_connection(("127.0.0.1", 5037), timeout=0.4):
+                    return True
+            except OSError:
+                continue
+    except Exception:
+        pass
+    return False
+
+
+def _adb_query(cmd: str, timeout: float = 2.0) -> Optional[str]:
+    """Query the local ADB server directly over TCP 127.0.0.1:5037 (zero subprocesses)."""
+    payload = cmd.encode("utf-8")
+    msg = f"{len(payload):04x}".encode("ascii") + payload
+    try:
+        with socket.create_connection(("127.0.0.1", 5037), timeout=timeout) as s:
+            s.sendall(msg)
+            status = s.recv(4)
+            if status != b"OKAY":
+                return None
+            length_raw = s.recv(4)
+            if len(length_raw) < 4:
+                return ""
+            length = int(length_raw.decode("ascii"), 16)
+            data = bytearray()
+            while len(data) < length:
+                chunk = s.recv(min(4096, length - len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+            return data.decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def list_adb_devices(adb_path: Optional[str]) -> List[Tuple[str, str]]:
+    if not ensure_adb_server(adb_path):
+        return []
+    text = _adb_query("host:devices")
+    if not text:
+        return []
+    out: List[Tuple[str, str]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) >= 2:
+            out.append((parts[0], parts[1]))
+    return out
+
+
+def try_setup_adb(adb_path: Optional[str], port: int) -> Optional[str]:
+    devices = [serial for serial, state in list_adb_devices(adb_path) if state == "device"]
+    if not devices:
+        return None
+    serial = devices[0]
+    cmd = f"host-serial:{serial}:forward:tcp:{port};tcp:{port}"
+    payload = cmd.encode("utf-8")
+    msg = f"{len(payload):04x}".encode("ascii") + payload
+    try:
+        with socket.create_connection(("127.0.0.1", 5037), timeout=2.0) as s:
+            s.sendall(msg)
+            if s.recv(4) != b"OKAY":
+                return None
+            # Some ADB versions reply with a second OKAY or length+port
+            resp = s.recv(4)
+            if resp and resp not in (b"OKAY",):
+                return serial
+            return serial
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Main session loop
+# ---------------------------------------------------------------------------
+def apply_steering_override(
+    frame: FrameData,
+    cfg: LiveConfig,
+    gyro_zero: float,
+    tilt_zero: Tuple[float, float] = (0.0, 0.0),
+) -> Tuple[float, float, List[float], float, Tuple[float, float]]:
+    """
+    Returns (lx, ly, slider_axes, new_gyro_zero, new_tilt_zero) for Joystick mode.
+    """
+    axes = frame.axes
+    if frame.contains_accel and frame.contains_gyro:
+        raw_ax = axes[0] if len(axes) > 0 else 0.0
+        raw_ay = axes[1] if len(axes) > 1 else 0.0
+        sliders = axes[3:]
+    elif frame.contains_accel:
+        raw_ax = axes[0] if len(axes) > 0 else 0.0
+        raw_ay = axes[1] if len(axes) > 1 else 0.0
+        sliders = axes[2:]
+    elif frame.contains_gyro:
+        raw_ax = 0.0
+        raw_ay = 0.0
+        sliders = axes[1:]
+    else:
+        raw_ax = 0.0
+        raw_ay = 0.0
+        sliders = axes
+
+    if cfg.recenter_requested or frame.reset:
+        gyro_zero = frame.gyro_raw
+        tilt_zero = (raw_ax, raw_ay)
+        cfg.recenter_requested = False
+
+    accel_x = clamp(raw_ax - tilt_zero[0])
+    accel_y = clamp(raw_ay - tilt_zero[1])
+
+    if cfg.steering_mode == "gyro" and frame.contains_gyro:
+        half_rad = math.radians(cfg.rot_angle if cfg.rot_angle > 0 else 90.0) / 2.0
+        steer = clamp((frame.gyro_raw - gyro_zero) / half_rad)
+        steer = apply_deadzone(apply_gamma(steer, -cfg.gamma / 100.0), cfg.deadzone)
+        lx = steer
+        ly = sliders[0] if len(sliders) > 0 else accel_y
+        rem_sliders = sliders[1:] if len(sliders) > 0 else []
+    else:
+        lx, ly = accel_x, accel_y
+        rem_sliders = sliders
+
+    if cfg.invert_x:
+        lx = -lx
+    if cfg.invert_y:
+        ly = -ly
+    return lx, ly, rem_sliders, gyro_zero, tilt_zero
+
+
+def run_session(
+    host: str,
+    port: int,
+    args: argparse.Namespace,
+    stop_event=None,
+    live_cfg: Optional[LiveConfig] = None,
+    on_state=None,
+) -> None:
+    sock = socket.create_connection((host, port), timeout=5.0)
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+    sock.settimeout(1.0)
+
+    cfg = live_cfg or LiveConfig(
+        steering_mode=getattr(args, "steering", "accel"),
+        tilt_angle=args.tilt_angle,
+        rot_angle=args.rot_angle,
+        gamma=args.gamma,
+        deadzone=args.deadzone,
+        mouse_sensitivity=args.mouse_sensitivity,
+        invert_x=getattr(args, "invert_x", False),
+        invert_y=getattr(args, "invert_y", False),
+        swap_sticks=args.swap_sticks,
+    )
+
+    reader = BufferedSocketReader(sock)
+    mode_line = reader.read_line()
+    mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
+    mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
+    mode_label = mode_names.get(mode_type, str(mode_type))
+    print(f"[Connected] {host}:{port} | Mode: {mode_label} | axes={num_axes}, buttons={num_buttons}")
+
+    if supports_binary:
+        sock.sendall(b"<BINARY>\n")
+
+    xbox: Optional[XboxOutput] = None
+    winio = WinMouseKeyboard()
+    if mode_type == MODE_JS:
+        xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+
+    prev_frame = FrameData()
+    touch_smooth: deque[Tuple[float, float]] = deque(maxlen=2)
+    gyro_x_offset = 0.0
+    gyro_js_zero = 0.0
+    tilt_js_zero = (0.0, 0.0)
+
+    pkt_count = 0
+    stats_start = time.perf_counter()
+    current_hz = 0.0
+
+    try:
+        while True:
+            if stop_event is not None and stop_event.is_set():
+                break
+            try:
+                first = reader.peek_byte()
+            except socket.timeout:
+                continue
+
+            gamma_norm = -cfg.gamma / 100.0
+            if first == ord("D"):
+                frame = decode_binary_packet(reader, cfg.tilt_angle, cfg.rot_angle, gamma_norm, cfg.deadzone)
+            elif first == ord("["):
+                frame = decode_text_line(reader.read_line(), cfg.tilt_angle, gamma_norm, cfg.deadzone)
+            elif first == ord("<"):
+                if "<STOP>" in reader.read_line():
+                    break
+                continue
+            else:
+                reader.read_exact(1)
+                continue
+
+            if frame.stopped:
+                print("[Phone] Session stopped by user.")
+                break
+
+            if mode_type == MODE_JS and xbox is not None:
+                xbox.swap_sticks = cfg.swap_sticks
+                lx, ly, rem_sliders, gyro_js_zero, tilt_js_zero = apply_steering_override(frame, cfg, gyro_js_zero, tilt_js_zero)
+                mapped = FrameData(
+                    axes=[lx, ly] + rem_sliders,
+                    pedals=frame.pedals,
+                    buttons=frame.buttons,
+                    contains_accel=frame.contains_accel,
+                    contains_gyro=frame.contains_gyro,
+                    gyro_raw=frame.gyro_raw,
+                    reset=frame.reset,
+                )
+                xbox.send(mapped)
+                if on_state is not None:
+                    on_state(mode_label, mapped, current_hz)
+            elif mode_type == MODE_MOUSE:
+                dx = dy = wheel = 0
+                if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
+                    dx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.025)
+                    dy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.025)
+                    wheel = int(frame.touchpad[2] / 6000) - int(prev_frame.touchpad[2] / 6000)
+                elif len(frame.axes) >= 2:
+                    dx = int(frame.axes[0] * cfg.mouse_sensitivity * 25.0)
+                    dy = int(frame.axes[1] * cfg.mouse_sensitivity * 25.0)
+                    if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
+                        wheel = int(frame.touchpad[0] / 6000) - int(prev_frame.touchpad[0] / 6000)
+                bl = frame.buttons[0] if len(frame.buttons) > 0 else False
+                bm = frame.buttons[1] if len(frame.buttons) > 1 else False
+                br = frame.buttons[2] if len(frame.buttons) > 2 else False
+                winio.send_mouse(dx, dy, bl, bm, br, wheel)
+                if on_state is not None:
+                    on_state(mode_label, frame, current_hz)
+            elif mode_type == MODE_ABSMOUSE:
+                raw_x = raw_y = 0.0
+                if frame.contains_accel and frame.contains_gyro and len(frame.axes) >= 3:
+                    raw_x = frame.axes[2]
+                    if frame.reset or cfg.recenter_requested:
+                        gyro_x_offset = raw_x
+                        cfg.recenter_requested = False
+                    raw_y = -frame.axes[1]
+                elif len(frame.axes) >= 2:
+                    raw_x, raw_y = frame.axes[0], -frame.axes[1]
+                touch_smooth.append((raw_x - gyro_x_offset, raw_y))
+                sx = sum(p[0] for p in touch_smooth) / len(touch_smooth)
+                sy = sum(p[1] for p in touch_smooth) / len(touch_smooth)
+                abs_x = int((sx + 1.0) * 32767.5)
+                abs_y = int((-sy + 1.0) * 32767.5)
+                wheel = 0
+                if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
+                    wheel = int(frame.touchpad[0] / 6000) - int(prev_frame.touchpad[0] / 6000)
+                bl = frame.buttons[0] if len(frame.buttons) > 0 else False
+                bm = frame.buttons[1] if len(frame.buttons) > 1 else False
+                br = frame.buttons[2] if len(frame.buttons) > 2 else False
+                winio.send_abs_mouse(abs_x, abs_y, bl, bm, br, wheel)
+                if on_state is not None:
+                    on_state(mode_label, frame, current_hz)
+            elif mode_type == MODE_SLIDE:
+                b = frame.buttons
+                pb = prev_frame.buttons
+                if len(b) >= 8:
+                    winio.send_keys(
+                        [
+                            (VK_UP, b[1]),
+                            (VK_DOWN, b[0]),
+                            (VK_F5, b[2]),
+                            (VK_ESCAPE, b[3]),
+                            (ord("W"), b[4] ^ (pb[4] if len(pb) >= 8 else False)),
+                            (ord("B"), b[5] ^ (pb[5] if len(pb) >= 8 else False)),
+                            (VK_HOME, b[6]),
+                            (VK_END, b[7]),
+                        ]
+                    )
+                if on_state is not None:
+                    on_state(mode_label, frame, current_hz)
+
+            prev_frame = frame
+            pkt_count += 1
+            now = time.perf_counter()
+            elapsed = now - stats_start
+            if elapsed >= 0.5:
+                current_hz = pkt_count / elapsed
+                pkt_count = 0
+                stats_start = now
+                if args.stats:
+                    print(f"\r[Stats] {current_hz:6.1f} Hz ({1000.0 / current_hz:5.2f} ms/pkt)   ", end="", flush=True)
+    finally:
+        if args.stats:
+            print()
+        if xbox is not None:
+            xbox.reset()
+        try:
+            sock.sendall(b"<STOP>\n")
+        except OSError:
+            pass
+        sock.close()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Fastroller PC Receiver (ViGEmBus Xbox 360 + Win32 Input)")
+    parser.add_argument("--host", help="Phone IP address (omit to auto-detect USB via ADB)")
+    parser.add_argument("--port", type=int, default=3141, help="TCP port (default: 3141)")
+    parser.add_argument("--adb", help="Path to adb.exe")
+    parser.add_argument("--tilt-angle", type=float, default=120.0, help="Full tilt angle in degrees (default: 120)")
+    parser.add_argument("--rot-angle", type=float, default=90.0, help="Full gyro angle in degrees (default: 90)")
+    parser.add_argument("--gamma", type=float, default=0.0, help="Tilt gamma [-100..100] (default: 0)")
+    parser.add_argument("--deadzone", type=float, default=0.02, help="Stick deadzone [0..0.5] (default: 0.02)")
+    parser.add_argument("--mouse-sensitivity", type=float, default=1.0, help="Mouse sensitivity multiplier (default: 1.0)")
+    parser.add_argument("--swap-sticks", action="store_true", help="Map tilt to right stick and first slider to left stick")
+    parser.add_argument("--stats", action="store_true", help="Show live packet rate (Hz and ms/pkt)")
+    args = parser.parse_args()
+
+    adb_path = find_adb(args.adb)
+    print("========================================")
+    print(" Fastroller PC Receiver (ViGEmBus)")
+    print("========================================")
+    print(f"Port: {args.port} | Tilt: {args.tilt_angle} deg | Deadzone: {args.deadzone}")
+    if adb_path:
+        print(f"ADB:  {adb_path}")
+    print("Press Ctrl+C to quit.\n")
+
+    try:
+        while True:
+            target_host = args.host
+            if not target_host:
+                serial = try_setup_adb(adb_path, args.port)
+                if serial:
+                    print(f"[USB] Forwarded ADB device {serial} -> 127.0.0.1:{args.port}")
+                    target_host = "127.0.0.1"
+                else:
+                    print("[Waiting] No USB ADB device found. Plug in phone (USB debugging ON) or pass --host <phone-ip>.")
+                    time.sleep(2.0)
+                    continue
+
+            try:
+                run_session(target_host, args.port, args)
+            except (ConnectionError, OSError, ValueError) as exc:
+                print(f"[Retry] {exc}")
+                time.sleep(1.0)
+    except KeyboardInterrupt:
+        print("\nExiting Fastroller PC Receiver.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

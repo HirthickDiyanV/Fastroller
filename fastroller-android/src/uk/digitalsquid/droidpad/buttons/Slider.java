@@ -1,0 +1,256 @@
+/*  This file is part of DroidPad / Fastroller. */
+
+package uk.digitalsquid.droidpad.buttons;
+
+import android.graphics.Canvas;
+import android.graphics.PointF;
+import android.graphics.RectF;
+
+public class Slider extends Item {
+	
+	private static final long serialVersionUID = -7180651801411890289L;
+
+	public static final int SLIDER_TOT = 16384;
+	public static final int SLIDER_CUTOFF = 700;
+	
+	public static final int SLIDER_GAP = 14;
+	public static final int SLIDER_SIZE = 14;
+	
+	public final Orientation type;
+	
+	public int ax;
+	public int ay;
+	
+	private float tmpAx, tmpAy;
+	private boolean pedal = false;
+	private boolean axesFloat = false;
+	private String label = "";
+
+	public Slider(int x, int y, int sx, int sy, Orientation type) {
+		super(x, y, sx, sy);
+		this.type = type;
+	}
+
+	public Slider(float x, float y, float sx, float sy, boolean free, Orientation type) {
+		super(x, y, sx, sy, free);
+		this.type = type;
+	}
+
+	public boolean isPedal() {
+		return pedal;
+	}
+
+	/**
+	 * When true, this slider behaves as a 0% -> 100% spring-return pedal
+	 * (resting at 0 at the bottom/left and immediately snapping back to 0 on release).
+	 */
+	public Slider setPedal(boolean pedal) {
+		this.pedal = pedal;
+		return this;
+	}
+
+	public Slider setLabel(String label) {
+		this.label = label != null ? label : "";
+		return this;
+	}
+
+	public String getLabel() {
+		return label;
+	}
+
+	@Override
+	protected void drawInternal(Canvas c, RectF area, PointF centre, boolean landscape) {
+		if (pedal) {
+			float r = Math.min(48f, Math.min(area.width(), area.height()) * 0.35f);
+			c.drawRoundRect(area, r, r, pCardFill);
+			c.drawRoundRect(area, r, r, bp);
+		} else if (type == Orientation.Both) {
+			float rad = Math.min(area.width(), area.height()) * 0.46f;
+			c.drawCircle(centre.x, centre.y, rad, pCardFill);
+			c.drawCircle(centre.x, centre.y, rad, bp);
+		} else {
+			super.drawInternal(c, area, centre, landscape);
+		}
+	}
+
+	@Override
+	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
+		if (pedal && type == Orientation.Y) {
+			float top = area.top + SLIDER_GAP;
+			float bot = area.bottom - SLIDER_GAP;
+			float trackH = Math.max(10f, bot - top);
+			float trackW = Math.max(10f, Math.min(20f, area.width() * 0.14f));
+			float norm = Math.max(0f, Math.min(1f, (float) ay / (float) SLIDER_TOT));
+			float posY = bot - norm * trackH;
+
+			RectF track = new RectF(centre.x - trackW / 2f, top, centre.x + trackW / 2f, bot);
+			c.drawRoundRect(track, trackW / 2f, trackW / 2f, pTealTrack);
+
+			if (norm > 0.01f) {
+				RectF fill = new RectF(centre.x - trackW / 2f, posY, centre.x + trackW / 2f, bot);
+				c.drawRoundRect(fill, trackW / 2f, trackW / 2f, pCyanGlow);
+			}
+
+			// Horizontal glowing handle bar (exact Ref SS pedal look)
+			float barHalfW = Math.max(trackW * 1.4f, Math.min(area.width() * 0.28f, 36f));
+			RectF bar = new RectF(centre.x - barHalfW, posY - 4f, centre.x + barHalfW, posY + 4f);
+			c.drawRoundRect(bar, 4f, 4f, pCyanGlow);
+
+			// Small top cap dot
+			c.drawCircle(centre.x, top + trackW * 0.45f, 3f, pThinBorder);
+			if (label.length() > 0) {
+				pText.setTextSize(12);
+				c.drawText(label, centre.x, bot + 10f, pText);
+			}
+			return;
+		}
+
+		if (pedal && type == Orientation.X) {
+			float left = area.left + SLIDER_GAP;
+			float right = area.right - SLIDER_GAP;
+			float trackW = Math.max(10f, right - left);
+			float trackH = Math.max(10f, Math.min(20f, area.height() * 0.22f));
+			float norm = Math.max(0f, Math.min(1f, (float) ax / (float) SLIDER_TOT));
+			float posX = left + norm * trackW;
+
+			RectF track = new RectF(left, centre.y - trackH / 2f, right, centre.y + trackH / 2f);
+			c.drawRoundRect(track, trackH / 2f, trackH / 2f, pTealTrack);
+			if (norm > 0.01f) {
+				RectF fill = new RectF(left, centre.y - trackH / 2f, posX, centre.y + trackH / 2f);
+				c.drawRoundRect(fill, trackH / 2f, trackH / 2f, pCyanGlow);
+			}
+			RectF bar = new RectF(posX - 4f, centre.y - trackH * 1.3f, posX + 4f, centre.y + trackH * 1.3f);
+			c.drawRoundRect(bar, 4f, 4f, pCyanGlow);
+			return;
+		}
+
+		// Centered slider / mini joystick
+		float tempXw = Math.max(10f, area.width() - (2 * SLIDER_GAP));
+		float tempYw = Math.max(10f, area.height() - (2 * SLIDER_GAP));
+		float posOnScreenX = ((float) ax / (float) SLIDER_TOT * tempXw / 2f) + centre.x;
+		float posOnScreenY = ((float) ay / (float) SLIDER_TOT * tempYw / 2f) + centre.y;
+
+		if (type == Orientation.X) {
+			c.drawLine(area.left + SLIDER_GAP, centre.y, area.right - SLIDER_GAP, centre.y, pTealTrack);
+		}
+		if (type == Orientation.Y) {
+			c.drawLine(centre.x, area.top + SLIDER_GAP, centre.x, area.bottom - SLIDER_GAP, pTealTrack);
+		}
+		float knobR = Math.max(10f, Math.min(SLIDER_SIZE, Math.min(area.width(), area.height()) * 0.22f));
+		c.drawCircle(posOnScreenX, posOnScreenY, knobR, pCyanGlow);
+	}
+
+	@Override
+	public String getOutputString() {
+		switch (type) {
+		case X:
+			return "{S" + ax + "}";
+		case Y:
+			return "{S" + ay + "}";
+		case Both:
+		default:
+			return "{A" + ax + "," + ay + "}";
+		}
+	}
+	
+	public void setAxesFloat(boolean axesFloat) {
+		this.axesFloat = axesFloat;
+	}
+
+	@Override
+	public void resetStickyLock() {
+		// Pedals ALWAYS spring immediately back to 0 on release!
+		if (pedal || !axesFloat) {
+			tmpAx = 0;
+			tmpAy = 0;
+		}
+	}
+
+	@Override
+	public void finaliseState() {
+		ax = (int) tmpAx;
+		ay = (int) tmpAy;
+	}
+
+	@Override
+	public void onMouseOn(ScreenInfo info, float x, float y) {
+		PointF centre = pos.computeCentre(info);
+		RectF area = pos.computeArea(info);
+		float tempXw = Math.max(1f, area.width() - (2 * SLIDER_GAP));
+		float tempYw = Math.max(1f, area.height() - (2 * SLIDER_GAP));
+		
+		if (pedal) {
+			if (type == Orientation.X) {
+				float norm = (x - (area.left + SLIDER_GAP)) / tempXw;
+				if (norm < 0f) norm = 0f;
+				else if (norm > 1f) norm = 1f;
+				tmpAx = norm * SLIDER_TOT;
+				ax = (int) tmpAx;
+			}
+			if (type == Orientation.Y) {
+				float norm = ((area.bottom - SLIDER_GAP) - y) / tempYw;
+				if (norm < 0f) norm = 0f;
+				else if (norm > 1f) norm = 1f;
+				tmpAy = norm * SLIDER_TOT;
+				ay = (int) tmpAy;
+			}
+			return;
+		}
+
+		if (type == Orientation.X || type == Orientation.Both) {
+			tmpAx = ((x - centre.x) / tempXw * 2f * SLIDER_TOT);
+			if (tmpAx < -SLIDER_TOT) tmpAx = -SLIDER_TOT;
+			else if (tmpAx > SLIDER_TOT) tmpAx = SLIDER_TOT;
+			ax = (int) tmpAx;
+		}
+		if (type == Orientation.Y || type == Orientation.Both) {
+			tmpAy = ((y - centre.y) / tempYw * 2f * SLIDER_TOT);
+			if (tmpAy < -SLIDER_TOT) tmpAy = -SLIDER_TOT;
+			else if (tmpAy > SLIDER_TOT) tmpAy = SLIDER_TOT;
+			ay = (int) tmpAy;
+		}
+	}
+
+	@Override
+	public void onMouseOff() {
+		if (pedal || !axesFloat) {
+			tmpAx = 0;
+			tmpAy = 0;
+			ax = 0;
+			ay = 0;
+		}
+	}
+
+	@Override
+	int getFlags() {
+		int extraFlags = 0;
+		switch (type) {
+		case X:
+			extraFlags = FLAG_HAS_X_AXIS;
+			break;
+		case Y:
+			extraFlags = FLAG_HAS_Y_AXIS;
+			break;
+		case Both:
+			extraFlags = FLAG_HAS_X_AXIS | FLAG_HAS_Y_AXIS;
+			break;
+		}
+		if (pedal) extraFlags |= FLAG_IS_PEDAL;
+		return FLAG_SLIDER | extraFlags;
+	}
+
+	@Override
+	int getData1() {
+		return (type == Orientation.X || type == Orientation.Both) ? ax : 0;
+	}
+
+	@Override
+	int getData2() {
+		return (type == Orientation.Y || type == Orientation.Both) ? ay : 0;
+	}
+
+	@Override
+	int getData3() {
+		return 0;
+	}
+}

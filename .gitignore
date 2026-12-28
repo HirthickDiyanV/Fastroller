@@ -1,0 +1,15 @@
+﻿__pycache__/
+*.pyc
+*.pyo
+*.apk
+*.msi
+/*.exe
+releases/
+fastroller-pc/settings.json
+fastroller-pc/layouts/
+fastroller-pc/*.lnk
+fastroller-android/bin/
+fastroller-android/gen/
+fastroller-android/build/
+.DS_Store
+Thumbs.db
