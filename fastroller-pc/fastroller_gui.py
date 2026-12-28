@@ -601,10 +601,15 @@ class FastrollerGUI(tk.Tk):
             ("Live Test Mode (Phone)", "On the phone's Layout Editor, open MENU -> Test LIVE on PC to test even unsaved changes directly on your PC controller. Press Back to return."),
         ])
 
-        add_card("4. Credits", "#a78bfa", [
-            ("Original DroidPad", "Created by William Shackleton (digitalsquid.co.uk) — GPL v3 open-source base."),
-            ("App Icon", "Controller icon created by Sascha Lücking (from the Noun Project)."),
-            ("Fastroller", "Low-latency ViGEmBus fork, gyro steering wheel, F1 25 UDP telemetry HUD, pedals, and Custom Layout Maker."),
+        add_card("4. About Fastroller", "#ffffff", [
+            ("Fastroller v3.0.1", "Made With Love, Hirthick Diyan V"),
+            ("Contact", "hirthickdiyan.v@gmail.com"),
+            ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
+            ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
+            ("Original DroidPad", "William Shackleton (digitalsquid.co.uk)"),
+            ("App Icon", "Sascha Lücking (from the Noun Project)"),
+            ("Virtual Controller Driver", "ViGEmBus (Nefarius)"),
+            ("License", "GNU General Public License v3 (GPL v3)"),
         ])
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:

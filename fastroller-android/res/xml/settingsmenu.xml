@@ -27,9 +27,9 @@
             android:title="Developer Options (USB Debugging)"
             android:summary="Open Android settings to toggle USB Debugging" />
         <Preference
-            android:key="guide_credits"
-            android:title="Credits"
-            android:summary="Original DroidPad creator &amp; app icon attribution" />
+            android:key="guide_about"
+            android:title="About Fastroller"
+            android:summary="Version 3.0.1 · Credits · Contact · License" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Controls">
