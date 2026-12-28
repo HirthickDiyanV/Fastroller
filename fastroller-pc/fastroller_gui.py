@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import threading
 import time
 import tkinter as tk
@@ -36,8 +37,35 @@ TEAL = "#0d9488"
 PURPLE = "#7c3aed"
 
 
-SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settings.json")
-LAYOUTS_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "layouts")
+def _app_data_dir() -> str:
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+    try:
+        test_f = os.path.join(exe_dir, ".write_test")
+        with open(test_f, "w") as _f:
+            _f.write("")
+        os.remove(test_f)
+        return exe_dir
+    except OSError:
+        d = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Fastroller")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+
+def _asset_path(name: str) -> str:
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+        cand = os.path.join(meipass, name)
+        if os.path.exists(cand):
+            return cand
+        return os.path.join(os.path.dirname(os.path.abspath(sys.executable)), name)
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+
+
+DATA_DIR = _app_data_dir()
+SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+ICON_ICO_PATH = _asset_path("fastroller.ico")
+ICON_PNG_PATH = _asset_path("fastroller.png")
+LAYOUTS_ROOT = os.path.join(DATA_DIR, "layouts")
 PHONE_REMOTE_LAYOUT_DIR = "/sdcard/Android/data/uk.digitalsquid.fastroller/files/Custom layouts"
 
 XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
@@ -96,7 +124,85 @@ def make_default_racing_items() -> List[Dict]:
         {"type": "button", "orientation": "both", "text": "A", "x": 0.44, "y": 0.62, "width": 0.12, "height": 0.14, "pedal": False, "reset": False, "xbox": "A", "axis": "", "axisX": "", "axisY": ""},
         {"type": "toggle", "orientation": "both", "text": "STEER", "x": 0.27, "y": 0.81, "width": 0.19, "height": 0.14, "pedal": False, "reset": False, "xbox": "STEER", "axis": "", "axisX": "", "axisY": ""},
         {"type": "slider", "orientation": "both", "text": "", "x": 0.54, "y": 0.77, "width": 0.17, "height": 0.20, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": ""},
+        {"type": "hud_rpm", "orientation": "x", "text": "RPM", "x": 0.25, "y": 0.002, "width": 0.50, "height": 0.026, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": "", "alwaysShow": False},
+        {"type": "hud_pod", "orientation": "both", "text": "HUD", "x": 0.405, "y": 0.286, "width": 0.19, "height": 0.068, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": "", "alwaysShow": False},
     ]
+
+
+HUD_TYPE_OPTIONS: List[Tuple[str, str]] = [
+    ("RPM Shift Lights (15 LEDs)", "hud_rpm"),
+    ("Full Pod (Gear/Speed/DRS/ERS)", "hud_pod"),
+    ("Gear Display", "hud_gear"),
+    ("Speed + DRS", "hud_speed"),
+    ("ERS Battery Bar", "hud_ers"),
+]
+HUD_LABEL_BY_KEY = {k: lbl for lbl, k in HUD_TYPE_OPTIONS}
+HUD_KEY_BY_LABEL = {lbl: k for lbl, k in HUD_TYPE_OPTIONS}
+
+
+class _ToolTip:
+    """Lightweight dark hover tooltip for explaining PC settings without clutter."""
+
+    def __init__(self, widget: tk.Widget, text: str) -> None:
+        self.widget = widget
+        self.text = text
+        self._tip: Optional[tk.Toplevel] = None
+        self._after_id: Optional[str] = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _e=None) -> None:
+        self._cancel()
+        self._after_id = self.widget.after(320, self._show)
+
+    def _cancel(self) -> None:
+        if self._after_id is not None:
+            try:
+                self.widget.after_cancel(self._after_id)
+            except Exception:
+                pass
+            self._after_id = None
+
+    def _show(self) -> None:
+        if self._tip is not None:
+            return
+        try:
+            x = self.widget.winfo_rootx() + 14
+            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        except Exception:
+            return
+        tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.wm_geometry(f"+{x}+{y}")
+        tw.configure(bg="#0e7490")
+        lbl = tk.Label(
+            tw,
+            text=self.text,
+            bg="#0b1822",
+            fg="#e2e8f0",
+            font=("Segoe UI", 8),
+            justify="left",
+            wraplength=300,
+            padx=9,
+            pady=6,
+        )
+        lbl.pack(padx=1, pady=1)
+        self._tip = tw
+
+    def _hide(self, _e=None) -> None:
+        self._cancel()
+        if self._tip is not None:
+            try:
+                self._tip.destroy()
+            except Exception:
+                pass
+            self._tip = None
+
+
+def add_tip(widget: tk.Widget, text: str) -> tk.Widget:
+    _ToolTip(widget, text)
+    return widget
 
 
 class FastrollerGUI(tk.Tk):
@@ -106,6 +212,19 @@ class FastrollerGUI(tk.Tk):
         self.geometry("1120x740")
         self.minsize(960, 650)
         self.configure(bg=BG)
+
+        # Apply Fastroller icon globally (window titlebar + taskbar)
+        try:
+            if os.path.isfile(ICON_ICO_PATH):
+                self.iconbitmap(default=ICON_ICO_PATH)
+        except Exception:
+            pass
+        try:
+            if os.path.isfile(ICON_PNG_PATH):
+                self._icon_img = tk.PhotoImage(file=ICON_PNG_PATH)
+                self.iconphoto(True, self._icon_img)
+        except Exception:
+            pass
 
         self.adb_path = fp.find_adb(None)
         self._saved = self._load_settings()
@@ -121,7 +240,13 @@ class FastrollerGUI(tk.Tk):
             swap_sticks=bool(self._saved.get("swap_sticks", False)),
             rumble_enabled=bool(self._saved.get("rumble_enabled", True)),
             rumble_strength=float(self._saved.get("rumble_strength", 1.0)),
+            telemetry_enabled=bool(self._saved.get("telemetry_enabled", True)),
+            telemetry_port=int(self._saved.get("telemetry_port", 20777)),
+            telemetry_haptics=bool(self._saved.get("telemetry_haptics", True)),
         )
+        self.telemetry_listener = fp.F1TelemetryListener(self.live_cfg.telemetry_port)
+        if self.live_cfg.telemetry_enabled:
+            self.telemetry_listener.start()
         self._save_job: Optional[str] = None
         self._ui_ready = False
         self.stop_event = threading.Event()
@@ -148,16 +273,28 @@ class FastrollerGUI(tk.Tk):
         self.lm_mode = tk.StringVar(value="joystick")
         self.lm_steering = tk.StringVar(value="gyro")
         self.lm_landscape = tk.BooleanVar(value=True)
+        self.lm_vol_up = tk.StringVar(value="")
+        self.lm_vol_down = tk.StringVar(value="")
         self.lm_tool = tk.StringVar(value="button:both:0")
         self.lm_items: List[Dict] = make_default_racing_items()
         self._lm_drag_item: Optional[Dict] = None
         self._lm_drag_off = (0.0, 0.0)
         self._lm_current_file: Optional[str] = None
         self._lm_phone_var = tk.StringVar(value="default")
+        self._lm_phone_display_var = tk.StringVar(value="Default (PC Offline)")
+        self._lm_phone_display_to_id: Dict[str, str] = {"Default (PC Offline)": "default"}
+        self._phone_names: Dict[str, str] = {
+            str(k): str(v).strip()
+            for k, v in dict(self._saved.get("phone_names", {})).items()
+            if str(v).strip()
+        }
         self._lm_phone_files: List[str] = []
         self._known_adb_serials: List[str] = []
         self._adb_connected_map: Dict[str, str] = {}
         self._phone_list_dirty = False
+        self._save_needed = False
+        self._tel_connected_since: Optional[float] = None
+        self._tel_guide_shown = False
         os.makedirs(LAYOUTS_ROOT, exist_ok=True)
         os.makedirs(os.path.join(LAYOUTS_ROOT, "default"), exist_ok=True)
 
@@ -218,7 +355,7 @@ class FastrollerGUI(tk.Tk):
         # Top banner
         top = tk.Frame(self, bg=BG, padx=16, pady=10)
         top.pack(fill="x")
-        tk.Label(top, text="FASTROLLER", bg=BG, fg="#60a5fa", font=("Segoe UI", 16, "bold")).pack(side="left")
+        tk.Label(top, text="FASTROLLER", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(side="left")
         tk.Label(top, text="  Low-Latency ViGEmBus Receiver & Layout Maker", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(side="left", pady=(4, 0))
         self.lbl_status_pill = tk.Label(top, text="DISCONNECTED", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold"), padx=12, pady=4)
         self.lbl_status_pill.pack(side="right")
@@ -228,11 +365,14 @@ class FastrollerGUI(tk.Tk):
 
         tab_conn = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
+        tab_help = tk.Frame(self.notebook, bg=BG)
         self.notebook.add(tab_conn, text="  Controller & Connection  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
+        self.notebook.add(tab_help, text="  Help & Guides  ")
 
         self._build_controller_tab(tab_conn)
         self._build_layout_tab(tab_layout)
+        self._build_help_tab(tab_help)
 
     def _build_controller_tab(self, parent: tk.Frame) -> None:
         parent.columnconfigure(0, weight=5)
@@ -251,8 +391,12 @@ class FastrollerGUI(tk.Tk):
         self.conn_mode = tk.StringVar(value=self._saved.get("conn_mode", "usb"))
         mode_row = tk.Frame(conn_card, bg=PANEL)
         mode_row.pack(fill="x", pady=2)
-        tk.Radiobutton(mode_row, text="USB (ADB - lowest lag)", variable=self.conn_mode, value="usb", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left", padx=(0, 14))
-        tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left")
+        rb_usb = tk.Radiobutton(mode_row, text="USB (ADB - lowest lag)", variable=self.conn_mode, value="usb", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_usb.pack(side="left", padx=(0, 14))
+        add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
+        rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_wifi.pack(side="left")
+        add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
 
         ip_row = tk.Frame(conn_card, bg=PANEL)
         ip_row.pack(fill="x", pady=6)
@@ -271,9 +415,13 @@ class FastrollerGUI(tk.Tk):
         btn_row.pack(fill="x", pady=(6, 4))
         self.btn_connect = tk.Button(btn_row, text="Connect", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=16, pady=6, cursor="hand2", command=self._start_connection)
         self.btn_connect.pack(side="left", padx=(0, 8))
+        add_tip(self.btn_connect, "Starts the ViGEmBus virtual Xbox 360 controller and connects to Fastroller on your phone.")
         self.btn_disconnect = tk.Button(btn_row, text="Disconnect", bg=RED, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=6, cursor="hand2", state="disabled", command=self._stop_connection)
         self.btn_disconnect.pack(side="left", padx=(0, 8))
-        tk.Button(btn_row, text="Re-center", bg=AMBER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=6, cursor="hand2", command=self._recenter).pack(side="right")
+        add_tip(self.btn_disconnect, "Stops reading from the phone and resets the virtual Xbox 360 controller to neutral.")
+        btn_rec = tk.Button(btn_row, text="Re-center", bg=AMBER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=6, cursor="hand2", command=self._recenter)
+        btn_rec.pack(side="right")
+        add_tip(btn_rec, "Sets your phone's current angle as straight-ahead (zeroes both Gyro and Tilt steering).")
 
         self.lbl_adb = tk.Label(conn_card, text="ADB: checking...", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w", justify="left")
         self.lbl_adb.pack(fill="x", pady=(6, 0))
@@ -286,18 +434,22 @@ class FastrollerGUI(tk.Tk):
         self.var_steer = tk.StringVar(value=self.live_cfg.steering_mode)
         srow = tk.Frame(steer_card, bg=PANEL)
         srow.pack(fill="x", pady=(0, 6))
-        tk.Radiobutton(srow, text="Tilt (Accelerometer)", variable=self.var_steer, value="accel", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left", padx=(0, 12))
-        tk.Radiobutton(srow, text="Gyro Steering (Wheel)", variable=self.var_steer, value="gyro", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left")
+        rb_acc = tk.Radiobutton(srow, text="Tilt (Accelerometer)", variable=self.var_steer, value="accel", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_acc.pack(side="left", padx=(0, 12))
+        add_tip(rb_acc, "Steers by gravity tilt angle. Never drifts over time — great for long races.")
+        rb_gyr = tk.Radiobutton(srow, text="Gyro Steering (Wheel)", variable=self.var_steer, value="gyro", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_gyr.pack(side="left")
+        add_tip(rb_gyr, "Steers by integrated gyroscope rotation like a real steering wheel. Tap Re-center (or RST) if it drifts.")
 
         init_angle = self.live_cfg.rot_angle if self.live_cfg.steering_mode == "gyro" else self.live_cfg.tilt_angle
         self.var_angle = tk.DoubleVar(value=init_angle)
-        self._add_slider(steer_card, "Tilt / Gyro Angle (°)", self.var_angle, 30, 180, 1)
+        self._add_slider(steer_card, "Tilt / Gyro Angle (°)", self.var_angle, 30, 180, 1, "Total rotation angle from full left to full right. Smaller = sharper steering; larger = smoother precision. Saved separately for Tilt & Gyro.")
 
         self.var_deadzone = tk.DoubleVar(value=self.live_cfg.deadzone)
-        self._add_slider(steer_card, "Deadzone", self.var_deadzone, 0.0, 0.25, 0.01)
+        self._add_slider(steer_card, "Deadzone", self.var_deadzone, 0.0, 0.25, 0.01, "Ignores tiny hand shake near straight ahead (0.00–0.25). Try 0.02–0.05 for F1 25.")
 
         self.var_gamma = tk.DoubleVar(value=self.live_cfg.gamma)
-        self._add_slider(steer_card, "Response Gamma", self.var_gamma, -80, 80, 1)
+        self._add_slider(steer_card, "Response Gamma", self.var_gamma, -80, 80, 1, "Steering curve: 0 = linear, positive = gentler near center / sharper at full lock, negative = faster initial turn-in.")
 
         self.var_inv_x = tk.BooleanVar(value=self.live_cfg.invert_x)
         self.var_inv_y = tk.BooleanVar(value=self.live_cfg.invert_y)
@@ -305,22 +457,34 @@ class FastrollerGUI(tk.Tk):
         self.var_lock_y = tk.BooleanVar(value=self.live_cfg.lock_steer_y)
         chk_row = tk.Frame(steer_card, bg=PANEL)
         chk_row.pack(fill="x", pady=(8, 0))
-        tk.Checkbutton(chk_row, text="Invert X", variable=self.var_inv_x, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left", padx=(0, 12))
-        tk.Checkbutton(chk_row, text="Invert Y", variable=self.var_inv_y, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left", padx=(0, 12))
-        tk.Checkbutton(chk_row, text="Swap Sticks", variable=self.var_swap, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left")
+        cb_ix = tk.Checkbutton(chk_row, text="Invert X", variable=self.var_inv_x, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        cb_ix.pack(side="left", padx=(0, 12))
+        add_tip(cb_ix, "Flips left/right steering direction. Enabled by default so turning right steers right.")
+        cb_iy = tk.Checkbutton(chk_row, text="Invert Y", variable=self.var_inv_y, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        cb_iy.pack(side="left", padx=(0, 12))
+        add_tip(cb_iy, "Flips up/down tilt direction (only active when Side-to-side steering lock is OFF).")
+        cb_sw = tk.Checkbutton(chk_row, text="Swap Sticks", variable=self.var_swap, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        cb_sw.pack(side="left")
+        add_tip(cb_sw, "Swaps Left Stick and Right Stick outputs on the virtual Xbox 360 controller.")
         lock_row = tk.Frame(steer_card, bg=PANEL)
         lock_row.pack(fill="x", pady=(4, 0))
-        tk.Checkbutton(lock_row, text="Side-to-side steering only (Lock Left Stick Y = 0)", variable=self.var_lock_y, command=self._sync_cfg, bg=PANEL, fg="#22d3ee", selectcolor=BG, activebackground=PANEL, activeforeground="#22d3ee").pack(side="left")
+        cb_ly = tk.Checkbutton(lock_row, text="Side-to-side steering only (Lock Left Stick Y = 0)", variable=self.var_lock_y, command=self._sync_cfg, bg=PANEL, fg="#22d3ee", selectcolor=BG, activebackground=PANEL, activeforeground="#22d3ee")
+        cb_ly.pack(side="left")
+        add_tip(cb_ly, "Keeps Left Stick Y locked at 0.0 so forward/back pitch or stray sliders never mix into steering.")
 
         # Haptic Rumble card section (Xbox 360 FFB -> Phone vibration over ADB / Wi-Fi)
         tk.Frame(steer_card, bg=BORDER, height=1).pack(fill="x", pady=(12, 8))
         rumble_row = tk.Frame(steer_card, bg=PANEL)
         rumble_row.pack(fill="x")
         self.var_rumble = tk.BooleanVar(value=self.live_cfg.rumble_enabled)
-        tk.Checkbutton(rumble_row, text="Phone Rumble (Xbox FFB)", variable=self.var_rumble, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left")
-        tk.Button(rumble_row, text="Test Rumble", bg=TEAL, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=3, cursor="hand2", command=self._test_rumble).pack(side="right")
+        cb_rmb = tk.Checkbutton(rumble_row, text="Phone Rumble (Xbox FFB)", variable=self.var_rumble, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        cb_rmb.pack(side="left")
+        add_tip(cb_rmb, "Forwards game Xbox 360 force-feedback rumble to your phone's vibration motor over USB/Wi-Fi.")
+        btn_trmb = tk.Button(rumble_row, text="Test Rumble", bg=TEAL, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=3, cursor="hand2", command=self._test_rumble)
+        btn_trmb.pack(side="right")
+        add_tip(btn_trmb, "Sends a short 0.45s vibration pulse to verify phone rumble is working.")
         self.var_rumble_str = tk.DoubleVar(value=self.live_cfg.rumble_strength * 100.0)
-        self._add_slider(steer_card, "Rumble Strength %", self.var_rumble_str, 0, 100, 5)
+        self._add_slider(steer_card, "Rumble Strength %", self.var_rumble_str, 0, 100, 5, "Scales game Xbox rumble intensity sent to your phone (0% = off, 100% = full).")
 
         # Right column: Telemetry + Live Xbox 360 Visualizer
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
@@ -343,25 +507,105 @@ class FastrollerGUI(tk.Tk):
         self.viz_canvas = tk.Canvas(viz_card, bg="#0b1120", highlightthickness=0, height=340)
         self.viz_canvas.pack(fill="both", expand=True)
 
-        log_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=6)
+        log_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
         log_card.pack(fill="x", pady=(10, 0))
-        self.lbl_hint = tk.Label(
-            log_card,
-            text="Tip: For USB mode, enable USB Debugging, plug in phone, and tap 'Allow' on the prompt.",
-            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
-        )
-        self.lbl_hint.pack(fill="x")
+        tel_top = tk.Frame(log_card, bg=PANEL)
+        tel_top.pack(fill="x")
+        self.var_tel_en = tk.BooleanVar(value=self.live_cfg.telemetry_enabled)
+        tk.Checkbutton(tel_top, text="F1 25 Telemetry (UDP)", variable=self.var_tel_en, command=self._on_tel_toggle, bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold"), selectcolor=BG, activebackground=PANEL, activeforeground="#22d3ee").pack(side="left")
+        tk.Label(tel_top, text="Port:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(10, 2))
+        self.entry_tel_port = tk.Entry(tel_top, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=6, font=("Consolas", 9))
+        self.entry_tel_port.insert(0, str(self.live_cfg.telemetry_port))
+        self.entry_tel_port.bind("<FocusOut>", lambda _e: self._on_tel_toggle())
+        self.entry_tel_port.pack(side="left", padx=(0, 8), ipady=2)
+        self.var_tel_hap = tk.BooleanVar(value=self.live_cfg.telemetry_haptics)
+        tk.Checkbutton(tel_top, text="Curb/Shift Haptics", variable=self.var_tel_hap, command=self._sync_cfg, bg=PANEL, fg=FG, font=("Segoe UI", 9), selectcolor=BG, activebackground=PANEL, activeforeground=FG).pack(side="left")
+        tk.Button(tel_top, text="Setup Guide", bg=BORDER, fg="#e2e8f0", relief="flat", font=("Segoe UI", 9), padx=8, pady=2, cursor="hand2", command=self._show_tel_setup_guide).pack(side="right", padx=(6, 0))
+        tk.Button(tel_top, text="Test HUD", bg=PURPLE, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=2, cursor="hand2", command=self._test_telemetry).pack(side="right")
 
-    def _add_slider(self, parent: tk.Frame, label: str, var: tk.DoubleVar, lo: float, hi: float, res: float) -> None:
+        self.tel_canvas = tk.Canvas(log_card, bg="#0b1120", highlightthickness=0, height=12)
+        self.tel_canvas.pack(fill="x", pady=(6, 4))
+        self.lbl_tel_status = tk.Label(log_card, text=f"UDP: Waiting on port {self.live_cfg.telemetry_port} (enable F1 25 UDP Telemetry -> format 2025)", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w")
+        self.lbl_tel_status.pack(fill="x")
+
+    def _add_slider(self, parent: tk.Frame, label: str, var: tk.DoubleVar, lo: float, hi: float, res: float, tip: str = "") -> None:
         f = tk.Frame(parent, bg=PANEL)
         f.pack(fill="x", pady=3)
-        tk.Label(f, text=label, bg=PANEL, fg=MUTED, width=18, anchor="w").pack(side="left")
+        lbl = tk.Label(f, text=label, bg=PANEL, fg=MUTED, width=18, anchor="w")
+        lbl.pack(side="left")
         s = tk.Scale(
             f, from_=lo, to=hi, resolution=res, orient="horizontal", variable=var,
             bg=PANEL, fg=FG, troughcolor=BG, highlightthickness=0, activebackground=ACCENT,
             command=lambda _v: self._sync_cfg(),
         )
         s.pack(side="left", fill="x", expand=True)
+        if tip:
+            add_tip(lbl, tip)
+            add_tip(s, tip)
+
+    def _build_help_tab(self, parent: tk.Frame) -> None:
+        canvas = tk.Canvas(parent, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(parent, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=BG, padx=14, pady=12)
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        canvas.configure(yscrollcommand=sb.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+
+        def add_card(title: str, accent: str, rows: List[Tuple[str, str]]) -> None:
+            card = tk.Frame(inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=16, pady=12)
+            card.pack(fill="x", pady=(0, 10))
+            tk.Label(card, text=title, bg=PANEL, fg=accent, font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 6))
+            for k, v in rows:
+                r = tk.Frame(card, bg=PANEL)
+                r.pack(fill="x", pady=2)
+                tk.Label(r, text=k, bg=PANEL, fg="#e2e8f0", font=("Segoe UI", 9, "bold"), width=26, anchor="nw", justify="left").pack(side="left")
+                tk.Label(r, text=v, bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=740).pack(side="left", fill="x", expand=True)
+
+        add_card("1. Connection & Steering Settings (Hover any control for a quick tooltip)", "#60a5fa", [
+            ("USB (ADB) / Wi-Fi IP", "USB gives the lowest lag and zero Wi-Fi jitter (needs USB Debugging ON). Wi-Fi connects to the phone's IP address on the same network."),
+            ("Phone IP / Port", "Used in Wi-Fi mode (Port default 3141). USB mode forwards localhost:3141 automatically."),
+            ("Connect / Disconnect", "Connect opens the ViGEmBus virtual Xbox 360 controller and links to Fastroller on your phone. Disconnect resets all axes/buttons to neutral."),
+            ("Re-center", "Sets your phone's current angle as straight ahead (resets both Gyro and Tilt zero offsets)."),
+            ("Tilt vs Gyro Steering", "Tilt uses gravity (never drifts). Gyro rotates like a physical steering wheel (tap Re-center or RST if drift appears)."),
+            ("Tilt / Gyro Angle (°)", "Degrees from full left to full right. Lower = faster/sharper steering, higher = smoother precision. Saved separately for Tilt & Gyro."),
+            ("Deadzone", "Ignores tiny jitter near straight ahead (0.02–0.05 recommended for F1 25)."),
+            ("Response Gamma", "0 = linear. Positive = softer around center, sharper at lock. Negative = sharper turn-in."),
+            ("Invert X / Invert Y", "Invert X is ON by default so turning right steers right. Invert Y flips vertical axis when Y-lock is off."),
+            ("Swap Sticks", "Swaps Left Stick and Right Stick outputs on the virtual Xbox 360 controller."),
+            ("Side-to-side lock (Y = 0)", "ON by default so forward/back pitch or stray sliders never mix into Left Stick Y during racing."),
+            ("Phone Rumble (Xbox FFB)", "Sends game vibration motors to your phone over USB/Wi-Fi. Use Strength % to scale and Test Rumble to verify."),
+        ])
+
+        add_card("2. F1 25 UDP Telemetry & Curb/Shift Haptics", "#22d3ee", [
+            ("Enable F1 25 Telemetry", "Listens for EA Sports F1 25 UDP packets (2025 format, supports both 22-car & 24-car grids) and forwards a tiny 18B HUD update to your phone at ~30 Hz."),
+            ("UDP Port", "Default 20777. Must match F1 25 -> Settings -> Telemetry Settings -> UDP Port."),
+            ("Curb / Shift Haptics", "Adds 3 distinct pulses: Upshift click (RPM ≥ 92% or higher suggested gear), Curb bump (rumble strip), and Off-track buzz (gravel/mud/sand/grass)."),
+            ("Test HUD", "Streams a 3.2s demo rev sweep (120→315 km/h, gears 3→7, DRS, ERS, curb pulse) straight to your phone & PC strip."),
+            ("Setup Guide", "Shows exact F1 25 settings: UDP Telemetry=On, Broadcast=Off, IP=127.0.0.1, Port=20777, Rate=30 Hz (or 60 Hz), Format=2025."),
+        ])
+
+        add_card("3. Custom Layout Maker Guide", "#34d399", [
+            ("Phone Layout Panel", "Each phone has its own isolated layout folder (layouts/<serial>/). Layouts are NEVER auto-copied to a new/unknown phone."),
+            ("Friendly Phone Name (✎)", "Auto-detects your phone model (e.g. Redmi Note 13 5G). Click the ✎ button to rename it however you like — saved in settings.json."),
+            ("Right-click a layout", "Right-click any saved layout in the sidebar to Edit, Duplicate, Push to THIS Phone (ADB), manually Copy to Another Phone, or Delete."),
+            ("Add & Drag Controls", "Pick a control from the top palette (Button, Toggle, Pedal 0-100%, Joystick, Slider X, Trackpad) or F1 25 HUD palette, click Add, then drag anywhere."),
+            ("Edit a Control (⚙ / Right-click)", "Click the white gear icon or right-click a control to change Label, Size %, Xbox 360 Button mapping, Axis X/Y, Pedal mode, Reset gyro flag, or Delete."),
+            ("Pedal 0→100% Mode", "Tall spring-return pedal slider resting at 0%. Map BRAKE to LT and GAS to RT — always snaps back to 0 when you lift your finger."),
+            ("Dual-Axis Joystick", "Set Axis X and Axis Y independently (LX, LY, RX, RY, LT, RT, or None) — e.g. RX/RY for camera look."),
+            ("STEER Toggle Switch", "Map to 'STEER' (starts ON). Flipping OFF pauses steering cleanly at 0.0 without pressing any Xbox button."),
+            ("Vol Keys (Physical Buttons)", "Click 'Vol Keys' in the top bar (or MENU -> Vol Keys on phone) to map Volume UP / DOWN — e.g. RB upshift & LB downshift."),
+            ("F1 25 HUD Widgets", "Add RPM LEDs, HUD Pod, Gear, Speed, or ERS Bar. They are local-only (zero TCP lag) and let touches pass straight through during gameplay."),
+            ("Live Test Mode (Phone)", "On the phone's Layout Editor, open MENU -> Test LIVE on PC to test even unsaved changes directly on your PC controller. Press Back to return."),
+        ])
+
+        add_card("4. Credits", "#a78bfa", [
+            ("Original DroidPad", "Created by William Shackleton (digitalsquid.co.uk) — GPL v3 open-source base."),
+            ("App Icon", "Controller icon created by Sascha Lücking (from the Noun Project)."),
+            ("Fastroller", "Low-latency ViGEmBus fork, gyro steering wheel, F1 25 UDP telemetry HUD, pedals, and Custom Layout Maker."),
+        ])
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:
         bar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
@@ -377,6 +621,7 @@ class FastrollerGUI(tk.Tk):
         ttk.Combobox(bar, textvariable=self.lm_steering, values=("gyro", "accel"), state="readonly", width=7, style="Dark.TCombobox").pack(side="left", padx=(4, 10))
 
         tk.Checkbutton(bar, text="Landscape", variable=self.lm_landscape, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, command=self._draw_layout_canvas).pack(side="left", padx=6)
+        tk.Button(bar, text="Vol Keys", bg=CARD, fg="#22d3ee", relief="flat", padx=9, pady=3, command=self._lm_vol_keys_dialog).pack(side="left", padx=(4, 6))
 
         tk.Button(bar, text="Save As...", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_save_json_as).pack(side="right", padx=3)
         tk.Button(bar, text="Export XML", bg=ACCENT, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_export_xml).pack(side="right", padx=3)
@@ -396,10 +641,11 @@ class FastrollerGUI(tk.Tk):
 
         phone_row = tk.Frame(sidebar, bg=PANEL)
         phone_row.pack(fill="x", pady=(0, 6))
-        self.lm_phone_combo = ttk.Combobox(phone_row, textvariable=self._lm_phone_var, state="readonly", style="Dark.TCombobox")
+        self.lm_phone_combo = ttk.Combobox(phone_row, textvariable=self._lm_phone_display_var, state="readonly", style="Dark.TCombobox")
         self.lm_phone_combo.pack(side="left", fill="x", expand=True)
-        self.lm_phone_combo.bind("<<ComboboxSelected>>", lambda _e: self._lm_refresh_phone_layouts())
-        tk.Button(phone_row, text="↻", bg=CARD, fg=FG, relief="flat", width=3, command=self._lm_refresh_phone_list).pack(side="left", padx=(4, 0))
+        self.lm_phone_combo.bind("<<ComboboxSelected>>", self._lm_on_phone_selected)
+        tk.Button(phone_row, text="✎", bg=CARD, fg="#22d3ee", relief="flat", width=3, command=self._lm_rename_phone).pack(side="left", padx=(4, 0))
+        tk.Button(phone_row, text="↻", bg=CARD, fg=FG, relief="flat", width=3, command=self._lm_refresh_phone_list).pack(side="left", padx=(3, 0))
 
         self.lm_phone_hint = tk.Label(sidebar, text="", bg=PANEL, fg=MUTED, font=("Consolas", 8), anchor="w")
         self.lm_phone_hint.pack(fill="x", pady=(0, 4))
@@ -454,6 +700,22 @@ class FastrollerGUI(tk.Tk):
         tk.Button(palette, text="Add", bg=TEAL, fg=FG, relief="flat", padx=12, pady=4, command=self._lm_add_selected).pack(side="left", padx=6)
         tk.Button(palette, text="Clear", bg=RED, fg=FG, relief="flat", padx=10, pady=4, command=self._lm_clear).pack(side="right", padx=2)
 
+        hud_palette = tk.Frame(right_pane, bg=PANEL, highlightbackground="#0e7490", highlightthickness=1, padx=8, pady=4)
+        hud_palette.pack(fill="x", pady=(0, 6))
+        tk.Label(hud_palette, text="F1 25 HUD:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(2, 6))
+        for label, key in [
+            ("RPM LEDs", "hud_rpm:x:0"),
+            ("HUD Pod", "hud_pod:both:0"),
+            ("Gear", "hud_gear:both:0"),
+            ("Speed", "hud_speed:both:0"),
+            ("ERS Bar", "hud_ers:x:0"),
+        ]:
+            tk.Radiobutton(
+                hud_palette, text=label, value=key, variable=self.lm_tool,
+                indicatoron=0, bg=CARD, fg="#a5f3fc", selectcolor=TEAL, relief="flat",
+                padx=8, pady=3, cursor="hand2", font=("Segoe UI", 9),
+            ).pack(side="left", padx=2)
+
         self.lm_canvas = tk.Canvas(right_pane, bg="#06161d", highlightthickness=1, highlightbackground=BORDER)
         self.lm_canvas.pack(fill="both", expand=True)
         self.lm_canvas.bind("<Configure>", lambda _e: self._draw_layout_canvas())
@@ -462,7 +724,7 @@ class FastrollerGUI(tk.Tk):
         self.lm_canvas.bind("<ButtonRelease-1>", self._lm_release)
         self.lm_canvas.bind("<Button-3>", self._lm_canvas_right_click)
 
-        tk.Label(parent, text="Drag controls freely. Click a gear icon (or right-click a control) to remap Xbox 360 buttons, axis, pedal mode, size, or delete. Each phone has its own isolated layout folder.", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=(0, 4))
+        tk.Label(parent, text="Drag controls freely. Click a gear icon (or right-click) to remap Xbox buttons, Axis X/Y, Pedal mode, HUD type, or delete. See 'Help & Guides' tab for the full walkthrough.", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=(0, 4))
         self.lm_tool.set("button:both:0")
         self._lm_refresh_phone_list()
         self._draw_layout_canvas()
@@ -501,6 +763,10 @@ class FastrollerGUI(tk.Tk):
             "swap_sticks": bool(self.live_cfg.swap_sticks),
             "rumble_enabled": bool(self.live_cfg.rumble_enabled),
             "rumble_strength": round(self.live_cfg.rumble_strength, 3),
+            "telemetry_enabled": bool(self.live_cfg.telemetry_enabled),
+            "telemetry_port": int(self.live_cfg.telemetry_port),
+            "telemetry_haptics": bool(self.live_cfg.telemetry_haptics),
+            "phone_names": dict(self._phone_names),
         }
         try:
             with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
@@ -541,7 +807,31 @@ class FastrollerGUI(tk.Tk):
         self.live_cfg.swap_sticks = self.var_swap.get()
         self.live_cfg.rumble_enabled = self.var_rumble.get()
         self.live_cfg.rumble_strength = float(self.var_rumble_str.get()) / 100.0
+        if hasattr(self, "var_tel_en"):
+            self.live_cfg.telemetry_enabled = self.var_tel_en.get()
+        if hasattr(self, "var_tel_hap"):
+            self.live_cfg.telemetry_haptics = self.var_tel_hap.get()
         self._schedule_save()
+
+    def _on_tel_toggle(self) -> None:
+        try:
+            new_port = int(self.entry_tel_port.get().strip())
+        except Exception:
+            new_port = 20777
+        new_port = max(1024, min(65535, new_port))
+        self.live_cfg.telemetry_enabled = self.var_tel_en.get()
+        if new_port != self.telemetry_listener.port:
+            self.telemetry_listener.stop()
+            self.live_cfg.telemetry_port = new_port
+            self.telemetry_listener = fp.F1TelemetryListener(new_port)
+        if self.live_cfg.telemetry_enabled:
+            self.telemetry_listener.start()
+        else:
+            self.telemetry_listener.stop()
+        self._schedule_save()
+
+    def _test_telemetry(self) -> None:
+        self.live_cfg.test_telemetry_start = time.perf_counter()
 
     def _test_rumble(self) -> None:
         self.live_cfg.test_rumble_until = time.perf_counter() + 0.45
@@ -558,7 +848,15 @@ class FastrollerGUI(tk.Tk):
                 if not devs:
                     txt, col = "USB ADB: no phone detected (plug in with USB Debugging ON)", MUTED
                 else:
-                    desc = ", ".join(f"{s} ({st})" for s, st in devs)
+                    # Auto-fetch friendly phone name once per unknown connected serial
+                    for s, st in devs:
+                        if st == "device" and s not in self._phone_names:
+                            friendly = fp.get_adb_device_name(self.adb_path, s)
+                            if friendly:
+                                self._phone_names[s] = friendly
+                                self._phone_list_dirty = True
+                                self._save_needed = True
+                    desc = ", ".join(f"{self._phone_label(s)} ({st})" for s, st in devs)
                     col = "#34d399" if any(st == "device" for _s, st in devs) else AMBER
                     txt = f"USB ADB: {desc}"
             with self._state_lock:
@@ -630,7 +928,15 @@ class FastrollerGUI(tk.Tk):
                         continue
                     target = "127.0.0.1"
                 try:
-                    fp.run_session(target, port, args, stop_event=self.stop_event, live_cfg=self.live_cfg, on_state=on_state)
+                    fp.run_session(
+                        target,
+                        port,
+                        args,
+                        stop_event=self.stop_event,
+                        live_cfg=self.live_cfg,
+                        on_state=on_state,
+                        telemetry_listener=self.telemetry_listener,
+                    )
                 except Exception as exc:
                     if not self.stop_event.is_set():
                         self._set_status(f"RETRYING ({str(exc)[:32]})", AMBER)
@@ -669,9 +975,13 @@ class FastrollerGUI(tk.Tk):
             adb_col = self._adb_status_color
             refresh_phones = self._phone_list_dirty
             self._phone_list_dirty = False
+            do_save = self._save_needed
+            self._save_needed = False
 
         if refresh_phones:
             self._lm_refresh_phone_list()
+        if do_save:
+            self._schedule_save()
 
         self.lbl_status_pill.config(text=st, fg=sc)
         self.lbl_adb.config(text=adb_txt, fg=adb_col)
@@ -686,7 +996,124 @@ class FastrollerGUI(tk.Tk):
         else:
             self.lbl_hz.config(text="0.0 Hz  (-- ms/pkt)")
         self._draw_xbox_viz(axes, btns)
+        self._draw_tel_strip()
         self.after(33, self._ui_tick)
+
+    def _draw_tel_strip(self) -> None:
+        if not hasattr(self, "tel_canvas"):
+            return
+        c = self.tel_canvas
+        c.delete("all")
+        w = max(150, c.winfo_width())
+        h = max(10, c.winfo_height())
+        snap = self.telemetry_listener.snapshot() if self.live_cfg.telemetry_enabled else fp.F1TelemetryState()
+        demo_on = self.live_cfg.test_telemetry_start > 0.0
+        if demo_on:
+            el = time.perf_counter() - self.live_cfg.test_telemetry_start
+            if el <= 3.2:
+                ph = el / 3.2
+                pct = int((ph * 3.0 % 1.0) * 100)
+                snap = fp.F1TelemetryState(
+                    active=True,
+                    speed=int(120 + ph * 195),
+                    gear=min(7, 3 + int(ph * 4)),
+                    rpm_pct=pct,
+                    rpm_bits=(1 << min(15, int(round(pct / 100.0 * 15)))) - 1,
+                    drs_active=(phase := (ph >= 0.55)),
+                    drs_allowed=(ph >= 0.3),
+                    ers_pct=int(max(12, 92 - ph * 60)),
+                    ers_mode=3 if phase else 1,
+                    on_curb=(1.2 <= el <= 1.55),
+                )
+            else:
+                self.live_cfg.test_telemetry_start = 0.0
+                demo_on = False
+        gap = 3
+        lw = (w - gap * 14) / 15.0
+        for i in range(15):
+            lit = snap.active and (
+                ((snap.rpm_bits & (1 << i)) != 0) if snap.rpm_bits else (snap.rpm_pct >= ((i + 1) * 100 // 16))
+            )
+            col = "#1e293b" if not lit else ("#22c55e" if i < 5 else ("#ef4444" if i < 10 else "#38bdf8"))
+            x0 = i * (lw + gap)
+            c.create_rectangle(x0, 1, x0 + lw, h - 1, fill=col, outline="")
+
+        if not self.live_cfg.telemetry_enabled:
+            self._tel_connected_since = None
+            self.lbl_tel_status.config(text="UDP Telemetry: disabled", fg=MUTED)
+        elif self.telemetry_listener.error:
+            self.lbl_tel_status.config(text=f"UDP Error ({self.live_cfg.telemetry_port}): {self.telemetry_listener.error}", fg=RED)
+        elif snap.active:
+            self._tel_connected_since = None
+            g = "R" if snap.gear == -1 else ("N" if snap.gear == 0 else str(snap.gear))
+            tags = []
+            if snap.drs_active:
+                tags.append("DRS ON")
+            elif snap.drs_allowed:
+                tags.append("DRS RDY")
+            if snap.pit_limiter:
+                tags.append("PIT")
+            if snap.on_curb:
+                tags.append("CURB")
+            if snap.off_track:
+                tags.append("OFF-TRACK")
+            tag_s = ("  |  " + " ".join(tags)) if tags else ""
+            prefix = "TEST HUD: " if demo_on else "LIVE: "
+            self.lbl_tel_status.config(text=f"{prefix}{snap.speed} km/h  |  G{g}  |  RPM {snap.rpm_pct}%  |  ERS {snap.ers_pct}%{tag_s}", fg="#34d399")
+        else:
+            port = self.live_cfg.telemetry_port
+            is_conn = (self._status_text == "CONNECTED")
+            if is_conn:
+                now_t = time.perf_counter()
+                if self._tel_connected_since is None:
+                    self._tel_connected_since = now_t
+                waited = now_t - self._tel_connected_since
+                self.lbl_tel_status.config(
+                    text=f"⚠ No F1 25 UDP telemetry on port {port} — enable in-game (click 'Setup Guide')",
+                    fg=AMBER,
+                )
+                if waited >= 4.0 and not self._tel_guide_shown:
+                    self._tel_guide_shown = True
+                    self._show_tel_setup_guide(auto=True)
+            else:
+                self._tel_connected_since = None
+                self.lbl_tel_status.config(
+                    text=f"UDP: Waiting on port {port} — click 'Setup Guide' for F1 25 settings",
+                    fg=MUTED,
+                )
+
+    def _show_tel_setup_guide(self, auto: bool = False) -> None:
+        port = self.live_cfg.telemetry_port
+        dlg = tk.Toplevel(self)
+        dlg.title("F1 25 UDP Telemetry Setup Guide")
+        dlg.configure(bg=PANEL)
+        dlg.transient(self)
+        dlg.resizable(False, False)
+
+        hdr = "Telemetry is enabled in Fastroller, but no data arrived from F1 25 yet." if auto else "How to enable UDP Telemetry in F1 25"
+        tk.Label(dlg, text=hdr, bg=PANEL, fg=AMBER if auto else "#22d3ee", font=("Segoe UI", 10, "bold"), anchor="w", justify="left").pack(fill="x", padx=16, pady=(14, 6))
+        tk.Label(dlg, text="In F1 25, go to:\n  Settings  →  Telemetry Settings  →  UDP Telemetry", bg=PANEL, fg=FG, font=("Segoe UI", 9), anchor="w", justify="left").pack(fill="x", padx=16, pady=(0, 8))
+
+        card = tk.Frame(dlg, bg=BG, highlightbackground="#0e7490", highlightthickness=1, padx=14, pady=10)
+        card.pack(fill="x", padx=16, pady=(0, 8))
+        rows = [
+            ("UDP Telemetry", "On"),
+            ("UDP Broadcast Mode", "Off"),
+            ("UDP IP Address", "127.0.0.1"),
+            ("UDP Port", str(port)),
+            ("UDP Send Rate", "30 Hz  (or 60 Hz)"),
+            ("UDP Format", "2025"),
+        ]
+        for idx, (k, v) in enumerate(rows):
+            tk.Label(card, text=f"{k}:", bg=BG, fg=MUTED, font=("Consolas", 9), anchor="w", width=22).grid(row=idx, column=0, sticky="w", pady=2)
+            tk.Label(card, text=v, bg=BG, fg="#34d399", font=("Consolas", 9, "bold"), anchor="w").grid(row=idx, column=1, sticky="w", pady=2)
+
+        tk.Label(
+            dlg,
+            text="Note: F1 25 only sends telemetry once you leave the menu and drive on track.\nYou can also click 'Test HUD' anytime to preview the phone HUD and haptics.",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left",
+        ).pack(fill="x", padx=16, pady=(0, 10))
+        tk.Button(dlg, text="Got it", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=18, pady=5, command=dlg.destroy).pack(pady=(0, 14))
 
     def _draw_xbox_viz(self, axes: List[float], btns: List[bool]) -> None:
         c = self.viz_canvas
@@ -771,19 +1198,72 @@ class FastrollerGUI(tk.Tk):
         ordered = sorted(x for x in ids if x != "default") + ["default"]
         return ordered
 
+    def _phone_label(self, device_id: str) -> str:
+        if device_id == "default":
+            return "Default (PC Offline)"
+        return self._phone_names.get(device_id) or device_id
+
+    def _lm_on_phone_selected(self, _e=None) -> None:
+        disp = self._lm_phone_display_var.get()
+        dev_id = self._lm_phone_display_to_id.get(disp, "default")
+        self._lm_phone_var.set(dev_id)
+        self._lm_refresh_phone_layouts()
+
+    def _lm_rename_phone(self) -> None:
+        dev = self._lm_phone_var.get() or "default"
+        if dev == "default":
+            messagebox.showinfo("Rename Phone", "Plug in or select a phone to give it a friendly name.")
+            return
+        cur_name = self._phone_names.get(dev, dev)
+        new_name = simpledialog.askstring(
+            "Rename Phone",
+            f"Enter a friendly name for device\n({dev}):",
+            initialvalue=cur_name,
+            parent=self,
+        )
+        if new_name is None:
+            return
+        new_name = new_name.strip()
+        if new_name:
+            self._phone_names[dev] = new_name
+        else:
+            self._phone_names.pop(dev, None)
+        self._schedule_save()
+        self._lm_refresh_phone_list()
+
     def _lm_refresh_phone_list(self) -> None:
         if not hasattr(self, "lm_phone_combo"):
             return
         ids = self._lm_list_phone_ids()
         current = self._lm_phone_var.get()
-        self.lm_phone_combo["values"] = ids
         with self._state_lock:
             connected = [s for s, st in self._adb_connected_map.items() if st == "device"]
         if current not in ids:
-            self._lm_phone_var.set(connected[0] if connected else ids[0])
+            current = connected[0] if connected else ids[0]
+            self._lm_phone_var.set(current)
         elif current == "default" and connected and not self._lm_phone_files:
             # Auto-select newly plugged-in phone panel (empty until user creates/saves layouts for it)
-            self._lm_phone_var.set(connected[0])
+            current = connected[0]
+            self._lm_phone_var.set(current)
+
+        # Build unique friendly display labels mapped back to their real serial/folder IDs
+        mapping: Dict[str, str] = {}
+        display_vals: List[str] = []
+        used: Dict[str, int] = {}
+        for dev_id in ids:
+            base = self._phone_label(dev_id)
+            if base in used:
+                used[base] += 1
+                disp = f"{base} ({dev_id[-4:]})"
+            else:
+                used[base] = 1
+                disp = base
+            mapping[disp] = dev_id
+            display_vals.append(disp)
+            if dev_id == current:
+                self._lm_phone_display_var.set(disp)
+        self._lm_phone_display_to_id = mapping
+        self.lm_phone_combo["values"] = display_vals
         self._lm_refresh_phone_layouts()
 
     def _lm_refresh_phone_layouts(self) -> None:
@@ -793,12 +1273,13 @@ class FastrollerGUI(tk.Tk):
         folder = self._lm_phone_dir(dev)
         with self._state_lock:
             st = self._adb_connected_map.get(dev)
+        short_id = dev if len(dev) <= 10 else (dev[:6] + "…" + dev[-3:])
         if dev == "default":
             self.lm_phone_hint.config(text="PC template / offline", fg=MUTED)
         elif st == "device":
-            self.lm_phone_hint.config(text="● Connected via USB ADB", fg="#34d399")
+            self.lm_phone_hint.config(text=f"● Connected · {short_id}", fg="#34d399")
         else:
-            self.lm_phone_hint.config(text="○ Offline (saved locally)", fg=AMBER)
+            self.lm_phone_hint.config(text=f"○ Offline · {short_id}", fg=AMBER)
 
         files = sorted(
             f for f in os.listdir(folder)
@@ -843,6 +1324,8 @@ class FastrollerGUI(tk.Tk):
             "mode": self.lm_mode.get(),
             "steering": self.lm_steering.get(),
             "horizontal": horiz,
+            "volumeUp": str(self.lm_vol_up.get()),
+            "volumeDown": str(self.lm_vol_down.get()),
             "gridX": 1,
             "gridY": 1,
             "width": 1280 if horiz else 720,
@@ -862,6 +1345,7 @@ class FastrollerGUI(tk.Tk):
                     "axisX": str(it.get("axisX", "")),
                     "axisY": str(it.get("axisY", "")),
                     "reset": bool(it.get("reset", False)),
+                    "alwaysShow": bool(it.get("alwaysShow", False)),
                     "xbox": str(it.get("xbox", "")),
                 }
                 for it in self.lm_items
@@ -875,6 +1359,8 @@ class FastrollerGUI(tk.Tk):
         self.lm_mode.set(data.get("mode", "joystick"))
         self.lm_steering.set(data.get("steering", "accel"))
         self.lm_landscape.set(bool(data.get("horizontal", True)))
+        self.lm_vol_up.set(str(data.get("volumeUp", "")))
+        self.lm_vol_down.set(str(data.get("volumeDown", "")))
         gx = max(1.0, float(data.get("gridX", 1)))
         gy = max(1.0, float(data.get("gridY", 1)))
         self.lm_items = []
@@ -887,7 +1373,7 @@ class FastrollerGUI(tk.Tk):
                 "x": float(o.get("x", 0)) / (gx if snap else 1.0),
                 "y": float(o.get("y", 0)) / (gy if snap else 1.0),
                 "width": max(0.05, float(o.get("width", 1)) / (gx if snap else 1.0)),
-                "height": max(0.06, float(o.get("height", 1)) / (gy if snap else 1.0)),
+                "height": max(0.02, float(o.get("height", 1)) / (gy if snap else 1.0)),
                 "pedal": bool(o.get("pedal", False)),
                 "autoReset": bool(o.get("autoReset", True)),
                 "autoResetPos": float(o.get("autoResetPos", -1.0 if o.get("pedal", False) else 0.0)),
@@ -895,10 +1381,38 @@ class FastrollerGUI(tk.Tk):
                 "axisX": str(o.get("axisX", "")),
                 "axisY": str(o.get("axisY", "")),
                 "reset": bool(o.get("reset", False)),
+                "alwaysShow": bool(o.get("alwaysShow", False)),
                 "xbox": str(o.get("xbox", "")),
             })
         self._lm_current_file = path
         self._draw_layout_canvas()
+
+    def _lm_vol_keys_dialog(self) -> None:
+        dlg = tk.Toplevel(self)
+        dlg.title("Physical Volume Buttons")
+        dlg.configure(bg=PANEL)
+        dlg.transient(self)
+        dlg.grab_set()
+        opts = [("Normal Volume (Disabled)", "")] + [(lbl, k) for lbl, k in XBOX_BTN_OPTIONS if k]
+        lbl_by_k = {k: lbl for lbl, k in opts}
+        k_by_lbl = {lbl: k for lbl, k in opts}
+        v_up = tk.StringVar(value=lbl_by_k.get(self.lm_vol_up.get().upper(), opts[0][0]))
+        v_dn = tk.StringVar(value=lbl_by_k.get(self.lm_vol_down.get().upper(), opts[0][0]))
+        tk.Label(dlg, text="Map phone Volume keys to Xbox 360 buttons\n(e.g. Vol Up → RB Upshift, Vol Down → LB Downshift):", bg=PANEL, fg=MUTED, justify="left").grid(row=0, column=0, columnspan=2, padx=14, pady=(12, 8), sticky="w")
+        tk.Label(dlg, text="Volume UP:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=1, column=0, padx=14, pady=6, sticky="w")
+        ttk.Combobox(dlg, textvariable=v_up, values=[lbl for lbl, _k in opts], state="readonly", style="Dark.TCombobox", width=26).grid(row=1, column=1, padx=14, pady=6)
+        tk.Label(dlg, text="Volume DOWN:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=2, column=0, padx=14, pady=6, sticky="w")
+        ttk.Combobox(dlg, textvariable=v_dn, values=[lbl for lbl, _k in opts], state="readonly", style="Dark.TCombobox", width=26).grid(row=2, column=1, padx=14, pady=6)
+
+        def save_vk() -> None:
+            self.lm_vol_up.set(k_by_lbl.get(v_up.get(), ""))
+            self.lm_vol_down.set(k_by_lbl.get(v_dn.get(), ""))
+            dlg.destroy()
+
+        btns = tk.Frame(dlg, bg=PANEL)
+        btns.grid(row=3, column=0, columnspan=2, pady=12)
+        tk.Button(btns, text="Apply", bg=GREEN, fg=FG, relief="flat", padx=14, pady=4, command=save_vk).pack(side="left", padx=4)
+        tk.Button(btns, text="Cancel", bg=BORDER, fg=FG, relief="flat", padx=14, pady=4, command=dlg.destroy).pack(side="left", padx=4)
 
     def _lm_new_racing_layout(self) -> None:
         self.lm_name.set("Racing Wheel (Pedals + Gyro)")
@@ -977,17 +1491,20 @@ class FastrollerGUI(tk.Tk):
         if not others:
             messagebox.showinfo("No Other Phones", "No other phone folders exist yet. Connect another phone over ADB or create a folder in layouts/.")
             return
+        disp_to_id = {self._phone_label(p): p for p in others}
+        disp_list = list(disp_to_id.keys())
         dlg = tk.Toplevel(self)
         dlg.title("Copy Layout to Another Phone")
         dlg.configure(bg=PANEL)
         dlg.transient(self)
         dlg.grab_set()
         tk.Label(dlg, text=f"Manually copy '{os.path.basename(path)}' to:", bg=PANEL, fg=FG).pack(padx=14, pady=(12, 6))
-        v_dst = tk.StringVar(value=others[0])
-        ttk.Combobox(dlg, textvariable=v_dst, values=others, state="readonly", style="Dark.TCombobox", width=26).pack(padx=14, pady=4)
+        v_dst = tk.StringVar(value=disp_list[0])
+        ttk.Combobox(dlg, textvariable=v_dst, values=disp_list, state="readonly", style="Dark.TCombobox", width=26).pack(padx=14, pady=4)
 
         def do_copy() -> None:
-            dst_dir = self._lm_phone_dir(v_dst.get())
+            dst_id = disp_to_id[v_dst.get()]
+            dst_dir = self._lm_phone_dir(dst_id)
             dst_file = os.path.join(dst_dir, os.path.basename(path))
             with open(path, "r", encoding="utf-8") as src, open(dst_file, "w", encoding="utf-8") as dst:
                 dst.write(src.read())
@@ -1000,7 +1517,7 @@ class FastrollerGUI(tk.Tk):
         path = self._lm_selected_file()
         if not path:
             return
-        if not messagebox.askyesno("Delete Layout", f"Delete '{os.path.basename(path)}' from {self._lm_phone_var.get()}?"):
+        if not messagebox.askyesno("Delete Layout", f"Delete '{os.path.basename(path)}' from {self._phone_label(self._lm_phone_var.get())}?"):
             return
         try:
             os.remove(path)
@@ -1018,6 +1535,16 @@ class FastrollerGUI(tk.Tk):
             it = {"type": t_type, "orientation": t_ori, "text": "PEDAL", "x": 0.74, "y": 0.16, "width": 0.21, "height": 0.70, "pedal": True, "autoReset": True, "autoResetPos": -1.0, "axis": "rt", "reset": False, "xbox": ""}
         elif t_type == "slider" and t_ori == "both":
             it = {"type": t_type, "orientation": t_ori, "text": "", "x": 0.54, "y": 0.74, "width": 0.16, "height": 0.21, "pedal": False, "autoReset": True, "autoResetPos": 0.0, "axis": "", "reset": False, "xbox": ""}
+        elif t_type == "hud_rpm":
+            it = {"type": "hud_rpm", "orientation": "x", "text": "RPM", "x": 0.25, "y": 0.006, "width": 0.50, "height": 0.028, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
+        elif t_type == "hud_pod":
+            it = {"type": "hud_pod", "orientation": "both", "text": "HUD", "x": 0.405, "y": 0.286, "width": 0.19, "height": 0.068, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
+        elif t_type == "hud_gear":
+            it = {"type": "hud_gear", "orientation": "both", "text": "GEAR", "x": 0.45, "y": 0.28, "width": 0.10, "height": 0.12, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
+        elif t_type == "hud_speed":
+            it = {"type": "hud_speed", "orientation": "both", "text": "SPEED", "x": 0.42, "y": 0.28, "width": 0.16, "height": 0.08, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
+        elif t_type == "hud_ers":
+            it = {"type": "hud_ers", "orientation": "x", "text": "ERS", "x": 0.40, "y": 0.94, "width": 0.20, "height": 0.05, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
         elif t_type == "toggle":
             it = {"type": t_type, "orientation": t_ori, "text": "STEER", "x": 0.30, "y": 0.80, "width": 0.18, "height": 0.14, "pedal": False, "autoReset": True, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "xbox": "STEER"}
         else:
@@ -1051,6 +1578,32 @@ class FastrollerGUI(tk.Tk):
                     ax_t = (it.get("axisX") or "DEF").upper()
                     ay_t = (it.get("axisY") or "DEF").upper()
                     c.create_text(cx, y1 - 10, text=f"{ax_t}/{ay_t}", fill="#22d3ee", font=("Consolas", 8, "bold"))
+            elif t.startswith("hud_"):
+                if t == "hud_rpm":
+                    lgap = max(1.5, min(4.0, (x1 - x0) * 0.01))
+                    lw = ((x1 - x0) - lgap * 14.0) / 15.0
+                    for i in range(15):
+                        lit = i < 12
+                        col = "#1e293b" if not lit else ("#22c55e" if i < 5 else ("#ef4444" if i < 10 else "#38bdf8"))
+                        lx0 = x0 + i * (lw + lgap)
+                        c.create_rectangle(lx0, y0, lx0 + lw, y1, fill=col, outline="")
+                else:
+                    c.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill="#0a1622", outline="#22c55e", width=1.8)
+                    if t == "hud_gear":
+                        c.create_text(cx, cy, text="7", fill="#22d3ee", font=("Consolas", 14, "bold"))
+                    elif t == "hud_speed":
+                        c.create_text(cx, cy - 3, text="294 km/h", fill="#f8fafc", font=("Consolas", 9, "bold"))
+                        c.create_text(cx, y1 - 7, text="DRS", fill="#22c55e", font=("Consolas", 7, "bold"))
+                    elif t == "hud_ers":
+                        c.create_text(x0 + 6, y0 + 8, text="ERS 74%", fill="#94a3b8", anchor="w", font=("Consolas", 7, "bold"))
+                        c.create_rectangle(x0 + 6, y1 - 8, x1 - 6, y1 - 3, fill="#1e293b", outline="")
+                        c.create_rectangle(x0 + 6, y1 - 8, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
+                    else:
+                        c.create_text(x0 + 9, cy - 2, text="7", fill="#22d3ee", anchor="w", font=("Consolas", 11, "bold"))
+                        c.create_text(cx + 2, cy - 2, text="294 km/h", fill="#f8fafc", font=("Consolas", 8, "bold"))
+                        c.create_text(x1 - 7, cy - 2, text="DRS", fill="#22c55e", anchor="e", font=("Consolas", 7, "bold"))
+                        c.create_rectangle(x0 + 6, y1 - 6, x1 - 6, y1 - 3, fill="#1e293b", outline="")
+                        c.create_rectangle(x0 + 6, y1 - 6, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
             elif t == "toggle":
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#0b1822", outline="#0e7490", width=2)
                 c.create_text(cx, y0 + 13, text=it["text"], fill="#e2e8f0", font=("Segoe UI", 9, "bold"))
@@ -1067,9 +1620,12 @@ class FastrollerGUI(tk.Tk):
                 if it.get("xbox"):
                     c.create_text(cx, y1 - 10, text=f"-> {it['xbox']}", fill="#22d3ee", font=("Consolas", 8, "bold"))
             # Dashed white bounding box + gear badge (Ref SS style)
-            c.create_rectangle(x0, y0, x1, y1, outline="#ffffff", dash=(5, 4), width=1.5)
-            c.create_oval(x0 + 4, y0 + 4, x0 + 24, y0 + 24, fill="#ffffff", outline="")
-            c.create_text(x0 + 14, y0 + 14, text="⚙", fill="#0b1822", font=("Segoe UI", 9, "bold"))
+            c.create_rectangle(x0, y0, x1, y1, outline="#22d3ee" if t.startswith("hud_") else "#ffffff", dash=(5, 4), width=1.5)
+            gr = max(6, min(10, int(min(x1 - x0, y1 - y0) * 0.4)))
+            gx_c = x0 + gr + 2
+            gy_c = min(y0 + 14, cy) if t.startswith("hud_") else y0 + 14
+            c.create_oval(gx_c - gr, gy_c - gr, gx_c + gr, gy_c + gr, fill="#ffffff", outline="")
+            c.create_text(gx_c, gy_c, text="⚙", fill="#0b1822", font=("Segoe UI", 8, "bold"))
 
     def _lm_press(self, event: tk.Event) -> None:
         w = max(1, self.lm_canvas.winfo_width())
@@ -1078,10 +1634,15 @@ class FastrollerGUI(tk.Tk):
         for it in reversed(self.lm_items):
             x0, y0 = it["x"] * w, it["y"] * h
             x1, y1 = (it["x"] + it["width"]) * w, (it["y"] + it["height"]) * h
-            if x0 + 2 <= event.x <= x0 + 26 and y0 + 2 <= event.y <= y0 + 26:
+            cy = (y0 + y1) / 2
+            gr = max(6, min(10, int(min(x1 - x0, y1 - y0) * 0.4)))
+            gx_c = x0 + gr + 2
+            gy_c = min(y0 + 14, cy) if it["type"].startswith("hud_") else y0 + 14
+            if abs(event.x - gx_c) <= 13 and abs(event.y - gy_c) <= 13:
                 self._lm_edit_dialog(it)
                 return
-            if x0 <= event.x <= x1 and y0 <= event.y <= y1:
+            pad = 8 if it["type"].startswith("hud_") else 0
+            if x0 - pad <= event.x <= x1 + pad and y0 - pad <= event.y <= y1 + pad:
                 self._lm_drag_item = it
                 self._lm_drag_off = (event.x / w - it["x"], event.y / h - it["y"])
                 return
@@ -1092,7 +1653,8 @@ class FastrollerGUI(tk.Tk):
         for it in reversed(self.lm_items):
             x0, y0 = it["x"] * w, it["y"] * h
             x1, y1 = (it["x"] + it["width"]) * w, (it["y"] + it["height"]) * h
-            if x0 <= event.x <= x1 and y0 <= event.y <= y1:
+            pad = 8 if it["type"].startswith("hud_") else 0
+            if x0 - pad <= event.x <= x1 + pad and y0 - pad <= event.y <= y1 + pad:
                 self._lm_edit_dialog(it)
                 return
 
@@ -1118,9 +1680,11 @@ class FastrollerGUI(tk.Tk):
 
         v_txt = tk.StringVar(value=it["text"])
         v_w = tk.IntVar(value=max(5, int(round(it["width"] * 100))))
-        v_h = tk.IntVar(value=max(6, int(round(it["height"] * 100))))
+        v_h = tk.IntVar(value=max(2 if it["type"].startswith("hud_") else 6, int(round(it["height"] * 100))))
         v_pedal = tk.BooleanVar(value=bool(it.get("pedal", False)))
         v_rst = tk.BooleanVar(value=bool(it.get("reset", False)))
+        v_always = tk.BooleanVar(value=bool(it.get("alwaysShow", False)))
+        v_hud_lbl = tk.StringVar(value=HUD_LABEL_BY_KEY.get(it["type"], HUD_TYPE_OPTIONS[1][0]))
         cur_xbox_key = str(it.get("xbox", "")).upper()
         if cur_xbox_key not in XBOX_LABEL_BY_KEY:
             cur_xbox_key = ""
@@ -1143,11 +1707,18 @@ class FastrollerGUI(tk.Tk):
         tk.Entry(dlg, textvariable=v_txt, bg=BG, fg=FG, insertbackground=FG, width=26).grid(row=r, column=1, padx=12, pady=6, sticky="we")
         r += 1
         tk.Label(dlg, text="Width (%):", bg=PANEL, fg=FG).grid(row=r, column=0, padx=12, pady=6, sticky="w")
-        tk.Spinbox(dlg, from_=5, to=50, textvariable=v_w, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
+        tk.Spinbox(dlg, from_=5, to=100, textvariable=v_w, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
         r += 1
         tk.Label(dlg, text="Height (%):", bg=PANEL, fg=FG).grid(row=r, column=0, padx=12, pady=6, sticky="w")
-        tk.Spinbox(dlg, from_=6, to=90, textvariable=v_h, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
+        tk.Spinbox(dlg, from_=2 if it["type"].startswith("hud_") else 6, to=90, textvariable=v_h, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
         r += 1
+
+        if it["type"].startswith("hud_"):
+            tk.Label(dlg, text="HUD Type:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+            ttk.Combobox(dlg, textvariable=v_hud_lbl, values=[lbl for lbl, _k in HUD_TYPE_OPTIONS], state="readonly", style="Dark.TCombobox", width=26).grid(row=r, column=1, padx=12, pady=6, sticky="we")
+            r += 1
+            tk.Checkbutton(dlg, text="Always show (even when F1 25 is offline)", variable=v_always, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).grid(row=r, column=0, columnspan=2, padx=12, pady=4, sticky="w")
+            r += 1
 
         if it["type"] == "slider":
             if it.get("orientation") == "both":
@@ -1204,14 +1775,18 @@ class FastrollerGUI(tk.Tk):
 
         def apply() -> None:
             it["text"] = v_txt.get().strip()
-            it["width"] = max(0.05, min(0.50, v_w.get() / 100.0))
-            it["height"] = max(0.06, min(0.90, v_h.get() / 100.0))
+            it["width"] = max(0.05, min(1.00, v_w.get() / 100.0))
+            min_h = 0.02 if it["type"].startswith("hud_") else 0.06
+            it["height"] = max(min_h, min(0.90, v_h.get() / 100.0))
             if it["x"] + it["width"] > 1.0:
                 it["x"] = 1.0 - it["width"]
             if it["y"] + it["height"] > 1.0:
                 it["y"] = 1.0 - it["height"]
             it["pedal"] = bool(v_pedal.get())
             it["reset"] = bool(v_rst.get())
+            it["alwaysShow"] = bool(v_always.get())
+            if it["type"].startswith("hud_"):
+                it["type"] = HUD_KEY_BY_LABEL.get(v_hud_lbl.get(), it["type"])
             it["xbox"] = XBOX_KEY_BY_LABEL.get(v_xbox_lbl.get(), "")
             if it["type"] == "slider" and it.get("orientation") == "both":
                 it["axisX"] = AXIS_KEY_BY_LABEL.get(v_ax_x_lbl.get(), "")
@@ -1276,6 +1851,32 @@ class FastrollerGUI(tk.Tk):
             if t == "button":
                 rst = ' reset="true"' if it.get("reset") else ""
                 lines.append(f'  <button x="{it["x"]}" y="{it["y"]}" width="{it["width"]}" height="{it["height"]}"{rst}>{xml_escape(it["text"])}</button>')
+            elif t.startswith("hud_"):
+                if t == "hud_rpm":
+                    lgap = max(1.5, min(4.0, (x1 - x0) * 0.01))
+                    lw = ((x1 - x0) - lgap * 14.0) / 15.0
+                    for i in range(15):
+                        lit = i < 12
+                        col = "#1e293b" if not lit else ("#22c55e" if i < 5 else ("#ef4444" if i < 10 else "#38bdf8"))
+                        lx0 = x0 + i * (lw + lgap)
+                        c.create_rectangle(lx0, y0, lx0 + lw, y1, fill=col, outline="")
+                else:
+                    c.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill="#0a1622", outline="#22c55e", width=1.8)
+                    if t == "hud_gear":
+                        c.create_text(cx, cy, text="7", fill="#22d3ee", font=("Consolas", 14, "bold"))
+                    elif t == "hud_speed":
+                        c.create_text(cx, cy - 3, text="294 km/h", fill="#f8fafc", font=("Consolas", 9, "bold"))
+                        c.create_text(cx, y1 - 7, text="DRS", fill="#22c55e", font=("Consolas", 7, "bold"))
+                    elif t == "hud_ers":
+                        c.create_text(x0 + 6, y0 + 8, text="ERS 74%", fill="#94a3b8", anchor="w", font=("Consolas", 7, "bold"))
+                        c.create_rectangle(x0 + 6, y1 - 8, x1 - 6, y1 - 3, fill="#1e293b", outline="")
+                        c.create_rectangle(x0 + 6, y1 - 8, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
+                    else:
+                        c.create_text(x0 + 9, cy - 2, text="7", fill="#22d3ee", anchor="w", font=("Consolas", 11, "bold"))
+                        c.create_text(cx + 2, cy - 2, text="294 km/h", fill="#f8fafc", font=("Consolas", 8, "bold"))
+                        c.create_text(x1 - 7, cy - 2, text="DRS", fill="#22c55e", anchor="e", font=("Consolas", 7, "bold"))
+                        c.create_rectangle(x0 + 6, y1 - 6, x1 - 6, y1 - 3, fill="#1e293b", outline="")
+                        c.create_rectangle(x0 + 6, y1 - 6, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
             elif t == "toggle":
                 lines.append(f'  <toggle x="{it["x"]}" y="{it["y"]}" width="{it["width"]}" height="{it["height"]}">{xml_escape(it["text"])}</toggle>')
             else:
@@ -1290,6 +1891,7 @@ class FastrollerGUI(tk.Tk):
         self._save_settings()
         self._closing = True
         self.stop_event.set()
+        self.telemetry_listener.stop()
         self.destroy()
 
 

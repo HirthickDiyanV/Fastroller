@@ -41,7 +41,24 @@ HEADER_FLAG_STOP = 0x4
 
 CMD_STOP = 1
 CMD_RUMBLE = 2
+CMD_TELEMETRY = 3
 RUMBLE_STRUCT = struct.Struct(">4sIBB")
+TELEMETRY_STRUCT = struct.Struct(">4sIHbBBBBHb")  # 18 bytes: sig, cmd, speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear
+
+# F1 25 UDP Telemetry constants
+F1_HEADER_STRUCT = struct.Struct("<HBBBBBQfIIBB")  # 29 bytes
+F1_HEADER_SIZE = F1_HEADER_STRUCT.size
+F1_CAR_TELEM_HEAD = struct.Struct("<HfffBbHBBH")   # first 22 bytes of CarTelemetryData
+F1_CAR_STATUS_STRUCT = struct.Struct("<BBBBBfffHHBBHBBBbfffBfffB")  # 55 bytes
+
+TEL_FLAG_DRS_ACTIVE = 0x01
+TEL_FLAG_DRS_ALLOWED = 0x02
+TEL_FLAG_PIT_LIMITER = 0x04
+TEL_FLAG_UPSHIFT = 0x08
+TEL_FLAG_ON_CURB = 0x10
+TEL_FLAG_OFF_TRACK = 0x20
+TEL_FLAG_HUD_ENABLED = 0x40
+TEL_FLAG_HAPTICS_ENABLED = 0x80
 
 ITEM_FLAG_BUTTON = 0x1
 ITEM_FLAG_TOGGLE_BUTTON = 0x2 | ITEM_FLAG_BUTTON
@@ -71,8 +88,21 @@ SLIDER_TOT = 16384.0
 AXIS_SIZE = 32767.0
 GAMMA_CONST = 6.0
 
+def _resource_base_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(sys.executable)))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _app_exe_dir() -> str:
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 DEFAULT_ADB_PATHS = (
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "adb", "adb.exe"),
+    os.path.join(_app_exe_dir(), "adb", "adb.exe"),
+    os.path.join(_resource_base_dir(), "adb", "adb.exe"),
     r"C:\Program Files\DroidPad\data\adb\adb.exe",
     r"C:\Program Files (x86)\DroidPad\data\adb\adb.exe",
 )
@@ -258,6 +288,201 @@ class LiveConfig:
     rumble_enabled: bool = True
     rumble_strength: float = 1.0
     test_rumble_until: float = 0.0
+    telemetry_enabled: bool = True
+    telemetry_port: int = 20777
+    telemetry_haptics: bool = True
+    test_telemetry_start: float = 0.0
+
+
+@dataclass
+class F1TelemetryState:
+    active: bool = False
+    last_update: float = 0.0
+    speed: int = 0
+    gear: int = 0
+    rpm: int = 0
+    rpm_pct: int = 0
+    rpm_bits: int = 0
+    suggested_gear: int = 0
+    drs_active: bool = False
+    drs_allowed: bool = False
+    pit_limiter: bool = False
+    ers_pct: int = 0
+    ers_mode: int = 0
+    on_curb: bool = False
+    off_track: bool = False
+
+    def flags(self, hud_enabled: bool = True, haptics_enabled: bool = True) -> int:
+        f = 0
+        if self.drs_active:
+            f |= TEL_FLAG_DRS_ACTIVE
+        if self.drs_allowed:
+            f |= TEL_FLAG_DRS_ALLOWED
+        if self.pit_limiter:
+            f |= TEL_FLAG_PIT_LIMITER
+        if self.rpm_pct >= 92 or (self.suggested_gear > 0 and self.gear > 0 and self.suggested_gear > self.gear):
+            f |= TEL_FLAG_UPSHIFT
+        if self.on_curb:
+            f |= TEL_FLAG_ON_CURB
+        if self.off_track:
+            f |= TEL_FLAG_OFF_TRACK
+        if hud_enabled:
+            f |= TEL_FLAG_HUD_ENABLED
+        if haptics_enabled:
+            f |= TEL_FLAG_HAPTICS_ENABLED
+        return f
+
+    def pack_dcmd(self, hud_enabled: bool = True, haptics_enabled: bool = True) -> bytes:
+        return TELEMETRY_STRUCT.pack(
+            b"DCMD",
+            CMD_TELEMETRY,
+            max(0, min(65535, int(self.speed))),
+            max(-1, min(8, int(self.gear))),
+            max(0, min(100, int(self.rpm_pct))),
+            max(0, min(100, int(self.ers_pct))),
+            max(0, min(3, int(self.ers_mode))),
+            self.flags(hud_enabled=hud_enabled, haptics_enabled=haptics_enabled),
+            max(0, min(65535, int(self.rpm_bits))),
+            max(0, min(8, int(self.suggested_gear))),
+        )
+
+
+def parse_f1_udp_packet(data: bytes, state: F1TelemetryState, now: Optional[float] = None) -> bool:
+    """
+    Parse EA Sports F1 23/24/25 (and 2026 Season Pack) UDP packets into F1TelemetryState.
+    Handles both 60-byte (22-car) and 58-byte (24-car) CarTelemetryData layouts automatically.
+    Returns True if state was updated.
+    """
+    if len(data) < F1_HEADER_SIZE:
+        return False
+    _fmt, _yr, _maj, _min, _pver, pkt_id, _uid, _stime, _fid, _ofid, p_idx, _sp_idx = F1_HEADER_STRUCT.unpack_from(data, 0)
+    t_now = time.perf_counter() if now is None else now
+
+    if pkt_id == 6:  # Car Telemetry
+        payload = len(data) - F1_HEADER_SIZE - 3
+        if payload >= 24 * 60:
+            entry_size, surf_off, max_cars = 60, 56, 24
+        elif payload >= 24 * 58 and (payload % 58 == 0 or payload == 24 * 58 + 24):
+            entry_size, surf_off, max_cars = 58, 54, 24
+        elif payload >= 22 * 60:
+            entry_size, surf_off, max_cars = 60, 56, 22
+        elif payload >= 22 * 58:
+            entry_size, surf_off, max_cars = 58, 54, 22
+        else:
+            return False
+        if p_idx >= max_cars:
+            return False
+        base = F1_HEADER_SIZE + p_idx * entry_size
+        if base + entry_size > len(data):
+            return False
+        speed, _thr, _str, _brk, _cl, gear, rpm, drs, rev_pct, rev_bits = F1_CAR_TELEM_HEAD.unpack_from(data, base)
+        surfaces = data[base + surf_off : base + surf_off + 4]
+        suggested = struct.unpack_from("<b", data, F1_HEADER_SIZE + max_cars * entry_size + 2)[0] if len(data) >= F1_HEADER_SIZE + max_cars * entry_size + 3 else 0
+        state.speed = int(speed)
+        state.gear = int(gear)
+        state.rpm = int(rpm)
+        state.rpm_pct = max(0, min(100, int(rev_pct)))
+        state.rpm_bits = int(rev_bits)
+        state.drs_active = bool(drs)
+        state.suggested_gear = max(0, min(8, int(suggested)))
+        state.on_curb = any(s == 1 for s in surfaces)
+        state.off_track = any(s in (4, 5, 6, 7) for s in surfaces)
+        state.active = True
+        state.last_update = t_now
+        return True
+
+    if pkt_id == 7:  # Car Status
+        payload = len(data) - F1_HEADER_SIZE
+        entry_size = F1_CAR_STATUS_STRUCT.size  # 55 bytes
+        if payload < entry_size:
+            return False
+        max_cars = payload // entry_size
+        if p_idx >= max_cars:
+            return False
+        base = F1_HEADER_SIZE + p_idx * entry_size
+        fields = F1_CAR_STATUS_STRUCT.unpack_from(data, base)
+        pit_lim = fields[4]
+        drs_allowed = fields[11]
+        ers_store = fields[19]
+        ers_mode = fields[20]
+        state.pit_limiter = bool(pit_lim)
+        state.drs_allowed = bool(drs_allowed)
+        state.ers_pct = max(0, min(100, int(round((ers_store / 4_000_000.0) * 100.0))))
+        state.ers_mode = max(0, min(3, int(ers_mode)))
+        state.active = True
+        state.last_update = t_now
+        return True
+
+    return False
+
+
+class F1TelemetryListener:
+    """Non-blocking background UDP listener for F1 25 telemetry (default port 20777)."""
+
+    def __init__(self, port: int = 20777) -> None:
+        self.port = int(port)
+        self.state = F1TelemetryState()
+        self._lock = __import__("threading").Lock()
+        self._stop = __import__("threading").Event()
+        self._thread = None
+        self.error: Optional[str] = None
+
+    def start(self) -> None:
+        if self._thread is not None and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self.error = None
+        self._thread = __import__("threading").Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def snapshot(self) -> F1TelemetryState:
+        with self._lock:
+            s = self.state
+            return F1TelemetryState(
+                active=s.active and (time.perf_counter() - s.last_update <= 2.5),
+                last_update=s.last_update,
+                speed=s.speed,
+                gear=s.gear,
+                rpm=s.rpm,
+                rpm_pct=s.rpm_pct,
+                rpm_bits=s.rpm_bits,
+                suggested_gear=s.suggested_gear,
+                drs_active=s.drs_active,
+                drs_allowed=s.drs_allowed,
+                pit_limiter=s.pit_limiter,
+                ers_pct=s.ers_pct,
+                ers_mode=s.ers_mode,
+                on_curb=s.on_curb,
+                off_track=s.off_track,
+            )
+
+    def _loop(self) -> None:
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", self.port))
+            sock.settimeout(0.2)
+            while not self._stop.is_set():
+                try:
+                    data, _addr = sock.recvfrom(4096)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                with self._lock:
+                    parse_f1_udp_packet(data, self.state)
+        except OSError as exc:
+            self.error = str(exc)
+        finally:
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
 
 
 def clamp(v: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -719,6 +944,24 @@ def list_adb_devices(adb_path: Optional[str]) -> List[Tuple[str, str]]:
     return out
 
 
+def get_adb_device_name(adb_path: Optional[str], serial: str) -> Optional[str]:
+    """Return friendly phone marketing name / model via ADB (zero console flash)."""
+    if not adb_path or not serial or serial == "default":
+        return None
+    kwargs = {"capture_output": True, "text": True, "timeout": 4}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    for prop in ("ro.product.marketname", "ro.product.model"):
+        try:
+            res = subprocess.run([adb_path, "-s", serial, "shell", "getprop", prop], **kwargs)
+            name = (res.stdout or "").strip()
+            if res.returncode == 0 and name and name.lower() != "unknown":
+                return name
+        except Exception:
+            continue
+    return None
+
+
 def push_file_to_device(adb_path: Optional[str], serial: str, local_path: str, remote_dir: str) -> Tuple[bool, str]:
     """Push a single layout file to a specific ADB device serial without flashing a console window."""
     if not adb_path:
@@ -830,6 +1073,7 @@ def run_session(
     stop_event=None,
     live_cfg: Optional[LiveConfig] = None,
     on_state=None,
+    telemetry_listener: Optional[F1TelemetryListener] = None,
 ) -> None:
     sock = socket.create_connection((host, port), timeout=5.0)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -901,15 +1145,58 @@ def run_session(
     pkt_count = 0
     stats_start = time.perf_counter()
     current_hz = 0.0
+    last_tel_send = 0.0
+
+    def send_telemetry_packet(tstate: F1TelemetryState) -> None:
+        pkt = tstate.pack_dcmd(hud_enabled=cfg.telemetry_enabled, haptics_enabled=cfg.telemetry_haptics)
+        with send_lock:
+            try:
+                sock.sendall(pkt)
+            except OSError:
+                pass
 
     try:
         while True:
+            now_loop = time.perf_counter()
             if cfg.test_rumble_until > 0.0:
-                if time.perf_counter() < cfg.test_rumble_until:
+                if now_loop < cfg.test_rumble_until:
                     send_rumble_packet(220, 180, force=True)
                 else:
                     cfg.test_rumble_until = 0.0
                     send_rumble_packet(0, 0, force=True)
+
+            # Forward F1 25 UDP Telemetry (or 3s HUD preview sweep) at max ~30 Hz
+            if now_loop - last_tel_send >= 0.033:
+                if cfg.test_telemetry_start > 0.0:
+                    elapsed_t = now_loop - cfg.test_telemetry_start
+                    if elapsed_t <= 3.2:
+                        phase = elapsed_t / 3.2
+                        pct = int((phase * 3.0 % 1.0) * 100)
+                        bits = (1 << min(15, int(round(pct / 100.0 * 15)))) - 1
+                        gear = min(7, 3 + int(phase * 4))
+                        demo = F1TelemetryState(
+                            active=True,
+                            last_update=now_loop,
+                            speed=int(120 + phase * 195),
+                            gear=gear,
+                            rpm_pct=pct,
+                            rpm_bits=bits,
+                            suggested_gear=gear + 1 if pct >= 90 else 0,
+                            drs_allowed=(phase >= 0.3),
+                            drs_active=(phase >= 0.55),
+                            ers_pct=int(max(12, 92 - phase * 60)),
+                            ers_mode=3 if phase >= 0.55 else 1,
+                            on_curb=(1.2 <= elapsed_t <= 1.55),
+                        )
+                        send_telemetry_packet(demo)
+                        last_tel_send = now_loop
+                    else:
+                        cfg.test_telemetry_start = 0.0
+                elif cfg.telemetry_enabled and telemetry_listener is not None:
+                    snap = telemetry_listener.snapshot()
+                    if snap.active:
+                        send_telemetry_packet(snap)
+                        last_tel_send = now_loop
 
             if stop_event is not None and stop_event.is_set():
                 break

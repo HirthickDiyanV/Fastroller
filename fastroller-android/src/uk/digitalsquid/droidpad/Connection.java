@@ -205,7 +205,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				while (rawInput.available() > 0) {
 					int b = rawInput.read();
 					if (b < 0) break;
-					if (b == 'D' && rawInput.available() >= 3) {
+					if (b == 'D') {
 						byte[] sig = new byte[3];
 						dataInput.readFully(sig);
 						if (sig[0] == 'C' && sig[1] == 'M' && sig[2] == 'D') {
@@ -219,6 +219,16 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 								int large = dataInput.readUnsignedByte();
 								int small = dataInput.readUnsignedByte();
 								info.callbacks.onRumble(large, small);
+							} else if (cmd == 3) {
+								int speed = dataInput.readUnsignedShort();
+								int gear = dataInput.readByte();
+								int rpmPct = dataInput.readUnsignedByte();
+								int ersPct = dataInput.readUnsignedByte();
+								int ersMode = dataInput.readUnsignedByte();
+								int flags = dataInput.readUnsignedByte();
+								int rpmBits = dataInput.readUnsignedShort();
+								int suggestedGear = dataInput.readByte();
+								info.callbacks.onTelemetry(speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear);
 							}
 						}
 					} else if (b == '<') {

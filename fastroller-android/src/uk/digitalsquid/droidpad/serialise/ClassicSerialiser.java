@@ -17,6 +17,7 @@ public class ClassicSerialiser {
 				analogue.getAccelerometer().z + "}";
 		if(layout != null) {
 			for(Item item : layout) {
+				if(!item.isSendable()) continue;
 				data += ";";
 				data += item.getOutputString();
 			}

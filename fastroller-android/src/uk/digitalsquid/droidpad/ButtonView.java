@@ -2,6 +2,7 @@
 
 package uk.digitalsquid.droidpad;
 
+import uk.digitalsquid.droidpad.buttons.HudWidget;
 import uk.digitalsquid.droidpad.buttons.Item;
 import uk.digitalsquid.droidpad.buttons.Item.ScreenInfo;
 import uk.digitalsquid.droidpad.buttons.Layout;
@@ -29,6 +30,11 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	
 	private float scale = 1;
 	private final Paint pBg = new Paint();
+	private final Paint pHudFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint pHudBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint pLed = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final Paint pHudText = new Paint(Paint.ANTI_ALIAS_FLAG);
+	private final android.graphics.RectF tmpRect = new android.graphics.RectF();
 	private float lastBgW = -1, lastBgH = -1;
 	private ScreenInfo tmpScreenInfo = new ScreenInfo();
 
@@ -74,14 +80,11 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		float width = (float) canvas.getWidth() / scale;
 		float height = (float) canvas.getHeight() / scale;
 		
+		boolean white = AppTheme.isWhite(getContext());
+		Item.applyTheme(white);
 		canvas.scale(scale, scale);
 
-		if (width != lastBgW || height != lastBgH) {
-			pBg.setShader(new LinearGradient(0, 0, width, height, 0xFF040812, 0xFF08242C, Shader.TileMode.CLAMP));
-			lastBgW = width;
-			lastBgH = height;
-		}
-		canvas.drawRect(0, 0, width, height, pBg);
+		canvas.drawColor(AppTheme.bg(white));
 		if (isInEditMode()) return;
 
 		float widthIter = width / layout.getWidth();
@@ -91,6 +94,37 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		for (Item item : layout) {
 			item.draw(canvas, tmpScreenInfo);
 		}
+		drawTelemetryHud(canvas, width, height);
+	}
+
+	@Override
+	protected void onAttachedToWindow() {
+		super.onAttachedToWindow();
+		BGService.TELEMETRY.view = this;
+	}
+
+	@Override
+	protected void onDetachedFromWindow() {
+		if (BGService.TELEMETRY.view == this) {
+			BGService.TELEMETRY.view = null;
+		}
+		super.onDetachedFromWindow();
+	}
+
+	private void drawTelemetryHud(Canvas c, float w, float h) {
+		// If the layout contains editable HudWidget items, they already draw themselves at their exact positions!
+		if (layout != null) {
+			for (Item item : layout) {
+				if (item instanceof HudWidget) return;
+			}
+		}
+		BGService.TelemetryState t = BGService.TELEMETRY;
+		if (t.lastUpdateMs == 0 || (System.currentTimeMillis() - t.lastUpdateMs) > 2500) return;
+		if ((t.flags & 0x40) == 0) return;
+		tmpRect.set(w * 0.25f, h * 0.004f, w * 0.75f, Math.max(h * 0.004f + 8f, h * 0.028f));
+		HudWidget.drawHudContent(c, tmpRect, "hud_rpm", true, t.speed, t.gear, t.rpmPct, t.rpmBits, t.ersPct, t.ersMode, t.flags, pHudFill, pHudBorder, pLed, pHudText, tmpRect);
+		tmpRect.set(w * 0.405f, h * 0.286f, w * 0.595f, h * 0.354f);
+		HudWidget.drawHudContent(c, tmpRect, "hud_pod", true, t.speed, t.gear, t.rpmPct, t.rpmBits, t.ersPct, t.ersMode, t.flags, pHudFill, pHudBorder, pLed, pHudText, tmpRect);
 	}
 
 	private void processPoint(float x, float y, boolean up) {

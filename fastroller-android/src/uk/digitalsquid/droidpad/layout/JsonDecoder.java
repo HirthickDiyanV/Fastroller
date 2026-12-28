@@ -26,6 +26,7 @@ import org.json.JSONObject;
 
 import uk.digitalsquid.droidpad.LogTag;
 import uk.digitalsquid.droidpad.buttons.Button;
+import uk.digitalsquid.droidpad.buttons.HudWidget;
 import uk.digitalsquid.droidpad.buttons.Item;
 import uk.digitalsquid.droidpad.buttons.Layout;
 import uk.digitalsquid.droidpad.buttons.ModeSpec;
@@ -70,6 +71,8 @@ public class JsonDecoder implements LogTag {
 		Layout layout = new Layout(title, description, gridX, gridY);
 		layout.setActivityHorizontal(horizontal);
 		layout.setGyroSteering(steering.equalsIgnoreCase("gyro"));
+		layout.setVolumeUpXbox(root.optString("volumeUp", ""));
+		layout.setVolumeDownXbox(root.optString("volumeDown", ""));
 		if(modeStr.equalsIgnoreCase("trackpad") || modeStr.equalsIgnoreCase("laptop")) {
 			layout.setExtraDetail(Layout.EXTRA_MOUSE_TRACKPAD);
 		} else if(modeStr.equalsIgnoreCase("touch") || modeStr.equalsIgnoreCase("absmouse")) {
@@ -134,6 +137,10 @@ public class JsonDecoder implements LogTag {
 						.setLabel(item.optString("text", ""));
 			} else if(type.equals("panel")) {
 				component = new TouchPanel(x, y, width, height, !gridSnap, orientation);
+			} else if(type.startsWith("hud_")) {
+				component = new HudWidget(x, y, width, height, !gridSnap, type)
+						.setLabel(item.optString("text", ""))
+						.setAlwaysShow(item.optBoolean("alwaysShow", false));
 			}
 			if(component != null) layout.add(component);
 		}

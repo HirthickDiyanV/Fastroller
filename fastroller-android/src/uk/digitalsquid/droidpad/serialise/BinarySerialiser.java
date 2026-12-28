@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 
 import uk.digitalsquid.droidpad.LogTag;
 import uk.digitalsquid.droidpad.buttons.AnalogueData;
+import uk.digitalsquid.droidpad.buttons.Button;
 import uk.digitalsquid.droidpad.buttons.Item;
 import uk.digitalsquid.droidpad.buttons.Layout;
 
@@ -46,13 +47,36 @@ public class BinarySerialiser implements LogTag {
 	}
 
 	public static final void writeBinary(DataOutputStream out, AnalogueData analogue, Layout layout) throws IOException {
-		final int elems = layout != null ? layout.size() : 0;
+		int elems = 0;
+		boolean hasVolUp = false;
+		boolean hasVolDown = false;
+		if (layout != null) {
+			for (Item item : layout) {
+				if (item.isSendable()) elems++;
+			}
+			hasVolUp = layout.hasVolumeUpButton();
+			hasVolDown = layout.hasVolumeDownButton();
+			if (hasVolUp) elems++;
+			if (hasVolDown) elems++;
+		}
 		final int totalBytes = HEADER_SIZE + elems * ITEM_SIZE;
 		final ByteBuffer buf = acquireBuffer(totalBytes);
 		writeHeader(buf, analogue, elems);
 		if (layout != null) {
 			for(Item item : layout) {
-				item.writeBinary(buf);
+				if (item.isSendable()) item.writeBinary(buf);
+			}
+			if (hasVolUp) {
+				buf.putInt(Item.FLAG_BUTTON);
+				buf.putInt(layout.isVolUpPressed() ? 1 : 0);
+				buf.putInt(Button.xboxTargetToCode(layout.getVolumeUpXbox()));
+				buf.putInt(0);
+			}
+			if (hasVolDown) {
+				buf.putInt(Item.FLAG_BUTTON);
+				buf.putInt(layout.isVolDownPressed() ? 1 : 0);
+				buf.putInt(Button.xboxTargetToCode(layout.getVolumeDownXbox()));
+				buf.putInt(0);
 			}
 		}
 		out.write(buf.array(), 0, totalBytes);

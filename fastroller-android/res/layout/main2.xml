@@ -77,7 +77,7 @@
         android:layout_width="fill_parent"
         android:layout_height="wrap_content"
         android:text="+ Custom Layout Maker (Gyro / Buttons)"
-        android:background="#FF1D4ED8"
+        android:background="#FF1A1A1A"
         android:textColor="#FFFFFFFF"
         android:padding="12dip" />
 

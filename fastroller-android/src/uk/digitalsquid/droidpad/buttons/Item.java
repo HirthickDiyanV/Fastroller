@@ -28,7 +28,8 @@ public abstract class Item implements Serializable {
 	
 	protected static final int TEXT_SIZE = 14;
 	
-	// Fastroller dark cyan theme (matching Ref SS)
+	// Fastroller monochrome Black / White theme (zero blue/cyan tint)
+	public static boolean isWhiteTheme = false;
 	protected static final Paint bp = new Paint();
 	protected static final Paint pText = new Paint();
     protected static final Paint bpS = new Paint();
@@ -43,47 +44,65 @@ public abstract class Item implements Serializable {
 	
     static {
 		bp.setAntiAlias(ANTIALIAS);
-        bp.setColor(0xFF0E7490);
         bp.setStrokeWidth(2.2f);
         bp.setStyle(Style.STROKE);
         
         pCardFill.setAntiAlias(ANTIALIAS);
-        pCardFill.setColor(0xB80B1822);
         pCardFill.setStyle(Style.FILL);
         
         pText.setAntiAlias(ANTIALIAS);
-        pText.setColor(0xFFE2E8F0);
         pText.setTextSize(TEXT_SIZE);
         pText.setTextAlign(Align.CENTER);
 		
 		bpS.setAntiAlias(ANTIALIAS);
-        bpS.setColor(0xFF22D3EE);
-        bpS.setStrokeWidth(3f);
+        bpS.setStrokeWidth(2.5f);
         bpS.setStyle(Style.FILL_AND_STROKE);
         
         pTextS.setAntiAlias(ANTIALIAS);
-        pTextS.setColor(0xFF05111A);
         pTextS.setTextSize(TEXT_SIZE);
         pTextS.setTextAlign(Align.CENTER);
         
         pThinBorder.setAntiAlias(ANTIALIAS);
-        pThinBorder.setColor(0xFF22D3EE);
         pThinBorder.setTextAlign(Align.CENTER);
         pThinBorder.setStrokeWidth(2f);
         pThinBorder.setStyle(Style.STROKE);
 
         pGrayBG.setAntiAlias(ANTIALIAS);
-        pGrayBG.setColor(0xFF1E3A4C);
         pGrayBG.setStyle(Style.FILL);
         pGrayBG.setStrokeWidth(2f);
 
         pCyanGlow.setAntiAlias(ANTIALIAS);
-        pCyanGlow.setColor(0xFF06B6D4);
         pCyanGlow.setStyle(Style.FILL);
 
         pTealTrack.setAntiAlias(ANTIALIAS);
-        pTealTrack.setColor(0xFF0F4C5C);
         pTealTrack.setStyle(Style.FILL);
+
+        applyTheme(false);
+    }
+
+    public static void applyTheme(boolean white) {
+        isWhiteTheme = white;
+        if (white) {
+            bp.setColor(0xFF1A1A1A);
+            pCardFill.setColor(0xFFF2F2F2);
+            pText.setColor(0xFF0A0A0A);
+            bpS.setColor(0xFF000000);
+            pTextS.setColor(0xFFFFFFFF);
+            pThinBorder.setColor(0xFF000000);
+            pGrayBG.setColor(0xFFDCDCDC);
+            pCyanGlow.setColor(0xFF111111);
+            pTealTrack.setColor(0xFFD4D4D4);
+        } else {
+            bp.setColor(0xFFFFFFFF);
+            pCardFill.setColor(0xFF111111);
+            pText.setColor(0xFFFFFFFF);
+            bpS.setColor(0xFFFFFFFF);
+            pTextS.setColor(0xFF000000);
+            pThinBorder.setColor(0xFFFFFFFF);
+            pGrayBG.setColor(0xFF262626);
+            pCyanGlow.setColor(0xFFFFFFFF);
+            pTealTrack.setColor(0xFF2A2A2A);
+        }
     }
 	
 	public final Position pos;
@@ -120,6 +139,13 @@ public abstract class Item implements Serializable {
 	
 	public boolean isSelected() {
 		return selected;
+	}
+
+	/**
+	 * False for local-only display widgets (e.g. F1 25 telemetry HUD elements).
+	 */
+	public boolean isSendable() {
+		return true;
 	}
 	
 	public abstract String getOutputString();

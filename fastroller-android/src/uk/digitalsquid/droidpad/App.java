@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import uk.digitalsquid.droidpad.buttons.Button;
+import uk.digitalsquid.droidpad.buttons.HudWidget;
 import uk.digitalsquid.droidpad.buttons.Item;
 import uk.digitalsquid.droidpad.buttons.Layout;
 import uk.digitalsquid.droidpad.buttons.ModeSpec;
@@ -147,6 +148,9 @@ public class App extends Application {
 			wheel.add(new Button(0.29f, 0.49f, 0.12f, 0.14f, true, "X", 20).setXboxTarget("X"));
 			wheel.add(new Button(0.59f, 0.49f, 0.12f, 0.14f, true, "B", 20).setXboxTarget("B"));
 			wheel.add(new Button(0.44f, 0.62f, 0.12f, 0.14f, true, "A", 20).setXboxTarget("A"));
+			// Editable F1 25 Telemetry HUD widgets (local-only, never sent over TCP)
+			wheel.add(new HudWidget(0.25f, 0.002f, 0.50f, 0.026f, true, "hud_rpm").setLabel("RPM"));
+			wheel.add(new HudWidget(0.405f, 0.286f, 0.19f, 0.068f, true, "hud_pod").setLabel("HUD"));
 			// Bottom strip
 			ToggleButton steerToggle = new ToggleButton(0.27f, 0.81f, 0.19f, 0.14f, true, "STEER", 12);
 			steerToggle.setXboxTarget("STEER");

@@ -1,42 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    android:title="@string/Settings">
 
+    <PreferenceCategory android:title="Appearance">
+        <Preference
+            android:key="pref_theme_toggle"
+            android:title="Theme (Black / White)"
+            android:summary="Tap to switch between Black and White" />
+    </PreferenceCategory>
 
-<PreferenceScreen
-        xmlns:android="http://schemas.android.com/apk/res/android" android:title="@string/Settings">
+    <PreferenceCategory android:title="Guides &amp; Custom Layout">
+        <Preference
+            android:key="guide_open_editor"
+            android:title="Open Custom Layout Maker"
+            android:summary="Design buttons, pedals, joysticks, Volume paddles, and F1 25 HUD" />
+        <Preference
+            android:key="guide_custom_layout"
+            android:title="Custom Layout Guide"
+            android:summary="How to edit, map Xbox buttons, Axis X/Y, STEER, Vol Keys &amp; HUD" />
+        <Preference
+            android:key="guide_telemetry"
+            android:title="PC &amp; F1 25 Telemetry Setup Guide"
+            android:summary="USB ADB connection, F1 25 UDP settings &amp; Curb/Shift haptics" />
+        <Preference
+            android:key="guide_dev_options"
+            android:title="Developer Options (USB Debugging)"
+            android:summary="Open Android settings to toggle USB Debugging" />
+        <Preference
+            android:key="guide_credits"
+            android:title="Credits"
+            android:summary="Original DroidPad creator &amp; app icon attribution" />
+    </PreferenceCategory>
 
-    <EditTextPreference android:key="devicename" android:title="@string/deviceName" android:summary="@string/deviceNameDesc"/><PreferenceCategory android:title="@string/pModesCat"><CheckBoxPreference
-                android:persistent="true" android:key="reverse-x" android:summary="@string/revXSummary" android:title="@string/revXTitle"/><CheckBoxPreference
-                android:persistent="true" android:key="reverse-y" android:summary="@string/revYSummary" android:title="@string/revYTitle"/>
-                <CheckBoxPreference android:key="axesfloat" android:defaultValue="true" android:summaryOn="@string/axesfloatOn" android:summaryOff="@string/axesfloatOff" android:title="@string/axesfloatTitle"></CheckBoxPreference>
-                
-
-    
-
-</PreferenceCategory>
-
-    <PreferenceCategory android:title="@string/pOtherCat">
-    <CheckBoxPreference android:summaryOff="@string/screenBrightOff" android:summaryOn="@string/screenBrightOn" android:title="@string/screenBright" android:enabled="true" android:key="dimscreen" android:persistent="true"></CheckBoxPreference>
-<CheckBoxPreference android:summaryOff="@string/orientationOff" android:summaryOn="@string/orientationOn" android:title="@string/orientationTitle" android:key="orientation" android:persistent="true"></CheckBoxPreference>
-<!-- <CheckBoxPreference android:key="axesfloat" android:summaryOff="@string/axesfloatOff" android:title="@string/axesfloatTitle" android:summaryOn="@string/axesfloatOn" android:persistent="true"></CheckBoxPreference>-->
-</PreferenceCategory><PreferenceCategory android:title="@string/pAdvancedCat">
-
+    <PreferenceCategory android:title="Controls">
         <EditTextPreference
-                android:key="portnumber" android:persistent="true" android:defaultValue="3141" android:dialogIcon="@drawable/icon" android:summary="@string/PortSummary" android:title="@string/PortTitle" android:dialogTitle="@string/PortTitle" android:dialogMessage="@string/PortMessage"/><EditTextPreference
-                android:persistent="true" android:dialogIcon="@drawable/icon" android:key="updateinterval" android:defaultValue="10" android:summary="@string/updateSummary" android:dialogTitle="@string/updateTitle" android:dialogMessage="@string/updateMessage" android:title="@string/updateTitle"/>
-                <CheckBoxPreference android:title="@string/onlysecureconnection" android:key="onlysecureconnection" android:summaryOn="@string/onlySecureConnectionOn" android:summaryOff="@string/onlySecureConnectionOff"/>
-                <CheckBoxPreference android:title="@string/preferinsecureconnection" android:key="preferinsecureconnection" android:summaryOn="@string/preferinsecureconnectionOn" android:summaryOff="@string/preferinsecureconnectionOff"/>
-        
+            android:key="devicename"
+            android:title="@string/deviceName"
+            android:summary="@string/deviceNameDesc" />
+        <CheckBoxPreference
+            android:persistent="true"
+            android:key="reverse-x"
+            android:title="@string/revXTitle"
+            android:summary="Flip left/right tilt direction on phone (PC also has Invert X)" />
+        <CheckBoxPreference
+            android:persistent="true"
+            android:key="reverse-y"
+            android:title="@string/revYTitle"
+            android:summary="Flip up/down tilt direction on phone (PC also has Invert Y)" />
+        <CheckBoxPreference
+            android:key="axesfloat"
+            android:defaultValue="true"
+            android:title="@string/axesfloatTitle"
+            android:summaryOn="@string/axesfloatOn"
+            android:summaryOff="@string/axesfloatOff" />
+    </PreferenceCategory>
 
-        
+    <PreferenceCategory android:title="Display">
+        <CheckBoxPreference
+            android:key="dimscreen"
+            android:persistent="true"
+            android:enabled="true"
+            android:title="@string/screenBright"
+            android:summaryOn="@string/screenBrightOn"
+            android:summaryOff="@string/screenBrightOff" />
+        <CheckBoxPreference
+            android:key="orientation"
+            android:persistent="true"
+            android:title="@string/orientationTitle"
+            android:summaryOn="@string/orientationOn"
+            android:summaryOff="@string/orientationOff" />
+    </PreferenceCategory>
 
-    
-</PreferenceCategory>
-
-
-    
-
-    
-
-
+    <PreferenceCategory android:title="Connection (Advanced)">
+        <EditTextPreference
+            android:key="portnumber"
+            android:persistent="true"
+            android:defaultValue="3141"
+            android:dialogIcon="@drawable/icon"
+            android:title="@string/PortTitle"
+            android:summary="TCP port used to connect to Fastroller PC (default: 3141)"
+            android:dialogTitle="@string/PortTitle"
+            android:dialogMessage="@string/PortMessage" />
+        <EditTextPreference
+            android:key="updateinterval"
+            android:persistent="true"
+            android:defaultValue="10"
+            android:dialogIcon="@drawable/icon"
+            android:title="@string/updateTitle"
+            android:summary="Packet interval in ms (10 ms = 100 Hz, lower = less lag)"
+            android:dialogTitle="@string/updateTitle"
+            android:dialogMessage="@string/updateMessage" />
+    </PreferenceCategory>
 
 </PreferenceScreen>

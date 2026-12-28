@@ -13,7 +13,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import uk.digitalsquid.droidpad.buttons.HudWidget;
+import uk.digitalsquid.droidpad.buttons.ModeSpec;
+import uk.digitalsquid.droidpad.layout.JsonDecoder;
 import uk.digitalsquid.droidpad.layout.Scanner;
+import android.content.Intent;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -108,6 +112,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		boolean confirm;
 		boolean longPress;
 		boolean repeat;
+		boolean alwaysShow;
 		String xbox;
 		boolean testOn;
 		float testVal;
@@ -138,6 +143,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private String layoutMode = "joystick";
 	private boolean gyroSteering = true;
 	private boolean horizontal = true;
+	private String volumeUpXbox = "";
+	private String volumeDownXbox = "";
+	private boolean isWhite = false;
 	private boolean testMode = false;
 	private boolean drawerOpen = false;
 
@@ -146,6 +154,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private FrameLayout settingsHost;
 	private TextView menuDotBtn;
 	private Button gyroToggleDrawerBtn;
+	private Button volKeysDrawerBtn;
 	private Button testModeDrawerBtn;
 
 	@Override
@@ -154,6 +163,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
 		setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+		isWhite = AppTheme.isWhite(this);
+		uk.digitalsquid.droidpad.buttons.Item.applyTheme(isWhite);
 
 		loadDefaultRacingTemplate();
 
@@ -175,7 +186,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		// Right slide-out drawer (Ref SS)
 		drawerPanel = new LinearLayout(this);
 		drawerPanel.setOrientation(LinearLayout.VERTICAL);
-		drawerPanel.setBackgroundColor(0xF0181A20);
+		drawerPanel.setBackgroundColor(AppTheme.cardTranslucent(isWhite));
 		drawerPanel.setPadding(dp(14), dp(12), dp(14), dp(12));
 
 		ScrollView drawerScroll = new ScrollView(this);
@@ -207,8 +218,30 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			@Override public void onClick(View v) { addWidget("panel", "both", "PAD", 0.35f, 0.30f, 0.30f, 0.40f, false, ""); }
 		}));
 
+		View divHud = new View(this);
+		divHud.setBackgroundColor(AppTheme.border(isWhite));
+		LinearLayout.LayoutParams divHudLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+		divHudLp.setMargins(0, dp(6), 0, dp(4));
+		drawerList.addView(divHud, divHudLp);
+
+		drawerList.addView(makeDrawerItem("== Add RPM Lights HUD", new View.OnClickListener() {
+			@Override public void onClick(View v) { addWidget("hud_rpm", "x", "RPM", 0.25f, 0.01f, 0.50f, 0.03f, false, ""); }
+		}));
+		drawerList.addView(makeDrawerItem("[] Add Telemetry Pod HUD", new View.OnClickListener() {
+			@Override public void onClick(View v) { addWidget("hud_pod", "both", "HUD", 0.40f, 0.28f, 0.20f, 0.08f, false, ""); }
+		}));
+		drawerList.addView(makeDrawerItem("G  Add Gear HUD", new View.OnClickListener() {
+			@Override public void onClick(View v) { addWidget("hud_gear", "both", "GEAR", 0.45f, 0.28f, 0.10f, 0.12f, false, ""); }
+		}));
+		drawerList.addView(makeDrawerItem("V  Add Speed HUD", new View.OnClickListener() {
+			@Override public void onClick(View v) { addWidget("hud_speed", "both", "SPEED", 0.42f, 0.28f, 0.16f, 0.08f, false, ""); }
+		}));
+		drawerList.addView(makeDrawerItem("⚡ Add ERS Bar HUD", new View.OnClickListener() {
+			@Override public void onClick(View v) { addWidget("hud_ers", "x", "ERS", 0.40f, 0.94f, 0.20f, 0.05f, false, ""); }
+		}));
+
 		View div1 = new View(this);
-		div1.setBackgroundColor(0xFF2D333E);
+		div1.setBackgroundColor(AppTheme.borderSoft(isWhite));
 		LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
 		divLp.setMargins(0, dp(6), 0, dp(6));
 		drawerList.addView(div1, divLp);
@@ -222,13 +255,16 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		});
 		drawerList.addView(gyroToggleDrawerBtn);
 
-		testModeDrawerBtn = makeDrawerItem(testLabel(), new View.OnClickListener() {
+		volKeysDrawerBtn = makeDrawerItem(volKeysLabel(), new View.OnClickListener() {
 			@Override public void onClick(View v) {
-				testMode = !testMode;
-				testModeDrawerBtn.setText(testLabel());
-				closeSettingsPanel();
-				setDrawerOpen(false);
-				canvasView.invalidate();
+				showVolumeKeysDialog();
+			}
+		});
+		drawerList.addView(volKeysDrawerBtn);
+
+		testModeDrawerBtn = makeDrawerItem("   Test LIVE on PC", new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				launchLiveTestOnPC();
 			}
 		});
 		drawerList.addView(testModeDrawerBtn);
@@ -256,9 +292,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		// Top-right floating menu toggle button with green status dot
 		menuDotBtn = new TextView(this);
 		menuDotBtn.setText("MENU  ●");
-		menuDotBtn.setTextColor(0xFF22C55E);
+		menuDotBtn.setTextColor(AppTheme.text(isWhite));
 		menuDotBtn.setTextSize(12);
-		menuDotBtn.setBackgroundDrawable(makeCardBg(0xC0121822, 0xFF1E3A4C, dp(10)));
+		menuDotBtn.setBackgroundDrawable(makeCardBg(AppTheme.cardTranslucent(isWhite), AppTheme.borderSoft(isWhite), dp(10)));
 		menuDotBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
 		menuDotBtn.setOnClickListener(new View.OnClickListener() {
 			@Override public void onClick(View v) { setDrawerOpen(!drawerOpen); }
@@ -308,6 +344,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		items.add(withXbox(new EditorItem("button", "both", "A", 0.44f, 0.62f, 0.12f, 0.14f, false, false), "A"));
 		items.add(withXbox(new EditorItem("toggle", "both", "STEER", 0.27f, 0.81f, 0.19f, 0.14f, false, false), "STEER"));
 		items.add(new EditorItem("slider", "both", "", 0.54f, 0.77f, 0.17f, 0.20f, false, false));
+		items.add(new EditorItem("hud_rpm", "x", "RPM", 0.25f, 0.002f, 0.50f, 0.026f, false, false));
+		items.add(new EditorItem("hud_pod", "both", "HUD", 0.405f, 0.286f, 0.19f, 0.068f, false, false));
 	}
 
 	private EditorItem withXbox(EditorItem it, String target) {
@@ -317,6 +355,106 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 	private String gyroLabel() {
 		return gyroSteering ? "   Gyro Steering: ON" : "   Gyro Steering: OFF (Tilt)";
+	}
+
+	private String volKeysLabel() {
+		String u = volumeUpXbox.length() > 0 ? volumeUpXbox : "Vol";
+		String d = volumeDownXbox.length() > 0 ? volumeDownXbox : "Vol";
+		return "   Vol Keys: +" + u + " / -" + d;
+	}
+
+	private void showVolumeKeysDialog() {
+		setDrawerOpen(false);
+		LinearLayout box = new LinearLayout(this);
+		box.setOrientation(LinearLayout.VERTICAL);
+		box.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+		TextView tvUp = new TextView(this);
+		tvUp.setText("Volume UP (e.g. RB = Upshift):");
+		tvUp.setTextColor(AppTheme.text(isWhite));
+		box.addView(tvUp);
+		final Button btnUp = makePickerButton(findXboxLabel(volumeUpXbox) + "   ▾");
+		btnUp.setOnClickListener(new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				pickXboxForKey("Volume UP Button", volumeUpXbox, new StringCallback() {
+					@Override public void onPick(String key) {
+						volumeUpXbox = key;
+						btnUp.setText(findXboxLabel(key) + "   ▾");
+						if (volKeysDrawerBtn != null) volKeysDrawerBtn.setText(volKeysLabel());
+					}
+				});
+			}
+		});
+		box.addView(btnUp);
+
+		TextView tvDn = new TextView(this);
+		tvDn.setText("Volume DOWN (e.g. LB = Downshift):");
+		tvDn.setTextColor(AppTheme.text(isWhite));
+		tvDn.setPadding(0, dp(10), 0, 0);
+		box.addView(tvDn);
+		final Button btnDn = makePickerButton(findXboxLabel(volumeDownXbox) + "   ▾");
+		btnDn.setOnClickListener(new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				pickXboxForKey("Volume DOWN Button", volumeDownXbox, new StringCallback() {
+					@Override public void onPick(String key) {
+						volumeDownXbox = key;
+						btnDn.setText(findXboxLabel(key) + "   ▾");
+						if (volKeysDrawerBtn != null) volKeysDrawerBtn.setText(volKeysLabel());
+					}
+				});
+			}
+		});
+		box.addView(btnDn);
+
+		new AlertDialog.Builder(this)
+			.setTitle("Physical Volume Buttons")
+			.setView(box)
+			.setPositiveButton("Done", null)
+			.show();
+	}
+
+	private String findXboxLabel(String key) {
+		if (key == null || key.length() == 0) return "Normal Volume (Disabled)";
+		for (int i = 0; i < XBOX_BTN_KEYS.length; i++) {
+			if (XBOX_BTN_KEYS[i].equalsIgnoreCase(key)) return XBOX_BTN_LABELS[i];
+		}
+		return key;
+	}
+
+	private void pickXboxForKey(String title, String currentKey, final StringCallback cb) {
+		int cur = 0;
+		for (int i = 0; i < XBOX_BTN_KEYS.length; i++) {
+			if (XBOX_BTN_KEYS[i].equalsIgnoreCase(currentKey)) cur = i;
+		}
+		new AlertDialog.Builder(this)
+			.setTitle(title)
+			.setSingleChoiceItems(XBOX_BTN_LABELS, cur, new DialogInterface.OnClickListener() {
+				@Override public void onClick(DialogInterface dialog, int which) {
+					cb.onPick(XBOX_BTN_KEYS[which]);
+					dialog.dismiss();
+				}
+			})
+			.setNegativeButton("Cancel", null)
+			.show();
+	}
+
+	private void launchLiveTestOnPC() {
+		if (items.isEmpty()) {
+			Toast.makeText(this, "Add at least one control first.", Toast.LENGTH_SHORT).show();
+			return;
+		}
+		setDrawerOpen(false);
+		closeSettingsPanel();
+		try {
+			JSONObject root = buildLayoutJson(layoutName);
+			ModeSpec spec = JsonDecoder.decodeLayout(root.toString());
+			Intent i = new Intent(this, Buttons.class);
+			i.putExtra(Buttons.MODE_SPEC, spec);
+			i.putExtra(Buttons.EXTRA_TEST_MODE, true);
+			startActivity(i);
+		} catch (Exception e) {
+			Toast.makeText(this, "Could not start live test: " + e.getMessage(), Toast.LENGTH_LONG).show();
+		}
 	}
 
 	private String testLabel() {
@@ -334,7 +472,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		b.setText(text);
 		b.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
 		b.setAllCaps(false);
-		b.setTextColor(0xFFF1F5F9);
+		b.setTextColor(AppTheme.text(isWhite));
 		b.setTextSize(13);
 		b.setBackgroundColor(0x00000000);
 		b.setPadding(dp(4), dp(8), dp(4), dp(8));
@@ -362,7 +500,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		LinearLayout outer = new LinearLayout(this);
 		outer.setOrientation(LinearLayout.VERTICAL);
-		outer.setBackgroundDrawable(makeCardBg(0xE80A1622, 0xFF0E7490, dp(16)));
+		outer.setBackgroundDrawable(makeCardBg(AppTheme.cardTranslucent(isWhite), AppTheme.border(isWhite), dp(16)));
 		outer.setPadding(dp(10), dp(10), dp(10), dp(10));
 
 		// Header row: Title + Close X button
@@ -373,10 +511,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		TextView badge = new TextView(this);
 		badge.setText(it.type.equals("slider") ? "SL" : (it.type.equals("toggle") ? "TG" : "BT"));
-		badge.setTextColor(0xFF22D3EE);
+		badge.setTextColor(AppTheme.accent(isWhite));
 		badge.setTextSize(12);
 		badge.setGravity(Gravity.CENTER);
-		badge.setBackgroundDrawable(makeCardBg(0xFF0F2C38, 0xFF0E7490, dp(8)));
+		badge.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.border(isWhite), dp(8)));
 		header.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
 		LinearLayout titleBox = new LinearLayout(this);
@@ -384,11 +522,11 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		titleBox.setPadding(dp(10), 0, 0, 0);
 		TextView titleTv = new TextView(this);
 		titleTv.setText(it.type.equals("slider") ? "Slider" : (it.type.equals("toggle") ? "Toggle" : (it.type.equals("panel") ? "Touchpad" : "Button")));
-		titleTv.setTextColor(0xFFFFFFFF);
+		titleTv.setTextColor(AppTheme.text(isWhite));
 		titleTv.setTextSize(15);
 		TextView subTv = new TextView(this);
 		subTv.setText(it.type.equals("slider") ? "Axis" : it.text);
-		subTv.setTextColor(0xFF94A3B8);
+		subTv.setTextColor(AppTheme.textMuted(isWhite));
 		subTv.setTextSize(11);
 		titleBox.addView(titleTv);
 		titleBox.addView(subTv);
@@ -396,9 +534,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		Button closeBtn = new Button(this);
 		closeBtn.setText("X");
-		closeBtn.setTextColor(0xFFFFFFFF);
+		closeBtn.setTextColor(AppTheme.text(isWhite));
 		closeBtn.setTextSize(13);
-		closeBtn.setBackgroundDrawable(makeCardBg(0xFF1F2D3A, 0xFF334155, dp(8)));
+		closeBtn.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.borderSoft(isWhite), dp(8)));
 		closeBtn.setOnClickListener(new View.OnClickListener() {
 			@Override public void onClick(View v) { closeSettingsPanel(); }
 		});
@@ -557,6 +695,46 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			body.addView(bCard);
 		}
 
+		if (it.type.startsWith("hud_")) {
+			LinearLayout hCard = makeSectionCard();
+			hCard.addView(makeSectionTitle("F1 25 Telemetry HUD"));
+			hCard.addView(makeSubText("Local-only display element (never sent to PC controller)."));
+			final String[] hudLabels = { "RPM Shift Lights (15 LEDs)", "Full Pod (Gear/Speed/DRS/ERS)", "Gear Display", "Speed + DRS", "ERS Battery Bar" };
+			final String[] hudKeys = { "hud_rpm", "hud_pod", "hud_gear", "hud_speed", "hud_ers" };
+			int hsel = 1;
+			for (int i = 0; i < hudKeys.length; i++) {
+				if (hudKeys[i].equals(it.type)) hsel = i;
+			}
+			final Button hudTypeBtn = makePickerButton(hudLabels[hsel] + "   ▾");
+			hudTypeBtn.setOnClickListener(new View.OnClickListener() {
+				@Override public void onClick(View v) {
+					int cur = 1;
+					for (int i = 0; i < hudKeys.length; i++) {
+						if (hudKeys[i].equals(it.type)) cur = i;
+					}
+					new AlertDialog.Builder(LayoutEditorActivity.this)
+						.setTitle("HUD Element Type")
+						.setSingleChoiceItems(hudLabels, cur, new DialogInterface.OnClickListener() {
+							@Override public void onClick(DialogInterface dialog, int which) {
+								it.type = hudKeys[which];
+								hudTypeBtn.setText(hudLabels[which] + "   ▾");
+								canvasView.invalidate();
+								dialog.dismiss();
+							}
+						})
+						.setNegativeButton("Cancel", null)
+						.show();
+				}
+			});
+			hCard.addView(hudTypeBtn);
+			CheckBox cAlways = makeDarkCheck("Always show (even when F1 25 is offline)", it.alwaysShow);
+			cAlways.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+				@Override public void onCheckedChanged(CompoundButton b, boolean checked) { it.alwaysShow = checked; }
+			});
+			hCard.addView(cAlways);
+			body.addView(hCard);
+		}
+
 		// Position & Size (Frame) card (matching Ref SS/update 2 screenshots 4 & 5)
 		LinearLayout posCard = makeSectionCard();
 		posCard.addView(makeSectionTitle("Position & Size (0-1)"));
@@ -570,7 +748,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		posCard.addView(makeFloatSliderRow("Width", it.w, 0.05f, 1.0f, new FloatCallback() {
 			@Override public void onChange(float v) { it.w = v; if (it.x + it.w > 1f) it.x = 1f - it.w; canvasView.invalidate(); }
 		}));
-		posCard.addView(makeFloatSliderRow("Height", it.h, 0.05f, 1.0f, new FloatCallback() {
+		posCard.addView(makeFloatSliderRow("Height", it.h, 0.02f, 1.0f, new FloatCallback() {
 			@Override public void onChange(float v) { it.h = v; if (it.y + it.h > 1f) it.y = 1f - it.h; canvasView.invalidate(); }
 		}));
 		body.addView(posCard);
@@ -645,9 +823,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		b.setText(txt);
 		b.setAllCaps(false);
 		b.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-		b.setTextColor(0xFF22D3EE);
+		b.setTextColor(AppTheme.accent(isWhite));
 		b.setTextSize(12);
-		b.setBackgroundDrawable(makeCardBg(0xFF08121B, 0xFF0E7490, dp(8)));
+		b.setBackgroundDrawable(makeCardBg(AppTheme.inputBg(isWhite), AppTheme.border(isWhite), dp(8)));
 		b.setPadding(dp(10), dp(8), dp(10), dp(8));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 		lp.setMargins(0, dp(4), 0, dp(2));
@@ -658,7 +836,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private LinearLayout makeSectionCard() {
 		LinearLayout card = new LinearLayout(this);
 		card.setOrientation(LinearLayout.VERTICAL);
-		card.setBackgroundDrawable(makeCardBg(0xFF0E1D2A, 0xFF1F3B4D, dp(12)));
+		card.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.borderSoft(isWhite), dp(12)));
 		card.setPadding(dp(10), dp(8), dp(10), dp(8));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 		lp.setMargins(0, 0, 0, dp(8));
@@ -669,7 +847,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private TextView makeSectionTitle(String txt) {
 		TextView tv = new TextView(this);
 		tv.setText(txt);
-		tv.setTextColor(0xFF22D3EE);
+		tv.setTextColor(AppTheme.accent(isWhite));
 		tv.setTextSize(13);
 		tv.setPadding(0, 0, 0, dp(2));
 		return tv;
@@ -678,7 +856,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private TextView makeSubText(String txt) {
 		TextView tv = new TextView(this);
 		tv.setText(txt);
-		tv.setTextColor(0xFF94A3B8);
+		tv.setTextColor(AppTheme.textMuted(isWhite));
 		tv.setTextSize(10);
 		tv.setPadding(0, 0, 0, dp(4));
 		return tv;
@@ -687,7 +865,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private CheckBox makeDarkCheck(String txt, boolean checked) {
 		CheckBox cb = new CheckBox(this);
 		cb.setText(txt);
-		cb.setTextColor(0xFFE2E8F0);
+		cb.setTextColor(AppTheme.text(isWhite));
 		cb.setTextSize(11);
 		cb.setChecked(checked);
 		return cb;
@@ -696,10 +874,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private EditText makeDarkInput(String value) {
 		EditText et = new EditText(this);
 		et.setText(value);
-		et.setTextColor(0xFFFFFFFF);
+		et.setTextColor(AppTheme.text(isWhite));
 		et.setTextSize(12);
 		et.setSingleLine(true);
-		et.setBackgroundDrawable(makeCardBg(0xFF08121B, 0xFF334155, dp(6)));
+		et.setBackgroundDrawable(makeCardBg(AppTheme.inputBg(isWhite), AppTheme.borderSoft(isWhite), dp(6)));
 		et.setPadding(dp(8), dp(5), dp(8), dp(5));
 		return et;
 	}
@@ -712,7 +890,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		final TextView valTv = new TextView(this);
 		valTv.setText(label + ": " + String.format(Locale.US, max > 10f ? "%.0f" : "%.2f", initial));
-		valTv.setTextColor(0xFFE2E8F0);
+		valTv.setTextColor(AppTheme.text(isWhite));
 		valTv.setTextSize(10);
 		row.addView(valTv, new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -752,50 +930,58 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			.show();
 	}
 
+	private JSONObject buildLayoutJson(String name) throws JSONException {
+		JSONObject root = new JSONObject();
+		root.put("name", name);
+		root.put("description", "Custom " + layoutMode + " (" + (gyroSteering ? "Gyro Steering" : "Tilt") + ") - " + items.size() + " controls");
+		root.put("mode", layoutMode);
+		root.put("steering", gyroSteering ? "gyro" : "accel");
+		root.put("horizontal", horizontal);
+		root.put("volumeUp", volumeUpXbox != null ? volumeUpXbox : "");
+		root.put("volumeDown", volumeDownXbox != null ? volumeDownXbox : "");
+		root.put("gridX", 1);
+		root.put("gridY", 1);
+		root.put("width", horizontal ? 1280 : 720);
+		root.put("height", horizontal ? 720 : 1280);
+
+		JSONArray arr = new JSONArray();
+		for (EditorItem it : items) {
+			JSONObject o = new JSONObject();
+			o.put("type", it.type);
+			o.put("gridSnap", false);
+			o.put("x", it.x);
+			o.put("y", it.y);
+			o.put("width", it.w);
+			o.put("height", it.h);
+			o.put("text", it.text);
+			o.put("textSize", 18);
+			o.put("orientation", it.orientation);
+			o.put("pedal", it.pedal);
+			o.put("autoReset", it.autoReset);
+			o.put("autoResetPos", it.autoResetPos);
+			o.put("rotation", it.rotation);
+			o.put("axis", it.axis);
+			o.put("axisX", it.axisX != null ? it.axisX : "");
+			o.put("axisY", it.axisY != null ? it.axisY : "");
+			o.put("reset", it.reset);
+			o.put("confirm", it.confirm);
+			o.put("longPress", it.longPress);
+			o.put("repeat", it.repeat);
+			o.put("alwaysShow", it.alwaysShow);
+			o.put("xbox", it.xbox != null ? it.xbox : "");
+			arr.put(o);
+		}
+		root.put("items", arr);
+		return root;
+	}
+
 	private void saveLayoutToFile(String name, boolean finishAfter) {
 		if (items.isEmpty()) {
 			Toast.makeText(this, "Add at least one control first.", Toast.LENGTH_SHORT).show();
 			return;
 		}
 		try {
-			JSONObject root = new JSONObject();
-			root.put("name", name);
-			root.put("description", "Custom " + layoutMode + " (" + (gyroSteering ? "Gyro Steering" : "Tilt") + ") - " + items.size() + " controls");
-			root.put("mode", layoutMode);
-			root.put("steering", gyroSteering ? "gyro" : "accel");
-			root.put("horizontal", horizontal);
-			root.put("gridX", 1);
-			root.put("gridY", 1);
-			root.put("width", horizontal ? 1280 : 720);
-			root.put("height", horizontal ? 720 : 1280);
-
-			JSONArray arr = new JSONArray();
-			for (EditorItem it : items) {
-				JSONObject o = new JSONObject();
-				o.put("type", it.type);
-				o.put("gridSnap", false);
-				o.put("x", it.x);
-				o.put("y", it.y);
-				o.put("width", it.w);
-				o.put("height", it.h);
-				o.put("text", it.text);
-				o.put("textSize", 18);
-				o.put("orientation", it.orientation);
-				o.put("pedal", it.pedal);
-				o.put("autoReset", it.autoReset);
-				o.put("autoResetPos", it.autoResetPos);
-				o.put("rotation", it.rotation);
-				o.put("axis", it.axis);
-				o.put("axisX", it.axisX != null ? it.axisX : "");
-				o.put("axisY", it.axisY != null ? it.axisY : "");
-				o.put("reset", it.reset);
-				o.put("confirm", it.confirm);
-				o.put("longPress", it.longPress);
-				o.put("repeat", it.repeat);
-				o.put("xbox", it.xbox != null ? it.xbox : "");
-				arr.put(o);
-			}
-			root.put("items", arr);
+			JSONObject root = buildLayoutJson(name);
 
 			File dir = Scanner.getInternalLayoutDir(this);
 			if (!dir.exists()) dir.mkdirs();
@@ -846,7 +1032,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			layoutMode = root.optString("mode", "joystick");
 			gyroSteering = root.optString("steering", "accel").equalsIgnoreCase("gyro");
 			horizontal = root.optBoolean("horizontal", true);
+			volumeUpXbox = root.optString("volumeUp", "");
+			volumeDownXbox = root.optString("volumeDown", "");
 			gyroToggleDrawerBtn.setText(gyroLabel());
+			if (volKeysDrawerBtn != null) volKeysDrawerBtn.setText(volKeysLabel());
 
 			float gx = Math.max(1f, (float) root.optDouble("gridX", 1));
 			float gy = Math.max(1f, (float) root.optDouble("gridY", 1));
@@ -864,7 +1053,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					(float) o.optDouble("x", 0) / (snap ? gx : 1f),
 					(float) o.optDouble("y", 0) / (snap ? gy : 1f),
 					Math.max(0.05f, (float) o.optDouble("width", 1) / (snap ? gx : 1f)),
-					Math.max(0.05f, (float) o.optDouble("height", 1) / (snap ? gy : 1f)),
+					Math.max(0.02f, (float) o.optDouble("height", 1) / (snap ? gy : 1f)),
 					isPedal,
 					o.optBoolean("reset", false)
 				);
@@ -877,6 +1066,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				ei.confirm = o.optBoolean("confirm", false);
 				ei.longPress = o.optBoolean("longPress", false);
 				ei.repeat = o.optBoolean("repeat", false);
+				ei.alwaysShow = o.optBoolean("alwaysShow", false);
 				ei.xbox = o.optString("xbox", "");
 				if (ei.type.equals("toggle") && ei.xbox.length() == 0 && ei.text.equalsIgnoreCase("STEER")) {
 					ei.xbox = "STEER";
@@ -910,24 +1100,24 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		EditorCanvas(Context ctx) {
 			super(ctx);
-			pCard.setColor(0xB80B1822);
+			pCard.setColor(AppTheme.card(isWhite));
 			pCard.setStyle(Style.FILL);
-			pBorder.setColor(0xFF0E7490);
+			pBorder.setColor(AppTheme.border(isWhite));
 			pBorder.setStyle(Style.STROKE);
 			pBorder.setStrokeWidth(2.4f);
-			pDash.setColor(0xDDFFFFFF);
+			pDash.setColor(AppTheme.dash(isWhite));
 			pDash.setStyle(Style.STROKE);
 			pDash.setStrokeWidth(2f);
 			pDash.setPathEffect(new DashPathEffect(new float[] { 8f, 6f }, 0));
-			pTrack.setColor(0xFF0F4C5C);
+			pTrack.setColor(AppTheme.track(isWhite));
 			pTrack.setStyle(Style.FILL);
-			pGlow.setColor(0xFF06B6D4);
+			pGlow.setColor(AppTheme.accent(isWhite));
 			pGlow.setStyle(Style.FILL);
-			pText.setColor(0xFFE2E8F0);
+			pText.setColor(AppTheme.text(isWhite));
 			pText.setTextAlign(Align.CENTER);
-			pGear.setColor(0xFFFFFFFF);
+			pGear.setColor(AppTheme.accent(isWhite));
 			pGear.setStyle(Style.FILL);
-			pGearHole.setColor(0xFF0B1822);
+			pGearHole.setColor(AppTheme.onAccent(isWhite));
 			pGearHole.setStyle(Style.FILL);
 		}
 
@@ -936,7 +1126,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			float w = getWidth();
 			float h = getHeight();
 			if (w != lastW || h != lastH) {
-				pBg.setShader(new LinearGradient(0, 0, w, h, 0xFF040812, 0xFF08242C, Shader.TileMode.CLAMP));
+				pBg.setShader(new LinearGradient(0, 0, w, h, AppTheme.bg(isWhite), AppTheme.bg(isWhite), Shader.TileMode.CLAMP));
 				lastW = w;
 				lastH = h;
 			}
@@ -948,8 +1138,18 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 				if (!testMode) {
 					c.drawRect(rect, pDash);
-					drawGearIcon(c, rect.left + 26f, rect.top + 26f, 15f);
+					float gr = Math.max(8f, Math.min(15f, Math.min(rect.width(), rect.height()) * 0.35f));
+					drawGearIcon(c, rect.left + gr + 4f, rect.top + Math.min(26f, rect.height() * 0.5f), gr);
 				}
+			}
+			if (testMode) {
+				int oldCol = pText.getColor();
+				pText.setTextAlign(Align.LEFT);
+				pText.setColor(AppTheme.accent(isWhite));
+				pText.setTextSize(13f);
+				c.drawText("TEST MODE  (tap MENU to exit)", 14f, h - 12f, pText);
+				pText.setTextAlign(Align.CENTER);
+				pText.setColor(oldCol);
 			}
 		}
 
@@ -986,13 +1186,16 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawCircle(cx + dx, cy + dy, rad * 0.34f, pGlow);
 				if (!testMode && ((it.axisX != null && it.axisX.length() > 0) || (it.axisY != null && it.axisY.length() > 0))) {
 					int oldCol = pText.getColor();
-					pText.setColor(0xFF22D3EE);
+					pText.setColor(AppTheme.accent(isWhite));
 					pText.setTextSize(Math.max(10f, Math.min(14f, r.height() * 0.14f)));
 					String axTag = (it.axisX != null && it.axisX.length() > 0) ? it.axisX.toUpperCase(Locale.US) : "DEF";
 					String ayTag = (it.axisY != null && it.axisY.length() > 0) ? it.axisY.toUpperCase(Locale.US) : "DEF";
 					c.drawText(axTag + "/" + ayTag, cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
 				}
+			} else if (it.type.startsWith("hud_")) {
+				// Live realistic preview in the editor so user can see exact F1 25 HUD proportions!
+				HudWidget.drawHudContent(c, r, it.type, true, 294, 7, 86, 0x1FFF, 74, 3, 0x01 | 0x02 | 0x40, pCard, pBorder, pGlow, pText, new RectF());
 			} else if (it.type.equals("toggle")) {
 				float rad = Math.min(24f, Math.min(r.width(), r.height()) * 0.35f);
 				c.drawRoundRect(r, rad, rad, pCard);
@@ -1007,7 +1210,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawCircle(tx, pill.centerY(), ph * 0.38f, pGearHole);
 				if (!testMode && it.xbox != null && it.xbox.length() > 0) {
 					int oldCol = pText.getColor();
-					pText.setColor(0xFF22D3EE);
+					pText.setColor(AppTheme.accent(isWhite));
 					pText.setTextSize(Math.max(11f, Math.min(14f, r.height() * 0.17f)));
 					c.drawText("-> " + it.xbox, cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
@@ -1020,7 +1223,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawText(it.reset ? (it.text + "*") : it.text, cx, cy + (pText.getTextSize() * 0.15f), pText);
 				if (!testMode && it.xbox != null && it.xbox.length() > 0) {
 					int oldCol = pText.getColor();
-					pText.setColor(0xFF22D3EE);
+					pText.setColor(AppTheme.accent(isWhite));
 					pText.setTextSize(Math.max(11f, Math.min(15f, r.height() * 0.18f)));
 					c.drawText("-> " + it.xbox, cx, r.bottom - 10f, pText);
 					pText.setColor(oldCol);
@@ -1046,31 +1249,48 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			float py = ev.getY();
 
 			if (testMode) {
-				if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-					for (EditorItem it : items) {
-						if (it.type.equals("slider") && it.autoReset) {
-							it.testVal = it.pedal ? Math.max(0f, Math.min(1f, (it.autoResetPos + 1f) * 0.5f)) : it.autoResetPos;
-							it.testValX = 0f;
-						} else if (it.type.equals("button")) {
-							it.testOn = false;
-						}
-					}
-					invalidate();
-					return true;
-				}
+				int skipIdx = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) ? ev.getActionIndex() : -1;
+				int downIdx = (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) ? ev.getActionIndex() : -1;
+
+				// Reset all non-toggle controls first so dragging off or lifting a finger NEVER sticks!
 				for (EditorItem it : items) {
-					rect.set(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h);
-					if (rect.contains(px, py)) {
-						if (it.type.equals("slider") && it.pedal && it.orientation.equals("y")) {
-							float norm = ((rect.bottom - 24f) - py) / Math.max(1f, rect.height() - 48f);
-							it.testVal = Math.max(0f, Math.min(1f, norm));
-						} else if (it.type.equals("slider") && it.orientation.equals("both")) {
-							it.testValX = Math.max(-1f, Math.min(1f, (px - rect.centerX()) / (rect.width() * 0.4f)));
-							it.testVal = Math.max(-1f, Math.min(1f, (py - rect.centerY()) / (rect.height() * 0.4f)));
-						} else if (it.type.equals("toggle") && action == MotionEvent.ACTION_DOWN) {
-							it.testOn = !it.testOn;
-						} else if (it.type.equals("button")) {
-							it.testOn = true;
+					if (it.type.equals("slider") && it.autoReset) {
+						it.testVal = it.pedal ? Math.max(0f, Math.min(1f, (it.autoResetPos + 1f) * 0.5f)) : it.autoResetPos;
+						it.testValX = 0f;
+					} else if (it.type.equals("button")) {
+						it.testOn = false;
+					}
+				}
+
+				if (action != MotionEvent.ACTION_CANCEL) {
+					int count = ev.getPointerCount();
+					for (int p = 0; p < count; p++) {
+						if (p == skipIdx) continue;
+						float x = ev.getX(p);
+						float y = ev.getY(p);
+						for (EditorItem it : items) {
+							if (it.type.startsWith("hud_")) continue;
+							rect.set(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h);
+							if (rect.contains(x, y)) {
+								if (it.type.equals("slider") && it.pedal && it.orientation.equals("y")) {
+									float norm = ((rect.bottom - 24f) - y) / Math.max(1f, rect.height() - 48f);
+									it.testVal = Math.max(0f, Math.min(1f, norm));
+								} else if (it.type.equals("slider") && it.pedal && it.orientation.equals("x")) {
+									float norm = (x - (rect.left + 24f)) / Math.max(1f, rect.width() - 48f);
+									it.testVal = Math.max(0f, Math.min(1f, norm));
+								} else if (it.type.equals("slider") && it.orientation.equals("both")) {
+									it.testValX = Math.max(-1f, Math.min(1f, (x - rect.centerX()) / Math.max(1f, rect.width() * 0.4f)));
+									it.testVal = Math.max(-1f, Math.min(1f, (y - rect.centerY()) / Math.max(1f, rect.height() * 0.4f)));
+								} else if (it.type.equals("slider") && it.orientation.equals("x")) {
+									it.testValX = Math.max(-1f, Math.min(1f, (x - rect.centerX()) / Math.max(1f, rect.width() * 0.4f)));
+								} else if (it.type.equals("slider") && it.orientation.equals("y")) {
+									it.testVal = Math.max(-1f, Math.min(1f, (y - rect.centerY()) / Math.max(1f, rect.height() * 0.4f)));
+								} else if (it.type.equals("toggle") && p == downIdx) {
+									it.testOn = !it.testOn;
+								} else if (it.type.equals("button")) {
+									it.testOn = true;
+								}
+							}
 						}
 					}
 				}
@@ -1083,13 +1303,15 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				for (int i = items.size() - 1; i >= 0; i--) {
 					EditorItem it = items.get(i);
 					rect.set(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h);
-					float gx = rect.left + 26f;
-					float gy = rect.top + 26f;
+					float gr = Math.max(8f, Math.min(15f, Math.min(rect.width(), rect.height()) * 0.35f));
+					float gx = rect.left + gr + 4f;
+					float gy = rect.top + Math.min(26f, rect.height() * 0.5f);
 					if (Math.hypot(px - gx, py - gy) <= 32f) {
 						showItemSettings(it);
 						return true;
 					}
-					if (rect.contains(px, py)) {
+					float pad = it.type.startsWith("hud_") ? 14f : 0f;
+					if (px >= rect.left - pad && px <= rect.right + pad && py >= rect.top - pad && py <= rect.bottom + pad) {
 						dragItem = it;
 						dragOffX = px / w - it.x;
 						dragOffY = py / h - it.y;

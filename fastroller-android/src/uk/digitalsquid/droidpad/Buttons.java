@@ -42,6 +42,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.PowerManager.WakeLock;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -68,6 +69,8 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 	WifiLock wL;
 	
 	public static final String MODE_SPEC = "uk.digitalsquid.droidpad.Buttons.ModeSpec";
+	public static final String EXTRA_TEST_MODE = "uk.digitalsquid.fastroller.TEST_MODE";
+	private boolean isTestMode = false;
 	
 	LinearLayout connectionContainer;
 	ProgressBar connectionStatusProgress;
@@ -93,6 +96,8 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     	app.setServiceRequired(true);
         
         mode = (ModeSpec) getIntent().getSerializableExtra(MODE_SPEC);
+        isTestMode = getIntent().getBooleanExtra(EXTRA_TEST_MODE, false);
+        if (isTestMode) { Toast.makeText(this, "Live Test Mode - press Back to return to Editor", Toast.LENGTH_LONG).show(); }
         if(mode == null) {
         	Log.w(TAG, "Activity not started with mode specification");
         	finish();
@@ -335,6 +340,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     
     @Override
     public void onPause() {
+        if (mode != null && mode.getLayout() != null) { mode.getLayout().setVolUpPressed(false); mode.getLayout().setVolDownPressed(false); }
     	super.onPause();
         wakelock.release();
 		unregisterReceiver(wifiReceiver);
@@ -342,6 +348,40 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     	unbind();
     }
     
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        Layout lay = (mode != null) ? mode.getLayout() : null;
+        if (lay != null) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP && lay.hasVolumeUpButton()) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        lay.setVolUpPressed(true);
+                        notifyInputChanged();
+                    }
+                    return true;
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    lay.setVolUpPressed(false);
+                    notifyInputChanged();
+                    return true;
+                }
+            } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && lay.hasVolumeDownButton()) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        lay.setVolDownPressed(true);
+                        notifyInputChanged();
+                    }
+                    return true;
+                } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                    lay.setVolDownPressed(false);
+                    notifyInputChanged();
+                    return true;
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
     @Override
     public void onDestroy() {
     	app.setServiceRequired(false);

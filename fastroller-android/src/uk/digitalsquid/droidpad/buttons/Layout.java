@@ -174,6 +174,10 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 	private boolean activityHorizontal = false;
 	private boolean gyroSteering = false;
 	private String sourceFilePath = null;
+	private String volumeUpXbox = "";
+	private String volumeDownXbox = "";
+	private transient boolean volUpPressed = false;
+	private transient boolean volDownPressed = false;
 	
 	/**
 	 * If <code>true</code>, then the whole activity will be set to horizontal.
@@ -201,5 +205,47 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 
 	public void setSourceFilePath(String sourceFilePath) {
 		this.sourceFilePath = sourceFilePath;
+	}
+
+	public String getVolumeUpXbox() {
+		return volumeUpXbox != null ? volumeUpXbox : "";
+	}
+
+	public void setVolumeUpXbox(String target) {
+		this.volumeUpXbox = target != null ? target.trim().toUpperCase(java.util.Locale.US) : "";
+	}
+
+	public String getVolumeDownXbox() {
+		return volumeDownXbox != null ? volumeDownXbox : "";
+	}
+
+	public void setVolumeDownXbox(String target) {
+		this.volumeDownXbox = target != null ? target.trim().toUpperCase(java.util.Locale.US) : "";
+	}
+
+	public boolean hasVolumeUpButton() {
+		int c = Button.xboxTargetToCode(volumeUpXbox);
+		return c >= 1 && c <= 17 && c != 16;
+	}
+
+	public boolean hasVolumeDownButton() {
+		int c = Button.xboxTargetToCode(volumeDownXbox);
+		return c >= 1 && c <= 17 && c != 16;
+	}
+
+	public boolean isVolUpPressed() {
+		return volUpPressed;
+	}
+
+	public void setVolUpPressed(boolean pressed) {
+		this.volUpPressed = pressed;
+	}
+
+	public boolean isVolDownPressed() {
+		return volDownPressed;
+	}
+
+	public void setVolDownPressed(boolean pressed) {
+		this.volDownPressed = pressed;
 	}
 }

@@ -65,15 +65,21 @@ import com.google.zxing.integration.android.IntentResult;
 public class DroidPad extends TabActivity implements OnClickListener, OnItemClickListener, OnItemLongClickListener, LogTag {
 	
 	TabHost tabHost;
+	private boolean appliedWhiteTheme = false;
 	
 	// Global state, for getting layouts. In the future, these could also be user defined.
 	App app;
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
+		appliedWhiteTheme = AppTheme.isWhite(this);
+		if (Build.VERSION.SDK_INT >= 11) {
+			setTheme(appliedWhiteTheme ? android.R.style.Theme_Holo_Light : android.R.style.Theme_Holo);
+		}
 		super.onCreate(savedInstanceState);
 		app = (App) getApplication();
 		setContentView(R.layout.main2);
+		getWindow().getDecorView().setBackgroundColor(AppTheme.bg(appliedWhiteTheme));
 		// tabHost = (TabHost) findViewById(android.R.id.tabhost);
 		tabHost = getTabHost();
 		
@@ -122,7 +128,13 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		slideList.setOnItemLongClickListener(this);
 
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
-		if (layoutMakerBtn != null) layoutMakerBtn.setOnClickListener(this);
+		if (layoutMakerBtn != null) {
+			layoutMakerBtn.setOnClickListener(this);
+			layoutMakerBtn.setBackgroundColor(AppTheme.accent(appliedWhiteTheme));
+			if (layoutMakerBtn instanceof TextView) {
+				((TextView) layoutMakerBtn).setTextColor(AppTheme.onAccent(appliedWhiteTheme));
+			}
+		}
 		
 		if(getIntent().getData() != null) {
 			Uri uri = getIntent().getData();
@@ -153,11 +165,9 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		}
 		
-		// TODO: Remove in release
 		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(app);
 		if(prefs.getInt("firstTime", 1) == 1) {
 			prefs.edit().putInt("firstTime", 0).commit();
-			showDialog(DIALOG_UPGRADE);
 		}
 	}
 	
@@ -224,6 +234,16 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		@Override
 	protected void onResume() {
 		super.onResume();
+		if (AppTheme.isWhite(this) != appliedWhiteTheme) {
+			if (Build.VERSION.SDK_INT >= 11) {
+				recreate();
+			} else {
+				Intent i = getIntent();
+				finish();
+				startActivity(i);
+			}
+			return;
+		}
 		if (app != null && jsList != null) {
 			app.rescanFiles();
 			jsModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_JS));
@@ -349,7 +369,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
     	inflater.inflate(R.menu.menu, menu);
     	// Item 0 should be settings
     	if(Build.VERSION.SDK_INT >= 11)
-	    	menu.getItem(0).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+	    	menu.getItem(0).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 		return true;
     	
     }
@@ -359,45 +379,8 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
     	if (!item.hasSubMenu()) {
     		Intent i;
     		switch (item.getItemId()) {
-    		case R.id.wifi:
-    			i = new Intent(Settings.ACTION_WIFI_SETTINGS);
-    			try
-    			{
-    				startActivity(i);
-    			}
-    			catch (ActivityNotFoundException a)
-    			{
-    				Toast.makeText(getBaseContext(), "Could not launch Wifi settings.", Toast.LENGTH_SHORT).show();
-    			}
-    			break;
-    		case R.id.website:
-    			i = new Intent(Intent.ACTION_VIEW, Uri.parse("http://digitalsquid.co.uk/droidpad/"));
-    			try {
-    				startActivity(i);
-    			} catch (ActivityNotFoundException a) {
-    				Toast.makeText(getBaseContext(), "Could not launch Browser.", Toast.LENGTH_SHORT).show();
-    			}
-    			break;
-    		case R.id.pairnewdevice:
-    			Toast.makeText(this, "Please scan the barcode created by the software on your computer.", Toast.LENGTH_LONG).show();
-    			IntentIntegrator barcodeIntegrator = new IntentIntegrator(this);
-    			barcodeIntegrator.setMessageByID(R.string.pairdevicemessage);
-    			barcodeIntegrator.initiateScan();
-    			break;
     		case R.id.settings:
     			i = new Intent(this, SettingsMenu.class);
-    			startActivity(i);
-    			break;
-    		case R.id.about:
-    			i = new Intent(this, AboutActivity.class);
-    			startActivity(i);
-    			break;
-    		case R.id.customlayouthelp:
-    			i = new Intent(this, LayoutEditorActivity.class);
-    			startActivity(i);
-    			break;
-    		case R.id.gettingstarted:
-    			i = new Intent(this, WebActivity.class);
     			startActivity(i);
     			break;
     		}

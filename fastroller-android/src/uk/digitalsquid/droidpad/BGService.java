@@ -465,6 +465,77 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     	worldRotation = 0f;
     }
 
+    public static final class TelemetryState {
+    	public volatile int speed;
+    	public volatile int gear;
+    	public volatile int rpmPct;
+    	public volatile int ersPct;
+    	public volatile int ersMode;
+    	public volatile int flags;
+    	public volatile int rpmBits;
+    	public volatile int suggestedGear;
+    	public volatile long lastUpdateMs;
+    	public volatile android.view.View view;
+    }
+
+    public static final TelemetryState TELEMETRY = new TelemetryState();
+    private boolean lastUpshiftFlag = false;
+    private long lastShiftVibMs = 0;
+    private long lastCurbVibMs = 0;
+
+    private void pulseHaptic(long durationMs, int amplitude) {
+    	if (vibrator == null || amplitude < 8) return;
+    	try {
+    		if (vibEffectCreateOneShot != null && vibVibrateEffect != null) {
+    			Object effect = vibEffectCreateOneShot.invoke(null, durationMs, Math.min(255, amplitude));
+    			vibVibrateEffect.invoke(vibrator, effect);
+    		} else {
+    			vibrator.vibrate(durationMs);
+    		}
+    	} catch (Exception e) {
+    		try { vibrator.vibrate(durationMs); } catch (Exception ignored) { }
+    	}
+    }
+
+    @Override
+	public void onTelemetry(int speed, int gear, int rpmPct, int ersPct, int ersMode, int flags, int rpmBits, int suggestedGear) {
+		long now = System.currentTimeMillis();
+		TELEMETRY.speed = speed;
+		TELEMETRY.gear = gear;
+		TELEMETRY.rpmPct = rpmPct;
+		TELEMETRY.ersPct = ersPct;
+		TELEMETRY.ersMode = ersMode;
+		TELEMETRY.flags = flags;
+		TELEMETRY.rpmBits = rpmBits;
+		TELEMETRY.suggestedGear = suggestedGear;
+		TELEMETRY.lastUpdateMs = now;
+
+		android.view.View v = TELEMETRY.view;
+		if (v != null) {
+			v.postInvalidate();
+		}
+
+		// Targeted F1 25 telemetry haptics (bit 0x80 = hapticsEnabled sent from PC)
+		if ((flags & 0x80) != 0) {
+			boolean upshift = (flags & 0x08) != 0;
+			boolean onCurb = (flags & 0x10) != 0;
+			boolean offTrack = (flags & 0x20) != 0;
+			if (upshift && !lastUpshiftFlag && (now - lastShiftVibMs >= 220)) {
+				lastShiftVibMs = now;
+				pulseHaptic(22L, 210);
+			} else if (offTrack && (now - lastCurbVibMs >= 110)) {
+				lastCurbVibMs = now;
+				pulseHaptic(65L, 185);
+			} else if (onCurb && (now - lastCurbVibMs >= 90)) {
+				lastCurbVibMs = now;
+				pulseHaptic(45L, 130);
+			}
+			lastUpshiftFlag = upshift;
+		} else {
+			lastUpshiftFlag = false;
+		}
+	}
+
     @Override
 	public void onRumble(int largeMotor, int smallMotor) {
 		if (vibrator == null) return;
@@ -479,16 +550,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		long now = System.currentTimeMillis();
 		if (now - lastRumbleMs < 25) return;
 		lastRumbleMs = now;
-		try {
-			if (vibEffectCreateOneShot != null && vibVibrateEffect != null) {
-				Object effect = vibEffectCreateOneShot.invoke(null, 80L, amp);
-				vibVibrateEffect.invoke(vibrator, effect);
-			} else {
-				vibrator.vibrate(80L);
-			}
-		} catch (Exception e) {
-			try { vibrator.vibrate(80L); } catch (Exception ignored) { }
-		}
+		pulseHaptic(80L, amp);
 	}
 
 	@Override
