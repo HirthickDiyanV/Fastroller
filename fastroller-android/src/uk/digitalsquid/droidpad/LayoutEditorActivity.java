@@ -89,11 +89,13 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		"GUIDE",
 		"D-Pad UP", "D-Pad DOWN", "D-Pad LEFT", "D-Pad RIGHT",
 		"None (Local Only)",
-		"STEER (Enable/Disable Steering)"
+		"STEER (Enable/Disable Steering)",
+		"LT (Left Trigger Button)",
+		"RT (Right Trigger Button)"
 	};
 	private static final String[] XBOX_BTN_KEYS = {
 		"", "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "L3", "R3", "GUIDE",
-		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER"
+		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER", "LT", "RT"
 	};
 
 	private static class EditorItem {
@@ -140,6 +142,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 	private final List<EditorItem> items = new ArrayList<EditorItem>();
 	private String layoutName = "Racing Wheel Custom";
+	private String layoutFolder = "";
 	private String layoutMode = "joystick";
 	private boolean gyroSteering = true;
 	private boolean horizontal = true;
@@ -154,6 +157,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private FrameLayout settingsHost;
 	private TextView menuDotBtn;
 	private Button gyroToggleDrawerBtn;
+	private Button folderDrawerBtn;
 	private Button volKeysDrawerBtn;
 	private Button testModeDrawerBtn;
 
@@ -262,6 +266,23 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		});
 		drawerList.addView(volKeysDrawerBtn);
 
+		folderDrawerBtn = makeDrawerItem(folderLabel(), new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				showFolderPickerDialog();
+			}
+		});
+		drawerList.addView(folderDrawerBtn);
+
+		drawerList.addView(makeDrawerItem("   Load Fighting Pad", new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				loadFightingPadTemplate();
+				setDrawerOpen(false);
+				closeSettingsPanel();
+				canvasView.invalidate();
+				Toast.makeText(LayoutEditorActivity.this, "Loaded Fighting Pad preset", Toast.LENGTH_SHORT).show();
+			}
+		}));
+
 		testModeDrawerBtn = makeDrawerItem("   Test LIVE on PC", new View.OnClickListener() {
 			@Override public void onClick(View v) {
 				launchLiveTestOnPC();
@@ -351,6 +372,88 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private EditorItem withXbox(EditorItem it, String target) {
 		it.xbox = target;
 		return it;
+	}
+
+	private void loadFightingPadTemplate() {
+		items.clear();
+		layoutName = "Fighting Pad Custom";
+		layoutMode = "joystick";
+		gyroSteering = false;
+		horizontal = true;
+		if (gyroToggleDrawerBtn != null) gyroToggleDrawerBtn.setText(gyroLabel());
+		// Verified zero-overlap 16-control Fighting Pad (matches App.java & fastroller_gui.py)
+		items.add(withXbox(new EditorItem("button", "both", "LB", 0.02f, 0.04f, 0.16f, 0.13f, false, false), "LB"));
+		items.add(withXbox(new EditorItem("button", "both", "LT", 0.20f, 0.04f, 0.14f, 0.13f, false, false), "LT"));
+		items.add(withXbox(new EditorItem("button", "both", "Guide", 0.42f, 0.04f, 0.16f, 0.12f, false, false), "GUIDE"));
+		items.add(withXbox(new EditorItem("button", "both", "RT", 0.66f, 0.04f, 0.14f, 0.13f, false, false), "RT"));
+		items.add(withXbox(new EditorItem("button", "both", "RB", 0.82f, 0.04f, 0.16f, 0.13f, false, false), "RB"));
+		items.add(withXbox(new EditorItem("button", "both", "Back", 0.36f, 0.20f, 0.12f, 0.12f, false, false), "BACK"));
+		items.add(withXbox(new EditorItem("button", "both", "Start", 0.52f, 0.20f, 0.12f, 0.12f, false, false), "START"));
+		items.add(withXbox(new EditorItem("button", "both", "▲", 0.09f, 0.24f, 0.12f, 0.19f, false, false), "DPAD_UP"));
+		items.add(withXbox(new EditorItem("button", "both", "◄", 0.02f, 0.45f, 0.11f, 0.19f, false, false), "DPAD_LEFT"));
+		items.add(withXbox(new EditorItem("button", "both", "►", 0.15f, 0.45f, 0.11f, 0.19f, false, false), "DPAD_RIGHT"));
+		items.add(withXbox(new EditorItem("button", "both", "▼", 0.09f, 0.66f, 0.12f, 0.19f, false, false), "DPAD_DOWN"));
+		items.add(withXbox(new EditorItem("button", "both", "Y", 0.76f, 0.24f, 0.12f, 0.19f, false, false), "Y"));
+		items.add(withXbox(new EditorItem("button", "both", "X", 0.66f, 0.45f, 0.12f, 0.19f, false, false), "X"));
+		items.add(withXbox(new EditorItem("button", "both", "B", 0.86f, 0.45f, 0.12f, 0.19f, false, false), "B"));
+		items.add(withXbox(new EditorItem("button", "both", "A", 0.76f, 0.66f, 0.12f, 0.19f, false, false), "A"));
+		EditorItem stick = new EditorItem("slider", "both", "", 0.40f, 0.56f, 0.20f, 0.34f, false, false);
+		stick.axisX = "lx";
+		stick.axisY = "ly";
+		items.add(stick);
+	}
+
+	private String folderLabel() {
+		return "   Folder: " + (layoutFolder.length() > 0 ? layoutFolder : "Root");
+	}
+
+	private void showFolderPickerDialog() {
+		setDrawerOpen(false);
+		File root = Scanner.getInternalLayoutDir(this);
+		final List<String> choices = new ArrayList<String>();
+		choices.add("(Root - No Folder)");
+		File[] children = root.exists() ? root.listFiles() : null;
+		if (children != null) {
+			for (File c : children) {
+				if (c.isDirectory() && !choices.contains(c.getName())) choices.add(c.getName());
+			}
+		}
+		if (layoutFolder.length() > 0 && !choices.contains(layoutFolder)) choices.add(layoutFolder);
+		choices.add("+ New Folder...");
+
+		new AlertDialog.Builder(this)
+			.setTitle("Save Layout Into Folder")
+			.setItems(choices.toArray(new String[choices.size()]), new DialogInterface.OnClickListener() {
+				@Override public void onClick(DialogInterface dialog, int which) {
+					if (which == 0) {
+						layoutFolder = "";
+						if (folderDrawerBtn != null) folderDrawerBtn.setText(folderLabel());
+					} else if (which == choices.size() - 1) {
+						final EditText input = new EditText(LayoutEditorActivity.this);
+						input.setHint("e.g. Fighting Games");
+						input.setSingleLine(true);
+						new AlertDialog.Builder(LayoutEditorActivity.this)
+							.setTitle("New Folder Name")
+							.setView(input)
+							.setPositiveButton("Use Folder", new DialogInterface.OnClickListener() {
+								@Override public void onClick(DialogInterface d, int w) {
+									String fn = input.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "");
+									if (fn.length() > 0) {
+										layoutFolder = fn;
+										if (folderDrawerBtn != null) folderDrawerBtn.setText(folderLabel());
+									}
+								}
+							})
+							.setNegativeButton("Cancel", null)
+							.show();
+					} else {
+						layoutFolder = choices.get(which);
+						if (folderDrawerBtn != null) folderDrawerBtn.setText(folderLabel());
+					}
+				}
+			})
+			.setNegativeButton("Cancel", null)
+			.show();
 	}
 
 	private String gyroLabel() {
@@ -933,6 +1036,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private JSONObject buildLayoutJson(String name) throws JSONException {
 		JSONObject root = new JSONObject();
 		root.put("name", name);
+		root.put("folder", layoutFolder != null ? layoutFolder : "");
 		root.put("description", "Custom " + layoutMode + " (" + (gyroSteering ? "Gyro Steering" : "Tilt") + ") - " + items.size() + " controls");
 		root.put("mode", layoutMode);
 		root.put("steering", gyroSteering ? "gyro" : "accel");
@@ -983,7 +1087,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		try {
 			JSONObject root = buildLayoutJson(name);
 
-			File dir = Scanner.getInternalLayoutDir(this);
+			File baseDir = Scanner.getInternalLayoutDir(this);
+			String cleanFolder = layoutFolder != null ? layoutFolder.trim().replaceAll("[\\\\/:*?\"<>|]", "") : "";
+			File dir = cleanFolder.length() > 0 ? new File(baseDir, cleanFolder) : baseDir;
 			if (!dir.exists()) dir.mkdirs();
 			String slug = name.toLowerCase(Locale.US).replaceAll("[^a-z0-9]+", "_").replaceAll("^_|_$", "");
 			if (slug.length() == 0) slug = "layout";
@@ -992,27 +1098,41 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			fos.write(root.toString(2).getBytes("UTF-8"));
 			fos.close();
 
-			Toast.makeText(this, "Saved \"" + name + "\"!", Toast.LENGTH_SHORT).show();
+			Toast.makeText(this, "Saved \"" + name + "\"" + (cleanFolder.length() > 0 ? (" in " + cleanFolder) : "") + "!", Toast.LENGTH_SHORT).show();
 			if (finishAfter) finish();
 		} catch (Exception e) {
 			Toast.makeText(this, "Save failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
 		}
 	}
 
+	private void collectJsonFiles(File dir, String prefix, List<File> outFiles, List<String> outLabels) {
+		File[] list = dir.exists() ? dir.listFiles() : null;
+		if (list == null) return;
+		for (File f : list) {
+			if (f.isDirectory()) {
+				String next = prefix.length() == 0 ? f.getName() : (prefix + "/" + f.getName());
+				collectJsonFiles(f, next, outFiles, outLabels);
+			} else if (f.isFile() && f.getName().toLowerCase(Locale.US).endsWith(".json")) {
+				outFiles.add(f);
+				outLabels.add(prefix.length() == 0 ? f.getName() : (prefix + " / " + f.getName()));
+			}
+		}
+	}
+
 	private void showLoadDialog() {
 		File dir = Scanner.getInternalLayoutDir(this);
-		final File[] files = dir.exists() ? dir.listFiles() : null;
-		if (files == null || files.length == 0) {
+		final List<File> files = new ArrayList<File>();
+		List<String> labels = new ArrayList<String>();
+		collectJsonFiles(dir, "", files, labels);
+		if (files.isEmpty()) {
 			Toast.makeText(this, "No saved custom layouts yet.", Toast.LENGTH_SHORT).show();
 			return;
 		}
-		final String[] names = new String[files.length];
-		for (int i = 0; i < files.length; i++) names[i] = files[i].getName();
 		new AlertDialog.Builder(this)
 			.setTitle("Load Saved Layout")
-			.setItems(names, new DialogInterface.OnClickListener() {
+			.setItems(labels.toArray(new String[labels.size()]), new DialogInterface.OnClickListener() {
 				@Override public void onClick(DialogInterface dialog, int which) {
-					loadFile(files[which]);
+					loadFile(files.get(which));
 					setDrawerOpen(false);
 				}
 			})
@@ -1029,6 +1149,15 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 			JSONObject root = new JSONObject(sb.toString());
 			layoutName = root.optString("name", "Custom Layout");
+			layoutFolder = root.optString("folder", "");
+			if (layoutFolder.length() == 0 && file.getParentFile() != null) {
+				File base = Scanner.getInternalLayoutDir(this);
+				if (!file.getParentFile().getAbsolutePath().equals(base.getAbsolutePath())
+					&& file.getParentFile().getAbsolutePath().startsWith(base.getAbsolutePath())) {
+					layoutFolder = file.getParentFile().getName();
+				}
+			}
+			if (folderDrawerBtn != null) folderDrawerBtn.setText(folderLabel());
 			layoutMode = root.optString("mode", "joystick");
 			gyroSteering = root.optString("steering", "accel").equalsIgnoreCase("gyro");
 			horizontal = root.optBoolean("horizontal", true);

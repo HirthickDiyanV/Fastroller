@@ -71,6 +71,7 @@ public class JsonDecoder implements LogTag {
 		Layout layout = new Layout(title, description, gridX, gridY);
 		layout.setActivityHorizontal(horizontal);
 		layout.setGyroSteering(steering.equalsIgnoreCase("gyro"));
+		layout.setFolder(root.optString("folder", ""));
 		layout.setVolumeUpXbox(root.optString("volumeUp", ""));
 		layout.setVolumeDownXbox(root.optString("volumeDown", ""));
 		if(modeStr.equalsIgnoreCase("trackpad") || modeStr.equalsIgnoreCase("laptop")) {

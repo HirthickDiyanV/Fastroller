@@ -174,6 +174,7 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 	private boolean activityHorizontal = false;
 	private boolean gyroSteering = false;
 	private String sourceFilePath = null;
+	private String folder = "";
 	private String volumeUpXbox = "";
 	private String volumeDownXbox = "";
 	private transient boolean volUpPressed = false;
@@ -205,6 +206,14 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 
 	public void setSourceFilePath(String sourceFilePath) {
 		this.sourceFilePath = sourceFilePath;
+	}
+
+	public String getFolder() {
+		return folder != null ? folder : "";
+	}
+
+	public void setFolder(String folder) {
+		this.folder = folder != null ? folder.trim() : "";
 	}
 
 	public String getVolumeUpXbox() {

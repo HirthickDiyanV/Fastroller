@@ -1,0 +1,377 @@
+# Fastroller (DroidPad Low-Latency) Master Changelog
+
+Date: 2026-12-28  
+Scope: End-to-end latency reduction and Android 15 compatibility across `Fastroller/` (`fastroller-android`, `fastroller-pc-legacy`, `fastroller-pc-driver`), with unmodified source preserved in `DroidPad-original/`.  
+Wire Compatibility: Preserves existing `DPAD` / `DINF` / `DCMD` binary protocol and fallback classic text protocol.
+
+## Folder Layout
+
+- `DroidPad-original/` — exact copy of the original `droidpad-android`, `droidpad-pc`, and `droidpad-pc-driver` files.
+- `Fastroller/` — modified low-latency + Android 15-compatible `fastroller-android`, `fastroller-pc-legacy`, `fastroller-pc-driver`, plus the new ViGEmBus-based `fastroller-pc` Windows receiver.
+- `DroidPad-original.apk` — original DroidPad app rebuilt with `targetSdkVersion="25"` + `FloatMath` fix so it can install on Android 15 for A/B comparison.
+- `Fastroller.apk` — modified low-latency + Android 15-compatible APK (previously `DroidPad-lowlag.apk`).
+
+---
+
+## 0. Fastroller PC Receiver (`Fastroller/fastroller-pc`) — New (Windows 11 ViGEmBus Replacement)
+
+Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Windows 11 with `CR_NO_SUCH_DEVNODE` / `0x0000000D`) using **ViGEmBus** (`vgamepad` 0.2.0) + Win32 `SendInput`.
+
+- `Fastroller/fastroller-pc/fastroller_pc.py`:
+  - Connects over TCP port `3141` with `TCP_NODELAY = 1`, `SO_RCVBUF = 65536`, and cursor-buffered reads.
+  - Auto-detects USB ADB devices (via `adb.exe` on PATH or `C:\Program Files\DroidPad\data\adb\adb.exe`) and forwards `tcp:3141`; also supports Wi-Fi via `--host <phone-ip>`.
+  - Negotiates `<BINARY>\n` immediately while gracefully handling the initial classic text frame.
+  - Maps **Joystick** mode to a WHQL-signed **ViGEmBus virtual Xbox 360 controller** (`VX360Gamepad`): tilt → Left Stick, sliders 1–2 → Right Stick, sliders 3–4 → Triggers, buttons → `A/B/X/Y/LB/RB/BACK/START/L3/R3/GUIDE/DPAD`. Sends `update()` only when state changes.
+  - Maps **Mouse**, **AbsMouse**, and **Slideshow** modes directly to Win32 `SendInput` (64-bit safe `INPUT` struct, verified 40 bytes).
+  - Resets virtual controller to neutral on disconnect or Ctrl+C; supports `--stats`, `--tilt-angle`, `--rot-angle`, `--gamma`, `--deadzone`, `--mouse-sensitivity`, `--swap-sticks`.
+  - Verified end-to-end with mock TCP phone server + real `VX360Gamepad` (50 binary `DPAD` packets + classic text line + `<BINARY>` negotiation + clean `STOP` in 100.5 ms total).
+- `Fastroller/fastroller-pc/adb/`: Bundled modern Google **`platform-tools` ADB `1.0.41 / 37.0.3`** (replaces the broken 2012 ADB `1.0.29` from `C:\Program Files\DroidPad\data\adb\adb.exe`, which predates Android 4.2.2 RSA USB debugging auth and cannot see Android 15 phones).
+- `Fastroller/fastroller-pc/fastroller_gui.py`: Dark-themed Windows desktop app (`tkinter`) with:
+  - USB (ADB) / Wi-Fi connect & disconnect controls + live USB ADB device/auth status indicator.
+  - Real-time Xbox 360 controller visualizer (sticks, triggers, buttons) + `Hz` / `ms/pkt` readout + `GYRO: READY` badge.
+  - Live steering controls: **Tilt (Accelerometer)** / **Gyro Steering (Wheel)** switch, Angle slider (`30°–180°`), Deadzone, Gamma, Invert X/Y, Swap Sticks, and **Re-center** button.
+  - Built-in **Custom Layout Maker** tab (Button, Toggle, Slider X/Y/XY, Trackpad, grid sizing, Landscape toggle, Gyro Steering flag, Save/Load JSON, Export XML).
+- `Fastroller/fastroller-pc/Start-Fastroller.bat`: Launches `fastroller_gui.py` directly via `pythonw`.
+- Android **Fastroller** updates (`Fastroller/fastroller-android`):
+  - Renamed visible app name, strings, about/pref/intro text, and APK package ID (`uk.digitalsquid.fastroller`) to **Fastroller**.
+  - Fixed gyro steering bugs: `AnalogueData.getGyroscope()` now returns `gyroscope` (was `accelerometer`); `BGService` now integrates `nowNs - gyroIntegrationTime` (was inverted/negative), returns `null` when unavailable, registers `TYPE_GYROSCOPE` in Joystick mode, and resets gyro on `calibrate()`.
+  - Added built-in `Gyro Steering Wheel` Joystick preset in `App.java`.
+  - Added in-app **`LayoutEditorActivity`** (plus visible **`+ Custom Layout Maker`** button on the main screen) that saves JSON layouts directly to internal app storage (`getFilesDir()/Custom layouts/` — Android 15 friendly, no storage permission needed).
+  - Updated `Scanner.java`, `Layout.java`, `JsonDecoder.java`, and `XmlDecoder.java` to support internal storage, `"steering": "gyro"`, `"horizontal"`, `"reset"`, and `"trackpad"` mode.
+- `Fastroller/fastroller-pc/README.md`: Quick-start guide and mapping reference.
+
+---
+
+## Summary of Build Artifacts
+
+| Artifact | Size | SHA-256 | Signing |
+| --- | ---: | --- | --- |
+| `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 968,357 bytes | `B50E60106B8286798362EEFE5F21A3DB92C9AE1634D2FC14E5C9A0BAAFD07954` | Debug key (v1 + v2, `min-api 7`) |
+
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=228`, `versionName=3.1.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
+- Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
+- Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
+- Both APKs passed `zipalign -c 4` and `apksigner verify --min-sdk-version 7`.
+- `targetSdkVersion="25"` satisfies Android 15's minimum installable target SDK requirement (`>= 24`) so both APKs install normally without `INSTALL_FAILED_DEPRECATED_SDK_VERSION`. (Both APKs include the Android 15 compatibility fixes below so you can install and A/B test either one on Android 15.)
+- PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
+
+---
+
+## 0o. Multi-Controller (`P1–P4`), Fighting Pad Preset & Layout Folders (v3.1.0)
+
+- **Multi-Controller Connectivity (`P1 | P2 | P3 | P4`)** (`fastroller_pc.py`, `fastroller_gui.py`):
+  - Added `PlayerSlot` dataclass and compact `P1 | P2 | P3 | P4` bar with live status dots (`green` connected, `amber` connecting/waiting, `gray` idle) and independent connection mode (`USB`/`Wi-Fi`), USB phone serial picker, IP, local port (`3141–3144`), steering settings, rumble, and visualizer.
+  - **Zero single-player overhead:** idle slots spawn zero threads, sockets, or `VX360Gamepad()` instances, and the visualizer renders only the currently selected player slot.
+  - Updated `try_setup_adb(adb_path, local_port, remote_port=3141, serial=None)` to forward each phone's port `3141` to its assigned PC slot port independently.
+  - Persists all 4 slots under `"players"` in `settings.json` with automatic migration from legacy single-player top-level keys into `P1`.
+- **Built-in Fighting Pad Preset & Digital `LT`/`RT` Triggers** (`Button.java`, `App.java`, `LayoutEditorActivity.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Added wire button target codes `18` (`LT`) and `19` (`RT`) — skipped in `resolve_xbox_buttons()` and mapped to `lt=1.0` / `rt=1.0` in `resolve_xbox_axes()` so digital trigger buttons work cleanly with zero stray face buttons.
+  - Added verified zero-overlap 16-control **Fighting Pad (D-Pad + 6 Buttons)** preset on both Android (`App.java`, `LayoutEditorActivity.java` -> `Load Fighting Pad`) and PC (`make_default_fighting_items()`, `+ Fighting Pad`).
+- **Layout Folders (Android & PC)** (`Layout.java`, `Scanner.java`, `JsonDecoder.java`, `DroidPad.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Grouped legacy built-in `Joystick layout 1..8` into a collapsible **`Classic Joysticks`** folder on Android (collapsed by default so Racing Wheel & Fighting Pad sit cleanly at the top).
+  - `Scanner.java` recursively scans subdirectories inside `Custom layouts/<folder>/` and inherits folder names when JSON `"folder"` is omitted.
+  - Added collapsible folder rows and long-press **`Move to Folder...`** on Android; added **`Folder:`** selector + subfolder save/load in `LayoutEditorActivity`.
+  - Added PC sidebar folder filter (`[All Folders]`, `(Root)`, subfolders), **`+ Folder`**, right-click **`Move to Folder...`**, and subfolder-preserving ADB push (`PHONE_REMOTE_LAYOUT_DIR/<folder>`). Never auto-copies layouts or folders between phones.
+- **Bug Fix**: Fixed stray canvas drawing lines inside `_lm_export_xml()` (HUD widgets are cleanly skipped in XML export).
+- **Updated `About Fastroller`** & `Fastroller-Setup.iss` version to **`v3.1.0`**.
+- **Release artifacts (`Fastroller/releases/v3.1.0/` and root `C:\Users\hirth\Downloads\DroidPad\`)**:
+  - `Fastroller.apk` (`968,357` bytes, SHA-256 `B50E60106B8286798362EEFE5F21A3DB92C9AE1634D2FC14E5C9A0BAAFD07954`) — `versionCode=228`, `versionName=3.1.0-fastroller`, `zipalign -c 4` & `apksigner verify --min-sdk-version 7` OK.
+  - `Fastroller.exe` (`15,536,617` bytes, SHA-256 `6CDCB127B28423676457DDBC407C75BA40276060DED41AF4A20B485C8F6AD2D2`) — PyInstaller `6.22.3` standalone EXE (`ViGEmClient.dll` x64/x86 bundled). Verified live launch (`Fastroller PC — Low-Latency Controller & Layout Maker`, `Responding=True`).
+  - `Fastroller-Setup.exe` (`21,898,772` bytes, SHA-256 `B12AD73593AB5F677CECF2618D02EF96EFEB46A6592097C8281206D2E2732C1D`) — Inno Setup `6.7.3` installer.
+
+## 0n. About Fastroller Page (v3.0.1)
+
+- Merged **Credits** into one unified **`About Fastroller`** page/card on both **Android `Settings`** and **PC `Help & Guides`** (`SettingsMenu.java`, `settingsmenu.xml`, `fastroller_gui.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):
+  - **`Fastroller v3.0.1`** · **`Made With Love, Hirthick Diyan V`** · **`hirthickdiyan.v@gmail.com`**
+  - Overview, local-only Privacy note, Credits (**William Shackleton** — original DroidPad, **Sascha Lücking** — app icon / Noun Project, **ViGEmBus** — Nefarius), and **GPL v3** license notice.
+- Rebuilt & verified all 3 release artifacts (`Fastroller.apk` `964,261B` `0BADE03E3ED0AE805095EE57C98E4EDEC27DFE926FBD5C4D8EFECEE64A31B21F`, `Fastroller.exe` `19,709,041B` `D9ED27082E59FBD216D155F895F25520BEBB620EED6DA5AAE02EE55620EAF1A8`, `Fastroller-Setup.exe` `26,066,132B` `68A5A0700402622018A792664023C77BAE6F54C645E5A6186FD969D9D79B565F`).
+
+## 0m. Standalone `Fastroller.exe` & `Fastroller-Setup.exe` Installer (v3.0.0)
+
+- **Committed & tagged `fastroller-v3.0.0`** (`fastroller-android`: `409eb09`, `fastroller-pc`: `91609f6`).
+- **Frozen-path safety** (`fastroller_pc.py`, `fastroller_gui.py`): resolves bundled icons & `adb\` via `sys._MEIPASS` and stores writable `settings.json` / `layouts\` next to `Fastroller.exe` (falling back to `%APPDATA%\Fastroller\` if installed in a read-only folder).
+- **Release artifacts in `C:\Users\hirth\Downloads\DroidPad\`**:
+  - `Fastroller.exe` (`19,710,097` bytes, SHA-256 `A9D9F4EA727BA86FE00DF1000CC53D931F2A3846FD27246A1D99D4CE1F37E64D`) — PyInstaller `6.22.3` standalone Windows app (`--onefile --windowed`, bundles `vgamepad`/`ViGEmClient.dll`, modern `adb`, and black/white wheel icon; zero Python required). Verified live launch (`Fastroller PC — Low-Latency Controller & Layout Maker`, Responding: `True`).
+  - `Fastroller-Setup.exe` (`26,066,559` bytes, SHA-256 `24506CA47886EEA6C43D403AEAC2AE88B706756F49246FC8C8BF3455A04BCCD4`) — Inno Setup `6.7.3` installer (`Fastroller-Setup.iss`) bundling `Fastroller.exe`, modern `adb`, `ViGEmBusSetup_x64.msi` (auto-skipped if ViGEmBus is already installed), `Fastroller.apk`, Start Menu/Desktop shortcuts, and clean uninstaller.
+  - `Fastroller.apk` (`964,261` bytes, SHA-256 `E077670F7CE2A642CE3324B977DA3036C89E67EF54E77C83BB3B0A78346A8031`).
+
+## 0l. Monochrome Black / White Icon, Zero Blue Tint & Switchable Theme (v3.0.0)
+
+- **Pure black & white icon** (`fastroller.svg`, `fastroller.png`, `fastroller.ico`, `drawable-ldpi/mdpi/hdpi/xhdpi/icon.png`): removed all blue/cyan tint — crisp white F1 wheel and outline on pure `#000000` black rounded badge (zero credit text).
+- **PC app (`fastroller_gui.py`)**: changed only the `FASTROLLER` header title from `#60a5fa` blue to pure `#ffffff` white (plus updated black/white icon).
+- **Android monochrome Black / White theme** (`AppTheme.java`, `Item.java`, `ButtonView.java`, `HudWidget.java`, `LayoutEditorActivity.java`, `DroidPad.java`, `SettingsMenu.java`, `settingsmenu.xml`, `main2.xml`):
+  - Removed all blue/cyan tints across the entire app (gameplay canvas, buttons, toggles, pedals, sliders, editor, drawer, HUD cards, and `+ Custom Layout Maker` button).
+  - Added **`Appearance → Theme (Black / White)`** switcher inside **Settings** (`black` default). Switching theme updates **Settings**, main screen, gameplay controls, and Layout Editor cleanly between pure AMOLED `#000000` black and crisp `#FFFFFF` white. (Functional green/red RPM shift LEDs kept for readability.)
+
+## 0k. New Global Fastroller Icon (Credit-Free) & Settings Credits (v2.9.3)
+
+- **Extracted clean vector path from `ico.svg` (stripped `<text>` credits)** and rendered into a sleek dark-navy/cyan rounded badge:
+  - PC: `fastroller.svg`, `fastroller.png` (`256×256`), multi-resolution `fastroller.ico` (`16/32/48/64/128/256`), applied via `iconbitmap`/`iconphoto` in `fastroller_gui.py`, plus `Fastroller.lnk` shortcut.
+  - Android: replaced `drawable-ldpi/mdpi/hdpi/xhdpi/icon.png` (`36/48/72/96`).
+- **Added Credits inside Settings** (`SettingsMenu.java`, `settingsmenu.xml`, `fastroller_gui.py`):
+  - **William Shackleton** (`digitalsquid.co.uk`, GPL v3) — original DroidPad creator.
+  - **Sascha Lücking** (from the Noun Project) — controller app icon.
+
+## 0j. Built-in Guides, Setting Tooltips & Clean Phone Settings Tab (v2.9.1)
+
+- **PC version (`fastroller_gui.py`)**:
+  - Added dark hover tooltips (`_ToolTip`) explaining every setting, slider, checkbox, and button on the **Controller & Connection** tab.
+  - Added scrollable **`Help & Guides`** tab covering: every connection/steering/haptic setting, F1 25 UDP Telemetry & Curb/Shift haptics, and a complete **Custom Layout Maker Guide** (phone panels & `✎` renaming, drag/resize, pedals, dual-axis `Axis X`/`Axis Y`, `STEER`, `Vol Keys`, F1 25 HUD widgets, and live PC test mode).
+- **Android phone (`menu.xml`, `DroidPad.java`, `SettingsMenu.java`, `settingsmenu.xml`)**:
+  - Removed clutter: **About**, **Website**, **Getting Started**, **Pair new device (QR)**, and the first-launch welcome popup; **v2.9.2** removes the 3-dot overflow menu completely (`SHOW_AS_ACTION_ALWAYS` wrench icon only) and opens **Settings** directly from the top-right wrench icon instead of duplicating a 4th tab.
+  - **Settings** screen contains **Guides & Custom Layout** (`Open Custom Layout Maker`, `Custom Layout Guide`, `PC & F1 25 Telemetry Setup Guide`, `Developer Options / USB Debugging`) plus clearly explained **Controls**, **Display**, and **Connection** settings.
+
+## 0i. Live Test Mode on PC & Physical Volume Up/Down Button Mapping (v2.9.0)
+
+- **Live Test Mode reflects straight on PC** (`LayoutEditorActivity.java`, `Buttons.java`):
+  - Replaced local-only test mode with **`Test LIVE on PC`**, which builds a real `ModeSpec` straight from the editor's current in-memory layout (even unsaved changes!) via `JsonDecoder.decodeLayout(buildLayoutJson(...))` and launches `Buttons` (`EXTRA_TEST_MODE = true`).
+  - Every touch button, toggle (`STEER`), pedal (`LT`/`RT`), joystick (`LX/LY/RX/RY`), **Volume Up/Down** key, gyro/tilt, rumble, and F1 25 HUD reflects **live** on the PC app & virtual Xbox 360 controller. Press **Back** on the phone to return right to the editor.
+- **Physical Volume Up / Volume Down button mapping** (`Layout.java`, `BinarySerialiser.java`, `JsonDecoder.java`, `Buttons.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Added per-layout `"volumeUp"` and `"volumeDown"` Xbox 360 mappings (e.g. **Vol Up → `RB` Upshift**, **Vol Down → `LB` Downshift**) editable via **`Vol Keys`** in both the Android editor drawer and PC Layout Maker top bar.
+  - Intercepted cleanly in `Buttons.dispatchKeyEvent()` (suppresses Android volume popup only when mapped, releases cleanly in `onPause()`), and emitted as virtual `FLAG_BUTTON` elements in `BinarySerialiser` with zero protocol break and instant `notifyInputChanged()` wakeup.
+- **F1 25 Telemetry Setup Guide & missing-data alert** (`fastroller_gui.py`):
+  - When telemetry is enabled and connected but no UDP packets arrive after `4s`, the telemetry bar turns amber (`⚠ No F1 25 UDP telemetry on port <port>`) and shows a **one-time** Setup Guide dialog with exact F1 25 in-game settings (`On`, `Off`, `127.0.0.1`, `<port>`, `30 Hz`, `2025`). Also accessible anytime via the **`Setup Guide`** button.
+
+## 0h. Editable F1 25 Telemetry HUD Widgets in Layout Editor (v2.8.0)
+
+- **New local-only `HudWidget`** (`HudWidget.java`, `Item.java`, `BinarySerialiser.java`, `ClassicSerialiser.java`, `JsonDecoder.java`, `ButtonView.java`):
+  - `Item.isSendable()` returns `false` on `HudWidget` so HUD widgets are skipped by both `BinarySerialiser` and `ClassicSerialiser` (zero TCP/ViGEmBus overhead) and pass touches straight through during gameplay.
+  - Supports 5 editable HUD element types: **`hud_rpm`** (15-LED shift lights), **`hud_pod`** (Gear/Speed/DRS/PIT/ERS bar), **`hud_gear`** (big Gear), **`hud_speed`** (Speed + DRS), and **`hud_ers`** (ERS battery bar), plus **`alwaysShow`** toggle (keep visible when F1 25 is offline).
+  - Smart fallback: layouts with custom `HudWidget` items draw them at their exact edited positions/sizes; older layouts without any keep the automatic top-bar + center-pod overlay.
+- **Android & PC Layout Editors** (`App.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Added all 5 F1 25 HUD elements to the Android right-side drawer and PC `F1 25 HUD:` palette strip, with live visual previews, cyan dashed edit boxes, scaled gear icons + touch padding (easy to grab even slim `2.6%` RPM bars!), **HUD Type** picker, **Always Show** toggle, and JSON `"alwaysShow"` persistence.
+  - Default **Racing Wheel (Pedals + Gyro)** template now includes editable `hud_rpm` `(0.25, 0.002, 0.50, 0.026)` and `hud_pod` `(0.405, 0.286, 0.19, 0.068)` with **0 overlaps across all 18 elements**.
+- **Fixed Test Mode & `Test HUD` (v2.8.1)** (`LayoutEditorActivity.java`, `Connection.java`, `fastroller_gui.py`):
+  - Android Layout Editor **test mode** now supports full multi-touch (`ACTION_POINTER_DOWN`/`UP`), resets non-held buttons/sliders on every event (never sticks), initializes sliders to their rest value on enter, flips toggles cleanly on newly pressed pointer only, ignores touches on HUD widgets, keeps `MENU` on top, and shows a **`TEST MODE (tap MENU to exit)`** indicator.
+  - PC **`Test HUD`** now cleanly resets `test_telemetry_start` after `3.2s` even when disconnected (never gets stuck blank) and `Connection.java` reads `DCMD` signatures with `readFully()` instead of dropping split `'D'` bytes.
+- **Friendly phone names in PC Layout Panel (v2.8.1)** (`fastroller_pc.py`, `fastroller_gui.py`, `settings.json`):
+  - Auto-reads each connected phone's marketing name / model via ADB (`ro.product.marketname` → e.g. `Redmi Note 13 5G`) and persists custom nicknames under `"phone_names"` in `settings.json`.
+  - Added **`✎` Rename** button beside the Phone Layout Panel dropdown; friendly names appear across the dropdown, ADB status bar, Copy dialog, and Delete prompts while preserving isolated `layouts/<serial>/` folders.
+
+## 0g. Option 2 — F1 25 UDP Telemetry HUD, RPM Shift Lights & Targeted Haptics (v2.7.0)
+
+- **Committed & tagged prior working baseline** as `fastroller-v2.6.2` (`fastroller-android`: `f7cdc0e`, `fastroller-pc`: `243c16a`).
+- **PC UDP Telemetry listener (`fastroller_pc.py`, `fastroller_gui.py`, `settings.json`)**:
+  - Background UDP listener on port `20777` (configurable & persisted) parsing **Car Telemetry (`packetId=6`)** — auto-detecting both 22-car (`1352B`, 60B/car) and 24-car (`1424B`, 58B/car 2026 Season Pack) formats — and **Car Status (`packetId=7`, `1239B`, 55B/car)**.
+  - Forwards compact 18-byte `DCMD` `cmd=3` packets (`>4sIHbBBBBHb`) over the existing `TCP_NODELAY` socket at max ~30 Hz (zero steering lag).
+  - Added **F1 25 Telemetry (UDP)** panel in the PC GUI with Enable toggle, Port box, **Curb/Shift Haptics** toggle, live 15-LED RPM shift bar + readout (`km/h | G | RPM% | ERS% | DRS / PIT / CURB / OFF-TRACK`), and one-click **Test HUD** preview sweep.
+- **Android Live HUD & Targeted Haptics (`ConnectionCallbacks.java`, `Connection.java`, `BGService.java`, `ButtonView.java`)**:
+  - Sleek **15-LED RPM shift light bar** (5 green → 5 red → 5 cyan, flashing on upshift) along the top edge + compact zero-overlap **Gear / Speed / DRS / PIT / ERS bar** pod in the dead-center gap (`x=0.405..0.595, y=0.286..0.354`). Auto-hides when F1 25 isn't sending telemetry (`> 2.5s` timeout).
+  - Targeted cooldown-gated haptics: **upshift edge** crisp click (`22ms`, amp `210`), **curb rumble strip** (`45ms`, amp `130`), and **off-track** buzz (`65ms`, amp `185`).
+
+## 0f. Fixed PC Visualizer Button Order & Dual-Axis Joystick X/Y Mapping (v2.6.1)
+
+- **Fixed PC app Xbox 360 visualizer button & axis mismatch** (`fastroller_pc.py`, `fastroller_gui.py`):
+  - Extracted shared `resolve_xbox_buttons()` and `resolve_xbox_axes()` helpers used by **both** `XboxOutput.send()` and the PC GUI visualizer (`on_state()`), so buttons no longer show raw layout order.
+  - Added `GD` (Guide) and `▲ ▼ ◄ ►` D-Pad indicators alongside `A B X Y LB RB BK ST L3 R3`, and fixed stick Y visualizer polarity (`up = +1.0`).
+- **Dual-axis Joystick `Axis X` & `Axis Y` mapping** (`Slider.java`, `JsonDecoder.java`, `LayoutEditorActivity.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Encoded `axisX` (low byte) and `axisY` (second byte) in the previously unused `Slider.getData3()` 32-bit int (`0=Default, 1=LX, 2=LY, 3=RX, 4=RY, 5=LT, 6=RT, 7=NONE`). Zero wire-format change.
+  - Editing any dual-axis joystick (`orientation="both"`) on Android or PC now shows independent **Axis X** and **Axis Y** pickers (`LX`, `LY`, `RX`, `RY`, `LT`, `RT`, `None`) plus a cyan `RX/RY` preview tag on the canvas.
+- **Wired `STEER` toggle switch (v2.6.2)** (`Button.java`, `ToggleButton.java`, `JsonDecoder.java`, `App.java`, `LayoutEditorActivity.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Fixed `LayoutEditorActivity` "+ Add toggle switch" leaving `xbox=""` (which fell into positional fallback and pressed Xbox **B**).
+  - Added target code `17` = `"STEER"` (**Enable/Disable Steering**): starts **ON** automatically on load, **never presses any Xbox button** (ignored by `resolve_xbox_buttons()`), turns Gyro/Tilt steering cleanly **ON** (`lx = steer`, `ly = 0.0`) or **OFF** (`lx = 0.0, ly = 0.0`), and auto-upgrades legacy saved toggles named `"STEER"` with empty `xbox`.
+  - Added live **`STEER: ON` / `STEER: OFF`** badge in the PC visualizer stats bar.
+- **Pure side-to-side steering (`lock_steer_y: true` default)** (`fastroller_pc.py`, `fastroller_gui.py`, `settings.json`):
+  - In both **Tilt** and **Gyro** steering modes, Left Stick Y (`ly`) is locked to `0.0` by default (never mixes forward/back pitch or steals an unmapped mini-joystick's X axis into `ly`).
+  - Added **Side-to-side steering only (Lock Left Stick Y = 0)** checkbox in the PC app, persisted in `settings.json`. Unmapped mini-joystick axes now route cleanly to Right Stick (`RX`/`RY`).
+
+## 0e. Invert X Default, Fixed Button Mapping UI, Unjumbled Racing Layout, Long-Press/Right-Click Edit & Per-Phone Layout Panels (v2.6.0)
+
+- **Invert X enabled by default** (`fastroller_pc.py`, `fastroller_gui.py`, `settings.json`):
+  - `LiveConfig.invert_x` defaults to `True`, `settings.json` updated to `"invert_x": true`, and GUI defaults `invert_x` to `True` so turning the phone right steers right.
+- **Fixed button/axis mapping UI in Custom Layout Maker** (`LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Android: replaced low-contrast dark-theme `Spinner`s with high-contrast clickable cyan picker buttons opening `AlertDialog.Builder.setSingleChoiceItems(...)` (immediately updates button label & canvas).
+  - PC: replaced raw `tk.OptionMenu` with dark-styled `Dark.TCombobox` (`state="readonly"`) + live `Selected:` readout + `Axis Target` dropdown for sliders.
+  - Both Android and PC canvases now display cyan `-> <XBOX>` tags on mapped buttons/toggles and `[LT]`/`[RT]` tags on pedal sliders.
+- **Zero-overlap Racing Wheel layout** (`App.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Re-arranged all 16 controls (`BRAKE`, `GAS`, `LB`, `Guide`, `RB`, `Back`, `RST`, `Start`, `LS`, `RS`, `Y`, `X`, `B`, `A`, `STEER`, mini `STICK`) with clean spacing and verified zero bounding-box overlaps.
+- **Long-press (Android) & Right-click (PC) to edit layouts** (`Layout.java`, `Scanner.java`, `DroidPad.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Android: long-press a custom layout to **Edit** (opens directly in `LayoutEditorActivity` via `EXTRA_EDIT_FILE`) or **Delete**; long-press a built-in layout to **Edit Copy**.
+  - PC: right-click any saved layout in the sidebar for **Edit Layout**, **Duplicate in This Phone**, **Push to THIS Phone (ADB)**, **Copy to Another Phone...** (manual only), or **Delete Layout**; right-click any control on the canvas to open its edit dialog.
+- **Separate per-phone isolated layout panels** (`fastroller_gui.py`, `fastroller_pc.py`, `Scanner.java`):
+  - PC layouts are stored in `Fastroller/fastroller-pc/layouts/<device_id>/` (e.g. `nr559pemvskjm7lj/` vs `default/`). Newly detected ADB phones get their own empty folder — layouts are **never** automatically copied to a new or unknown phone.
+  - Added `Scanner.java` support for `getExternalFilesDir("Custom layouts")` (`/sdcard/Android/data/uk.digitalsquid.fastroller/files/Custom layouts`) so per-phone ADB pushes work on Android 15 with zero root or storage permissions.
+  - Verified live `push_file_to_device` onto `nr559pemvskjm7lj` and moved ADB phone-list refresh onto the main Tk thread (`_phone_list_dirty` flag consumed in `_ui_tick()`).
+
+## 0d. Persistent `settings.json` & Per-Button Xbox 360 Mapping (v2.5.0)
+
+- **PC `settings.json` persistence** (`Fastroller/fastroller-pc/fastroller_gui.py`, `settings.json`):
+  - Auto-loads on startup and auto-saves on every change and on exit: `conn_mode`, `ip`, `port`, `steering_mode`, `tilt_angle`, `rot_angle` (tracked separately!), `deadzone`, `gamma`, `invert_x`, `invert_y`, `swap_sticks`, `rumble_enabled`, `rumble_strength`.
+- **Per-button Xbox 360 input mapping** (`Button.java`, `JsonDecoder.java`, `LayoutEditorActivity.java`, `App.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Zero-break encoding in existing binary button `data2` field (previously always `0`): `0` = positional fallback, `1..15` = explicit `A/B/X/Y/LB/RB/BACK/START/L3/R3/GUIDE/DPAD_UP/DPAD_DOWN/DPAD_LEFT/DPAD_RIGHT`, `16` = `NONE` (local-only, e.g., `RST` / `STEER`).
+  - Added **Xbox 360 Button** dropdown inside both the Android `LayoutEditorActivity` left-docked settings panel and the PC Layout Maker gear dialog.
+  - Pre-assigned exact Xbox 360 targets in the default `Racing Wheel (Pedals + Gyro)` template (`A->A`, `B->B`, `X->X`, `Y->Y`, `LB->LB`, `RB->RB`, `Back->BACK`, `Start->START`, `LS->L3`, `RS->R3`, `Guide->GUIDE`, `RST->NONE`, `STEER->NONE`).
+- **Pending Reminder (deferred by user):** **Option 2 — F1 25 UDP Telemetry (port `20777`)**: live RPM shift lights, gear/speed/DRS/ERS HUD on phone between pedals, and targeted curb/lockup/upshift haptic pulses.
+
+## 0c. Xbox 360 Rumble (Option 1) & `Ref SS/update 2` Settings Panel (v2.4.0)
+
+- **Bidirectional Xbox 360 Rumble → Phone Vibration over USB ADB & Wi-Fi:**
+  - `fastroller_pc.py`: Registers `VX360Gamepad.register_notification()` to capture `(large_motor, small_motor)` and sends 10-byte `DCMD` packets (`>4sIBB`, `cmd = 2`) back over the same `TCP_NODELAY` socket (with rate limiting, instant `(0, 0)` stop, strength scaling, and disconnect cleanup).
+  - `fastroller_gui.py`: Added **Phone Rumble (Xbox FFB)** checkbox, **Rumble Strength %** slider, and one-click **Test Rumble** button.
+  - `AndroidManifest.xml`, `ConnectionCallbacks.java`, `BGService.java`, `Connection.java`, `SecureConnection.java`: Added `VIBRATE` permission, raw `DataInputStream` command parsing (handles `<BINARY>`, `<STOP>`, and binary `DCMD` rumble packets without UTF-8 corruption), and `Vibrator` + API 26+ `VibrationEffect.createOneShot(..., amplitude)` haptics (cancels cleanly on stop/disconnect).
+- **`Ref SS/update 2` Left-Docked Settings Panel in `LayoutEditorActivity.java`:**
+  - **Slider settings:** Axis mapping dropdown (`Default`, `Xbox 360 LEFT TRIGGER`, `Xbox 360 RIGHT TRIGGER`, `Left/Right Stick X/Y`), **Auto Reset Position** toggle + `Pedal 0%->100%` toggle + live `-1.00..+1.00` slider, **Rotation** (`0°–360°`), **Position & Size** (`Left`, `Top`, `Width`, `Height` normalized `0–1`, live-updating), and red pill **Remove** button.
+  - **Button settings:** Label, **Need confirmation before send keystroke** (double-tap guard), **Enable long press to keep down** (≥ 450 ms latch), **Enable repeat mode** (auto-pulse), **Reset / Re-center gyro**, **Position & Size** (`0–1`), and red pill **Remove** button.
+  - Real runtime support added in `Slider.java`, `Button.java`, and `JsonDecoder.java`.
+- Verified end-to-end: exact 10-byte `DCMD` packet format, ViGEmBus `register_notification()` callback, `<BINARY>` + `DCMD(220,180)` + `DCMD(0,0)` over loopback TCP, `Fastroller.apk` built & verified with `VIBRATE` permission.
+
+## 0b. Ref SS Redesign, Spring-Return Pedals (0–100%), & Landscape Tilt Fix (v2.3.0)
+
+- **Fixed side-to-side tilt moving Left Stick up/down** (`BGService.java`):
+  - Now reads real `Display.getRotation()` (`Surface.ROTATION_0 / 90 / 180 / 270`) and remaps both accelerometer/gravity and gyroscope axes properly so tilting left/right in landscape always moves Left Stick **LEFT / RIGHT**.
+  - Updated `fastroller_pc.py` so **Re-center** (`RST` button or PC button) zeroes both **Gyro** and **Tilt** offsets.
+- **Added spring-return-to-0 Pedal mode (`0% → 100%`)** (`Item.java`, `Slider.java`, `ButtonView.java`, `JsonDecoder.java`, `XmlDecoder.java`, `fastroller_pc.py`):
+  - Added binary flag `FLAG_IS_PEDAL = 0x80` and JSON/XML `"pedal": true` attribute.
+  - Tall rounded pill vertical pedal slider rests at `0%` at the bottom, slides smoothly up to `100%`, and **immediately snaps back to `0%` on release**.
+  - Fixed `ButtonView.java` multi-touch release using `getActionMasked()` / `getActionIndex()` and always recomputing active pointers (prevents pedals from sticking at `100%` when lifting a finger slightly outside the control) + fixed inverted `axesfloat` preference check.
+  - Mapped pedal sliders directly to Xbox 360 **`LT` (1st / BRAKE)** and **`RT` (2nd / GAS)** triggers (`0.0–1.0`).
+- **Dark cyan `Ref SS` visual theme & free-form Layout Maker** (`Item.java`, `Button.java`, `ToggleButton.java`, `Slider.java`, `ButtonView.java`, `LayoutEditorActivity.java`, `App.java`, `fastroller_gui.py`):
+  - Deep dark cyan/navy gradient backdrop, translucent rounded controls with glowing cyan borders, pill-shaped `STEER` toggle switch, circular mini joystick, and glowing cyan pedal bars.
+  - Rebuilt `LayoutEditorActivity.java` with **free-form drag & drop**, **dashed white bounding boxes**, **white gear icon** per control (label, width/height %, **Pedal 0→100% spring-return**, orientation, reset flag, delete), **right slide-out drawer menu** (Add button/joystick/pedal/slider/toggle/touchpad, Gyro steering toggle, **live Test mode**, Save/Save as/Load/Clear/Exit), and a default **Racing Wheel (Pedals + Gyro)** template matching `Ref SS`.
+  - Updated `fastroller_gui.py` Layout Maker tab with the same free-form drag, dashed boxes, gear icon, and Pedal `0→100%` support.
+- **Fixed ADB server crash/pipe loop** (`fastroller_pc.py`, `Start-Fastroller.bat`):
+  - Replaced `subprocess.run(..., capture_output=True)` ADB polling with detached `ensure_adb_server()` + direct TCP queries to `127.0.0.1:5037` (eliminates flashing terminal windows and `cannot write ACK` crashes).
+
+## 1. Android App (`fastroller-android`) — 12 Files Modified
+
+### Android 15 Compatibility (applied to both `DroidPad-original.apk` and `Fastroller.apk`)
+
+#### `fastroller-android/AndroidManifest.xml`
+- Bumped `android:targetSdkVersion` from `"17"` to `"25"` (keeps `minSdkVersion="7"`) so Android 15 (`>= 24` requirement) allows normal installation without `INSTALL_FAILED_DEPRECATED_SDK_VERSION`.
+- Added explicit `android:exported="true"` on `DroidPad` (launcher/deep-link activity) and `android:exported="false"` on `Buttons`, `SettingsMenu`, `AboutActivity`, `WebActivity`, and `BGService`.
+
+#### `fastroller-android/src/uk/digitalsquid/droidpad/Vec3.java`
+- Replaced removed `android.util.FloatMath.sqrt(...)` with `(float) Math.sqrt(...)` and removed the `FloatMath` import.
+
+#### `fastroller-android/src/uk/digitalsquid/droidpad/buttons/TouchPanel.java`
+- Replaced removed `android.util.FloatMath.sqrt(...)` with `(float) Math.sqrt(...)` and removed the `FloatMath` import.
+
+### Low-Latency Changes (`Fastroller.apk` / `Fastroller/` only)
+
+### `fastroller-android/res/xml/settingsmenu.xml`
+- Changed default `updateinterval` preference from `"20"` ms (50 Hz) to `"10"` ms (100 Hz).
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/ConnectionInfo.java`
+- Added `sendSignal` monitor object and `inputDirty` flag.
+- Added `notifyInputChanged()` to mark input dirty and wake any waiting send loop immediately.
+- Added `waitForNextSend(long nextSendNs, long earliestNs)` to sleep until the next deadline or wake early on input while enforcing a minimum cooldown interval (prevents missed wakeups and TCP flooding).
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/BGService.java`
+- Added `activeConnectionInfo` field pointing to the current `ConnectionInfo`.
+- Upgraded `WifiLock` from `WIFI_MODE_FULL` to `WIFI_MODE_FULL_HIGH_PERF` on API ≥ 12 (`HONEYCOMB_MR1`) to prevent Wi-Fi DTIM power-save latency spikes.
+- Lowered fallback default `updateinterval` from `20` ms to `10` ms.
+- Selected `SensorManager.SENSOR_DELAY_FASTEST` when `interval <= 15` ms (otherwise `SENSOR_DELAY_GAME`) for accelerometer/gravity and gyroscope registration.
+- Added `notifyInputChanged()` delegating to `activeConnectionInfo.notifyInputChanged()`.
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/Buttons.java`
+- Upgraded `WifiLock` from `WIFI_MODE_FULL` to `WIFI_MODE_FULL_HIGH_PERF` on API ≥ 12 (`HONEYCOMB_MR1`).
+- Added `notifyInputChanged()` delegating to `boundService.notifyInputChanged()`.
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/ButtonView.java`
+- Called `parent.notifyInputChanged()` immediately after `finaliseItemState()` in `onTouchEvent()` so button taps, releases, and slider/trackpad moves bypass the remaining sleep interval.
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/buttons/Item.java`
+- Added `writeBinary(ByteBuffer buf)` to pack each 16-byte item directly into a big-endian `ByteBuffer` (kept existing `writeBinary(DataOutputStream os)` for compatibility).
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/serialise/BinarySerialiser.java`
+- Added `HEADER_SIZE = 52`, `ITEM_SIZE = 16`, and a reusable `ThreadLocal<ByteBuffer>` (`PACKET_BUFFER`, `acquireBuffer(int)`).
+- Rewrote `writeBinary()` and `writeHeader()` to serialize the full packet into one `ByteBuffer` and issue a single `out.write(buf.array(), 0, totalBytes)` + `out.flush()` per frame instead of dozens of synchronized `DataOutputStream` calls.
+- Added null-safety check for `layout`.
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/Connection.java`
+- Added `bufferedOutput.flush()` immediately after sending the `<MODE>...<SUPPORTSBINARY>\n` handshake line.
+- Added null-safety check around `screenData.resetOverrides()`.
+- Moved `inputReader.ready()` check **before** sleeping so `<BINARY>` and `<STOP>` commands take effect immediately.
+- Replaced post-send `safeSleep()` with drift-compensated `System.nanoTime()` deadline pacing and `info.waitForNextSend(nextSendNs, earliestNs)` (minimum burst cooldown: `Math.min(intervalNs, 4_000_000L)` = 4 ms / max 250 Hz).
+
+### `fastroller-android/src/uk/digitalsquid/droidpad/SecureConnection.java`
+- Added null-safety check around `screenData.resetOverrides()`.
+- Moved `clientMessages.poll()` check **before** sleeping so `CMD_STOP` reacts immediately.
+- Replaced post-send `safeSleep()` with drift-compensated `System.nanoTime()` deadline pacing and `info.waitForNextSend(nextSendNs, earliestNs)` (minimum burst cooldown: `Math.min(intervalNs, 4_000_000L)` = 4 ms / max 250 Hz).
+
+---
+
+## 2. PC Client (`droidpad-pc`) — 10 Files Modified
+
+### `droidpad-pc/src/lib/net/connection.hpp`
+- Increased `CONN_BUFFER_SIZE` from `64` bytes to `4096` bytes so complete binary packets fit in a single `Read()` call.
+- Added `size_t inDataPos` read cursor and `ReadExact(void *dest, size_t n)` declaration.
+
+### `droidpad-pc/src/lib/net/connection.cpp`
+- Initialized `inDataPos(0)` in `DPConnection` constructor.
+- Updated `GetLine()`, `ParseFromNet()`, `PeekChar()`, and `GetBytes()` to advance `inDataPos` (O(1) consumption) and only clear/compact `inData` when drained or past `CONN_BUFFER_SIZE`, eliminating O(n) `substr()` shifts on every read.
+- Implemented `ReadExact()` to copy directly into caller buffers.
+- Updated `GetData()` binary path to read the header into a stack buffer, validate `header.numElements >= 0`, and read element bytes directly into a pre-sized vector without intermediate `std::string` allocations.
+
+### `droidpad-pc/src/lib/net/secureConnection.hpp`
+- Added `#include <vector>`, `ReadExact(void *buf, size_t len)`, and reusable `std::vector<char> elementsBuf`.
+
+### `droidpad-pc/src/lib/net/secureConnection.cpp`
+- Added socket headers (`<winsock2.h>` on Windows; `<sys/socket.h>`, `<netinet/in.h>`, `<netinet/tcp.h>` on Unix).
+- Enabled `TCP_NODELAY` via `setsockopt()` on the fd returned by `BIO_get_fd(netBio, NULL)` immediately after `BIO_do_connect()`.
+- Added missing `return START_SUCCESS;` at the end of `SecureConnection::Start()`.
+- Implemented looping `ReadExact()` around `SSL_read()` to properly handle partial reads and throw cleanly on EOF/error.
+- Updated `GetMode()` and `getSignature()` to use `ReadExact()`.
+- Updated `GetData()` to use a stack `headerBuf`, validate `header.numElements >= 0`, and reuse `elementsBuf` (eliminates 2 `malloc`/`free` calls per packet and fixes memory leak on throw).
+
+### `droidpad-pc/src/lib/output/outputSmoothBuffer.hpp`
+- Lowered `TOUCHSCREEN_MOVING_AVG_NUM` from `10` to `2` (reduces moving-average delay ~5×).
+
+### `droidpad-pc/src/lib/output/outputSmoothBuffer.cpp`
+- Lowered `SLEEP_TIME` from `15` ms to `5` ms.
+- Initialized `firstIteration(false)` in the constructor and added `return NULL;` at the end of `Entry()`.
+- Stopped re-sending stale `MODE_MOUSE` deltas inside `Entry()` (eliminates overshoot and trailing drift after input stops) and updated `SendMouseData()` scaling to `/ 3` to preserve typical cursor speed.
+- Updated `SendTouchData()` to forward `mgr->SendTouchData(touchCurrentSmoothed2, true)` immediately on arrival instead of waiting for the next timer tick.
+- Guarded `Entry()`'s `MODE_ABSMOUSE` send with `if(firstIteration)` so unchanged positions aren't re-emitted.
+
+### `droidpad-pc/src/lib/output/win32/winOutputs.cpp`
+- Updated `SendMouseEvent()` and `SendAbsMouseEvent()` to append `INPUT` structs only for changed button states, non-zero wheel clicks, and non-zero/changed coordinates.
+- Added early `if(count == 0) return true;` to skip redundant `SendInput()` calls and checked `SendInput(...) == count`.
+- Tracked `hasPrevAbs`, `prevAbsX`, and `prevAbsY` in `SendAbsMouseEvent()`.
+
+### `droidpad-pc/src/lib/output/linux/dpinput.h`
+- Declared `dpinput_sync()`, `dpinput_sendPosNoSync()`, `dpinput_send2PosNoSync()`, `dpinput_sendNPosNoSync()`, `dpinput_sendButtonsNoSync()`, and `dpinput_sendButtonNoSync()`.
+
+### `droidpad-pc/src/lib/output/linux/dpinput.c`
+- Implemented `dpinput_sync()` and the five `*NoSync` functions.
+- Refactored existing `dpinput_send*` helpers to delegate to `*NoSync` + `dpinput_sync()` to preserve backward compatibility.
+
+### `droidpad-pc/src/lib/output/linux/outputMgr.cpp`
+- Updated `SendJSData()`, `SendMouseData()`, `SendTouchData()`, and `SendSlideData()` to batch writes with `*NoSync` calls and emit a single `dpinput_sync(dpinput)` per frame.
+- Skipped `REL_WHEEL` / `ABS_WHEEL` writes when wheel delta is `0`.
+
+---
+
+## 3. Windows Kernel HID Driver (`droidpad-pc-driver`) — 3 Files Modified
+
+### `droidpad-pc-driver/sys/droidpad.h`
+- Lowered `READ_REPORT_MILLIS` from `50` ms (20 Hz) to `4` ms (250 Hz fallback heartbeat).
+- Declared `VOID dpCompletePendingReadReport(IN PDEVICE_EXTENSION devContext);`.
+
+### `droidpad-pc-driver/sys/driver.c`
+- Implemented non-paged `dpCompletePendingReadReport()` to retrieve and complete a queued `IOCTL_HID_READ_REPORT` immediately with the latest `devContext->inputs`.
+- Fixed the pre-existing status check bug (`status = WdfIoQueueRetrieveNextRequest(...)`) and initialized `size_t bytesReturned = 0;`.
+- Updated `dpEvtTimerFunction()` to delegate to `dpCompletePendingReadReport(devContext)`.
+
+### `droidpad-pc-driver/sys/input.c`
+- Called `dpCompletePendingReadReport(pDevContext)` in `dpEvtIoDeviceControl()` (`IOCTL_DP_SEND_INPUT_DATA`) immediately after `copyInputData()`, making joystick updates event-driven instead of waiting up to 50 ms for the timer tick.
+
+---
+
+## 4. Known Pre-Existing Issues (Not Changed)
+
+- `fastroller-android/src/uk/digitalsquid/droidpad/buttons/AnalogueData.java`: `getGyroscope()` returns `accelerometer` instead of `gyroscope`.
+- `fastroller-android/src/uk/digitalsquid/droidpad/BGService.java`: `gyroIntegrationTime - System.nanoTime()` produces a negative `timeDiff`.
+- `droidpad-pc/src/lib/net/connection.cpp` (`DPConnection`): wxWidgets 2.8 `wxSocketClient` does not expose a portable `SetOption(TCP_NODELAY)`, so `TCP_NODELAY` on the PC side was only added in `SecureConnection` (Android already calls `setTcpNoDelay(true)` on both sockets).
+- `fastroller-android/bin/classes/`: Original pre-existing compiled `.class` files in the workspace are Java major version 69 (unsupported by `d8`); APKs were compiled fresh from source.
+
+---
+
+## 5. Runtime Recommendations
+
+- Set `updateinterval` in Android settings to `5`–`10` ms for lowest latency.
+- Prefer **USB (ADB)** mode over Wi-Fi when possible.
+- On a trusted local/USB link, insecure mode avoids SpongyCastle TLSv1 CPU overhead on Android.
+- Rebuild and reinstall `Fastroller/droidpad-pc` and `Fastroller/droidpad-pc-driver` (in addition to installing `Fastroller.apk`) to get the full end-to-end latency improvement.

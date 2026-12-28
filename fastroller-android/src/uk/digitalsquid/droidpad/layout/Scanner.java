@@ -54,16 +54,28 @@ public class Scanner implements LogTag {
 	}
 
 	private void scanFolder(File folder) {
+		scanFolder(folder, "");
+	}
+
+	private void scanFolder(File folder, String folderLabel) {
 		if(folder == null) return;
 		if(!folder.exists()) folder.mkdirs();
 		File[] layouts = folder.listFiles();
 		if(layouts == null) return;
 		for(File layout : layouts) {
+			if(layout.isDirectory()) {
+				String subName = folderLabel.length() == 0 ? layout.getName() : (folderLabel + "/" + layout.getName());
+				scanFolder(layout, subName);
+				continue;
+			}
 			if(!layout.isFile()) continue;
 			try {
 				ModeSpec spec = decodeLayout(layout);
 				if (spec.getLayout() != null) {
 					spec.getLayout().setSourceFilePath(layout.getAbsolutePath());
+					if (spec.getLayout().getFolder().length() == 0 && folderLabel.length() > 0) {
+						spec.getLayout().setFolder(folderLabel);
+					}
 				}
 				switch(spec.getMode()) {
 				case ModeSpec.LAYOUTS_JS:

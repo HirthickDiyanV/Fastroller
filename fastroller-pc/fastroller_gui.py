@@ -10,6 +10,8 @@ Fastroller PC Desktop App
 from __future__ import annotations
 
 import argparse
+from collections import deque
+from dataclasses import dataclass, field
 import json
 import os
 import sys
@@ -87,6 +89,8 @@ XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
     ("D-Pad RIGHT", "DPAD_RIGHT"),
     ("None (Local Only)", "NONE"),
     ("STEER (Enable/Disable Steering)", "STEER"),
+    ("LT (Trigger Button)", "LT"),
+    ("RT (Trigger Button)", "RT"),
 ]
 XBOX_LABEL_BY_KEY = {k: lbl for lbl, k in XBOX_BTN_OPTIONS}
 XBOX_KEY_BY_LABEL = {lbl: k for lbl, k in XBOX_BTN_OPTIONS}
@@ -127,6 +131,120 @@ def make_default_racing_items() -> List[Dict]:
         {"type": "hud_rpm", "orientation": "x", "text": "RPM", "x": 0.25, "y": 0.002, "width": 0.50, "height": 0.026, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": "", "alwaysShow": False},
         {"type": "hud_pod", "orientation": "both", "text": "HUD", "x": 0.405, "y": 0.286, "width": 0.19, "height": 0.068, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": "", "alwaysShow": False},
     ]
+
+
+def make_default_fighting_items() -> List[Dict]:
+    """Zero-overlap 16-control Fighting Pad layout (synced with Android App.java / LayoutEditorActivity.java)."""
+    def _btn(text: str, x: float, y: float, w: float, h: float, xbox: str) -> Dict:
+        return {"type": "button", "orientation": "both", "text": text, "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": xbox, "axis": "", "axisX": "", "axisY": ""}
+
+    return [
+        _btn("LB", 0.02, 0.04, 0.16, 0.13, "LB"),
+        _btn("LT", 0.20, 0.04, 0.14, 0.13, "LT"),
+        _btn("Guide", 0.42, 0.04, 0.16, 0.12, "GUIDE"),
+        _btn("RT", 0.66, 0.04, 0.14, 0.13, "RT"),
+        _btn("RB", 0.82, 0.04, 0.16, 0.13, "RB"),
+        _btn("Back", 0.36, 0.20, 0.12, 0.12, "BACK"),
+        _btn("Start", 0.52, 0.20, 0.12, 0.12, "START"),
+        _btn("▲", 0.09, 0.24, 0.12, 0.19, "DPAD_UP"),
+        _btn("◄", 0.02, 0.45, 0.11, 0.19, "DPAD_LEFT"),
+        _btn("►", 0.15, 0.45, 0.11, 0.19, "DPAD_RIGHT"),
+        _btn("▼", 0.09, 0.66, 0.12, 0.19, "DPAD_DOWN"),
+        _btn("Y", 0.76, 0.24, 0.12, 0.19, "Y"),
+        _btn("X", 0.66, 0.45, 0.12, 0.19, "X"),
+        _btn("B", 0.86, 0.45, 0.12, 0.19, "B"),
+        _btn("A", 0.76, 0.66, 0.12, 0.19, "A"),
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.40, "y": 0.56, "width": 0.20, "height": 0.34, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "lx", "axisY": "ly"},
+    ]
+
+
+@dataclass
+class PlayerSlot:
+    """Isolated runtime + config state for one virtual Xbox 360 controller slot (P1-P4)."""
+    slot_id: int
+    conn_mode: str = "usb"
+    serial: str = "auto"
+    ip: str = "192.168.1."
+    local_port: int = 3141
+    remote_port: int = 3141
+    live_cfg: fp.LiveConfig = field(default_factory=fp.LiveConfig)
+    stop_event: threading.Event = field(default_factory=threading.Event)
+    worker_thread: Optional[threading.Thread] = None
+    status_text: str = "DISCONNECTED"
+    status_color: str = MUTED
+    last_mode: str = "Idle"
+    last_hz: float = 0.0
+    last_axes: List[float] = field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0, -1.0, -1.0])
+    last_btns: List[bool] = field(default_factory=lambda: [False] * 15)
+    last_has_gyro: bool = False
+    last_has_steer_sw: bool = False
+    last_steer_on: bool = True
+
+    def is_running(self) -> bool:
+        return self.worker_thread is not None and self.worker_thread.is_alive()
+
+
+def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
+    """Load P1-P4 slots from settings.json, auto-migrating legacy single-player top-level keys into P1."""
+    raw_players = saved.get("players") if isinstance(saved.get("players"), dict) else {}
+    slots: Dict[int, PlayerSlot] = {}
+    for sid in (1, 2, 3, 4):
+        src = raw_players.get(str(sid))
+        if not isinstance(src, dict):
+            # Migrate legacy single-player top-level keys into P1
+            src = saved if (sid == 1 and not raw_players) else {}
+        cfg = fp.LiveConfig(
+            steering_mode=str(src.get("steering_mode", saved.get("steering_mode", "accel") if sid == 1 else "accel")),
+            tilt_angle=float(src.get("tilt_angle", saved.get("tilt_angle", 120.0) if sid == 1 else 120.0)),
+            rot_angle=float(src.get("rot_angle", saved.get("rot_angle", 90.0) if sid == 1 else 90.0)),
+            gamma=float(src.get("gamma", saved.get("gamma", 0.0) if sid == 1 else 0.0)),
+            deadzone=float(src.get("deadzone", saved.get("deadzone", 0.02) if sid == 1 else 0.02)),
+            invert_x=bool(src.get("invert_x", saved.get("invert_x", True) if sid == 1 else True)),
+            invert_y=bool(src.get("invert_y", saved.get("invert_y", False) if sid == 1 else False)),
+            lock_steer_y=bool(src.get("lock_steer_y", saved.get("lock_steer_y", True) if sid == 1 else True)),
+            swap_sticks=bool(src.get("swap_sticks", saved.get("swap_sticks", False) if sid == 1 else False)),
+            rumble_enabled=bool(src.get("rumble_enabled", saved.get("rumble_enabled", True) if sid == 1 else True)),
+            rumble_strength=float(src.get("rumble_strength", saved.get("rumble_strength", 1.0) if sid == 1 else 1.0)),
+            telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
+            telemetry_port=int(saved.get("telemetry_port", 20777)),
+            telemetry_haptics=bool(saved.get("telemetry_haptics", True)),
+        )
+        slots[sid] = PlayerSlot(
+            slot_id=sid,
+            conn_mode=str(src.get("conn_mode", saved.get("conn_mode", "usb") if sid == 1 else "usb")),
+            serial=str(src.get("serial", "auto")),
+            ip=str(src.get("ip", saved.get("ip", "192.168.1.") if sid == 1 else "192.168.1.")),
+            local_port=int(src.get("local_port", src.get("port", 3140 + sid))),
+            remote_port=int(src.get("remote_port", 3141)),
+            live_cfg=cfg,
+        )
+    return slots
+
+
+def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
+    out: Dict[str, Dict] = {}
+    for sid in (1, 2, 3, 4):
+        sl = slots[sid]
+        c = sl.live_cfg
+        out[str(sid)] = {
+            "conn_mode": sl.conn_mode,
+            "serial": sl.serial,
+            "ip": sl.ip,
+            "local_port": int(sl.local_port),
+            "remote_port": int(sl.remote_port),
+            "steering_mode": c.steering_mode,
+            "tilt_angle": round(c.tilt_angle, 2),
+            "rot_angle": round(c.rot_angle, 2),
+            "deadzone": round(c.deadzone, 4),
+            "gamma": round(c.gamma, 2),
+            "invert_x": bool(c.invert_x),
+            "invert_y": bool(c.invert_y),
+            "lock_steer_y": bool(c.lock_steer_y),
+            "swap_sticks": bool(c.swap_sticks),
+            "rumble_enabled": bool(c.rumble_enabled),
+            "rumble_strength": round(c.rumble_strength, 3),
+        }
+    return out
 
 
 HUD_TYPE_OPTIONS: List[Tuple[str, str]] = [
@@ -228,48 +346,26 @@ class FastrollerGUI(tk.Tk):
 
         self.adb_path = fp.find_adb(None)
         self._saved = self._load_settings()
-        self.live_cfg = fp.LiveConfig(
-            steering_mode=self._saved.get("steering_mode", "accel"),
-            tilt_angle=float(self._saved.get("tilt_angle", 120.0)),
-            rot_angle=float(self._saved.get("rot_angle", 90.0)),
-            gamma=float(self._saved.get("gamma", 0.0)),
-            deadzone=float(self._saved.get("deadzone", 0.02)),
-            invert_x=bool(self._saved.get("invert_x", True)),
-            invert_y=bool(self._saved.get("invert_y", False)),
-            lock_steer_y=bool(self._saved.get("lock_steer_y", True)),
-            swap_sticks=bool(self._saved.get("swap_sticks", False)),
-            rumble_enabled=bool(self._saved.get("rumble_enabled", True)),
-            rumble_strength=float(self._saved.get("rumble_strength", 1.0)),
-            telemetry_enabled=bool(self._saved.get("telemetry_enabled", True)),
-            telemetry_port=int(self._saved.get("telemetry_port", 20777)),
-            telemetry_haptics=bool(self._saved.get("telemetry_haptics", True)),
-        )
+        self.players: Dict[int, PlayerSlot] = build_player_slots_from_settings(self._saved)
+        self.active_slot_id: int = 1
+        self.live_cfg = self.players[1].live_cfg
         self.telemetry_listener = fp.F1TelemetryListener(self.live_cfg.telemetry_port)
         if self.live_cfg.telemetry_enabled:
             self.telemetry_listener.start()
         self._save_job: Optional[str] = None
         self._ui_ready = False
-        self.stop_event = threading.Event()
         self._closing = False
-        self.worker_thread: Optional[threading.Thread] = None
-        self.connected = False
 
-        # Thread-safe snapshot for visualizer
+        # Thread-safe snapshot lock shared across all P1-P4 slots (unused slots stay completely idle)
         self._state_lock = threading.Lock()
-        self._last_mode = "Idle"
-        self._last_hz = 0.0
-        self._last_axes: List[float] = [0.0, 0.0, 0.0, 0.0, -1.0, -1.0]
-        self._last_btns: List[bool] = [False] * 15
-        self._last_has_gyro = False
-        self._last_has_steer_sw = False
-        self._last_steer_on = True
-        self._status_text = "Disconnected"
-        self._status_color = MUTED
+        self._player_btn_widgets: Dict[int, tk.Button] = {}
+        self._usb_phone_display_to_serial: Dict[str, str] = {"Auto (First USB Phone)": "auto"}
 
         # Layout maker state
         self.lm_grid_x = tk.IntVar(value=6)
         self.lm_grid_y = tk.IntVar(value=4)
         self.lm_name = tk.StringVar(value="Racing Wheel (Pedals + Gyro)")
+        self.lm_folder_filter = tk.StringVar(value="[All Folders]")
         self.lm_mode = tk.StringVar(value="joystick")
         self.lm_steering = tk.StringVar(value="gyro")
         self.lm_landscape = tk.BooleanVar(value=True)
@@ -280,6 +376,7 @@ class FastrollerGUI(tk.Tk):
         self._lm_drag_item: Optional[Dict] = None
         self._lm_drag_off = (0.0, 0.0)
         self._lm_current_file: Optional[str] = None
+        self._lm_current_folder: str = ""
         self._lm_phone_var = tk.StringVar(value="default")
         self._lm_phone_display_var = tk.StringVar(value="Default (PC Offline)")
         self._lm_phone_display_to_id: Dict[str, str] = {"Default (PC Offline)": "default"}
@@ -377,39 +474,75 @@ class FastrollerGUI(tk.Tk):
     def _build_controller_tab(self, parent: tk.Frame) -> None:
         parent.columnconfigure(0, weight=5)
         parent.columnconfigure(1, weight=6)
-        parent.rowconfigure(0, weight=1)
+        parent.rowconfigure(0, weight=0)
+        parent.rowconfigure(1, weight=1)
+
+        # Compact Multi-Controller P1-P4 selector bar (unused slots consume zero threads/sockets/pads)
+        pbar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=6)
+        pbar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=6, pady=(8, 0))
+        tk.Label(pbar, text="Controller Slot:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 8))
+        for sid in (1, 2, 3, 4):
+            b = tk.Button(
+                pbar,
+                text=f"●  P{sid}",
+                bg=ACCENT if sid == self.active_slot_id else CARD,
+                fg=FG if sid == self.active_slot_id else MUTED,
+                relief="flat",
+                font=("Segoe UI", 9, "bold"),
+                padx=14,
+                pady=4,
+                cursor="hand2",
+                command=lambda s=sid: self._select_player_slot(s),
+            )
+            b.pack(side="left", padx=3)
+            add_tip(b, f"Player {sid} virtual Xbox 360 controller slot. Idle slots spawn zero threads, sockets, or ViGEmBus pads.")
+            self._player_btn_widgets[sid] = b
+        self.lbl_active_players = tk.Label(pbar, text="Active: 0 / 4  (1P = zero extra overhead)", bg=PANEL, fg=MUTED, font=("Consolas", 9))
+        self.lbl_active_players.pack(side="right", padx=(8, 2))
 
         # Left column: Connection + Steering controls
         left = tk.Frame(parent, bg=BG, padx=6, pady=8)
-        left.grid(row=0, column=0, sticky="nsew")
+        left.grid(row=1, column=0, sticky="nsew")
 
         # Connection card
         conn_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
         conn_card.pack(fill="x", pady=(0, 10))
-        tk.Label(conn_card, text="Connection", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 6))
+        self.lbl_conn_header = tk.Label(conn_card, text="Connection — Player 1 (Xbox 360)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"))
+        self.lbl_conn_header.pack(anchor="w", pady=(0, 6))
 
-        self.conn_mode = tk.StringVar(value=self._saved.get("conn_mode", "usb"))
+        p1 = self.players[1]
+        self.conn_mode = tk.StringVar(value=p1.conn_mode)
         mode_row = tk.Frame(conn_card, bg=PANEL)
         mode_row.pack(fill="x", pady=2)
-        rb_usb = tk.Radiobutton(mode_row, text="USB (ADB - lowest lag)", variable=self.conn_mode, value="usb", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_usb = tk.Radiobutton(mode_row, text="USB (ADB - lowest lag)", variable=self.conn_mode, value="usb", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_usb.pack(side="left", padx=(0, 14))
         add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
-        rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._schedule_save, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_wifi.pack(side="left")
         add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
+
+        usb_row = tk.Frame(conn_card, bg=PANEL)
+        usb_row.pack(fill="x", pady=(4, 2))
+        tk.Label(usb_row, text="USB Phone:", bg=PANEL, fg=MUTED).pack(side="left")
+        self.var_usb_phone = tk.StringVar(value="Auto (First USB Phone)")
+        self.usb_phone_combo = ttk.Combobox(usb_row, textvariable=self.var_usb_phone, values=["Auto (First USB Phone)"], state="readonly", style="Dark.TCombobox", width=26)
+        self.usb_phone_combo.pack(side="left", padx=(6, 0), fill="x", expand=True)
+        self.usb_phone_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_slot_conn_fields())
+        add_tip(self.usb_phone_combo, "Pick a specific USB phone for this player slot (needed when plugging in 2+ phones over USB at once).")
 
         ip_row = tk.Frame(conn_card, bg=PANEL)
         ip_row.pack(fill="x", pady=6)
         tk.Label(ip_row, text="Phone IP:", bg=PANEL, fg=MUTED).pack(side="left")
-        self.entry_ip = tk.Entry(ip_row, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=18, font=("Consolas", 10))
-        self.entry_ip.insert(0, self._saved.get("ip", "192.168.1."))
-        self.entry_ip.bind("<FocusOut>", lambda _e: self._schedule_save())
-        self.entry_ip.pack(side="left", padx=(6, 12), ipady=3)
-        tk.Label(ip_row, text="Port:", bg=PANEL, fg=MUTED).pack(side="left")
+        self.entry_ip = tk.Entry(ip_row, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=16, font=("Consolas", 10))
+        self.entry_ip.insert(0, p1.ip)
+        self.entry_ip.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
+        self.entry_ip.pack(side="left", padx=(6, 10), ipady=3)
+        tk.Label(ip_row, text="Local Port:", bg=PANEL, fg=MUTED).pack(side="left")
         self.entry_port = tk.Entry(ip_row, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=6, font=("Consolas", 10))
-        self.entry_port.insert(0, str(self._saved.get("port", 3141)))
-        self.entry_port.bind("<FocusOut>", lambda _e: self._schedule_save())
+        self.entry_port.insert(0, str(p1.local_port))
+        self.entry_port.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
         self.entry_port.pack(side="left", padx=6, ipady=3)
+        add_tip(self.entry_port, "PC local TCP port for this slot (defaults: P1=3141, P2=3142, P3=3143, P4=3144). USB forwards each phone's port 3141 here cleanly.")
 
         btn_row = tk.Frame(conn_card, bg=PANEL)
         btn_row.pack(fill="x", pady=(6, 4))
@@ -488,7 +621,7 @@ class FastrollerGUI(tk.Tk):
 
         # Right column: Telemetry + Live Xbox 360 Visualizer
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
-        right.grid(row=0, column=1, sticky="nsew")
+        right.grid(row=1, column=1, sticky="nsew")
 
         stats_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=10)
         stats_card.pack(fill="x", pady=(0, 10))
@@ -588,6 +721,8 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("3. Custom Layout Maker Guide", "#34d399", [
+            ("Multi-Controller (P1–P4)", "Click P1, P2, P3, or P4 at the top of Controller & Connection to connect multiple phones for local multiplayer (e.g. fighting games). Unused slots stay 100% idle with zero overhead."),
+            ("Layout Folders", "Group layouts into folders (e.g. Classic Joysticks, Fighting Games). Use '+ Folder' or right-click -> 'Move to Folder...'. Folders stay synced when pushed via ADB."),
             ("Phone Layout Panel", "Each phone has its own isolated layout folder (layouts/<serial>/). Layouts are NEVER auto-copied to a new/unknown phone."),
             ("Friendly Phone Name (✎)", "Auto-detects your phone model (e.g. Redmi Note 13 5G). Click the ✎ button to rename it however you like — saved in settings.json."),
             ("Right-click a layout", "Right-click any saved layout in the sidebar to Edit, Duplicate, Push to THIS Phone (ADB), manually Copy to Another Phone, or Delete."),
@@ -602,7 +737,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.0.1", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.1.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -655,6 +790,13 @@ class FastrollerGUI(tk.Tk):
         self.lm_phone_hint = tk.Label(sidebar, text="", bg=PANEL, fg=MUTED, font=("Consolas", 8), anchor="w")
         self.lm_phone_hint.pack(fill="x", pady=(0, 4))
 
+        folder_row = tk.Frame(sidebar, bg=PANEL)
+        folder_row.pack(fill="x", pady=(0, 4))
+        self.lm_folder_combo = ttk.Combobox(folder_row, textvariable=self.lm_folder_filter, values=["[All Folders]", "(Root)"], state="readonly", style="Dark.TCombobox")
+        self.lm_folder_combo.pack(side="left", fill="x", expand=True)
+        self.lm_folder_combo.bind("<<ComboboxSelected>>", lambda _e: self._lm_refresh_phone_layouts())
+        tk.Button(folder_row, text="+ Folder", bg=CARD, fg="#22d3ee", relief="flat", padx=6, command=self._lm_create_folder).pack(side="left", padx=(4, 0))
+
         list_frame = tk.Frame(sidebar, bg=BG, highlightbackground=BORDER, highlightthickness=1)
         list_frame.pack(fill="both", expand=True)
         self.lm_layout_listbox = tk.Listbox(
@@ -667,6 +809,7 @@ class FastrollerGUI(tk.Tk):
 
         self.lm_ctx_menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=FG, activebackground=ACCENT, activeforeground=FG, relief="flat")
         self.lm_ctx_menu.add_command(label="Edit Layout", command=self._lm_edit_selected_file)
+        self.lm_ctx_menu.add_command(label="Move to Folder...", command=self._lm_move_selected_to_folder)
         self.lm_ctx_menu.add_command(label="Duplicate in This Phone", command=self._lm_duplicate_selected_file)
         self.lm_ctx_menu.add_separator()
         self.lm_ctx_menu.add_command(label="Push to THIS Phone (ADB)", command=self._lm_push_selected_file)
@@ -674,12 +817,13 @@ class FastrollerGUI(tk.Tk):
         self.lm_ctx_menu.add_separator()
         self.lm_ctx_menu.add_command(label="Delete Layout", command=self._lm_delete_selected_file)
 
-        tk.Label(sidebar, text="Right-click a layout to edit/push/copy", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 6))
+        tk.Label(sidebar, text="Right-click: edit/move/push/copy", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 6))
 
         sbtn1 = tk.Frame(sidebar, bg=PANEL)
-        sbtn1.pack(fill="x", pady=(0, 4))
-        tk.Button(sbtn1, text="+ New Wheel", bg=CARD, fg=FG, relief="flat", pady=4, command=self._lm_new_racing_layout).pack(side="left", fill="x", expand=True, padx=(0, 3))
-        tk.Button(sbtn1, text="Save", bg=GREEN, fg=FG, relief="flat", pady=4, command=self._lm_save_to_phone_folder).pack(side="left", fill="x", expand=True, padx=(3, 0))
+        sbtn1.pack(fill="x", pady=(0, 3))
+        tk.Button(sbtn1, text="+ Wheel", bg=CARD, fg=FG, relief="flat", pady=4, command=self._lm_new_racing_layout).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        tk.Button(sbtn1, text="+ Fighting Pad", bg=CARD, fg="#22d3ee", relief="flat", pady=4, command=self._lm_new_fighting_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
+        tk.Button(sidebar, text="Save to Current Folder", bg=GREEN, fg=FG, relief="flat", pady=4, command=self._lm_save_to_phone_folder).pack(fill="x", pady=(0, 3))
         tk.Button(sidebar, text="Push Current to This Phone (ADB)", bg=TEAL, fg=FG, relief="flat", pady=5, command=self._lm_save_and_push_current).pack(fill="x")
 
         # Right side: control palette + canvas
@@ -745,33 +889,140 @@ class FastrollerGUI(tk.Tk):
             pass
         return {}
 
+    def _active_slot(self) -> PlayerSlot:
+        return self.players[self.active_slot_id]
+
+    def _select_player_slot(self, slot_id: int) -> None:
+        if slot_id not in self.players:
+            return
+        self._sync_slot_conn_fields()
+        self.active_slot_id = slot_id
+        sl = self.players[slot_id]
+        self.live_cfg = sl.live_cfg
+
+        # Temporarily suppress save triggers while loading slot values into UI widgets
+        prev_ready = self._ui_ready
+        self._ui_ready = False
+        try:
+            self.lbl_conn_header.config(text=f"Connection — Player {slot_id} (Xbox 360)")
+            self.conn_mode.set(sl.conn_mode)
+            self.entry_ip.delete(0, "end")
+            self.entry_ip.insert(0, sl.ip)
+            self.entry_port.delete(0, "end")
+            self.entry_port.insert(0, str(sl.local_port))
+            self._refresh_usb_phone_combo()
+            self.var_steer.set(sl.live_cfg.steering_mode)
+            self.var_angle.set(sl.live_cfg.rot_angle if sl.live_cfg.steering_mode == "gyro" else sl.live_cfg.tilt_angle)
+            self.var_deadzone.set(sl.live_cfg.deadzone)
+            self.var_gamma.set(sl.live_cfg.gamma)
+            self.var_inv_x.set(sl.live_cfg.invert_x)
+            self.var_inv_y.set(sl.live_cfg.invert_y)
+            self.var_lock_y.set(sl.live_cfg.lock_steer_y)
+            self.var_swap.set(sl.live_cfg.swap_sticks)
+            self.var_rumble.set(sl.live_cfg.rumble_enabled)
+            self.var_rumble_str.set(sl.live_cfg.rumble_strength * 100.0)
+            running = sl.is_running()
+            self.btn_connect.config(state="disabled" if running else "normal")
+            self.btn_disconnect.config(state="normal" if running else "disabled")
+        finally:
+            self._ui_ready = prev_ready
+        self._update_player_bar()
+
+    def _sync_slot_conn_fields(self) -> None:
+        if not self._ui_ready:
+            return
+        sl = self._active_slot()
+        sl.conn_mode = self.conn_mode.get()
+        sl.ip = self.entry_ip.get().strip()
+        try:
+            sl.local_port = max(1024, min(65535, int(self.entry_port.get().strip())))
+        except Exception:
+            pass
+        if hasattr(self, "var_usb_phone"):
+            chosen_disp = self.var_usb_phone.get()
+            sl.serial = self._usb_phone_display_to_serial.get(chosen_disp, "auto")
+        self._schedule_save()
+
+    def _refresh_usb_phone_combo(self) -> None:
+        if not hasattr(self, "usb_phone_combo"):
+            return
+        with self._state_lock:
+            devs = list(self._adb_connected_map.items())
+        mapping: Dict[str, str] = {"Auto (First USB Phone)": "auto"}
+        vals: List[str] = ["Auto (First USB Phone)"]
+        for s, st in devs:
+            disp = f"{self._phone_label(s)} ({st})"
+            if disp in mapping:
+                disp = f"{self._phone_label(s)} [{s[-4:]}] ({st})"
+            mapping[disp] = s
+            vals.append(disp)
+        cur_serial = self._active_slot().serial
+        if cur_serial != "auto" and cur_serial not in mapping.values():
+            disp = f"{self._phone_label(cur_serial)} (offline)"
+            mapping[disp] = cur_serial
+            vals.append(disp)
+        self._usb_phone_display_to_serial = mapping
+        self.usb_phone_combo["values"] = vals
+        for d, s in mapping.items():
+            if s == cur_serial:
+                self.var_usb_phone.set(d)
+                return
+        self.var_usb_phone.set("Auto (First USB Phone)")
+
+    def _update_player_bar(self) -> None:
+        active_cnt = 0
+        for sid in (1, 2, 3, 4):
+            sl = self.players[sid]
+            with self._state_lock:
+                st = sl.status_text
+            if sl.is_running() or st == "CONNECTED":
+                active_cnt += 1
+            btn = self._player_btn_widgets.get(sid)
+            if not btn:
+                continue
+            dot_col = "#34d399" if st == "CONNECTED" else (AMBER if sl.is_running() else MUTED)
+            is_sel = (sid == self.active_slot_id)
+            btn.config(
+                bg=ACCENT if is_sel else CARD,
+                fg="#ffffff" if is_sel else dot_col,
+                text=("● " if st == "CONNECTED" else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}",
+            )
+        if hasattr(self, "lbl_active_players"):
+            note = " (1P = zero extra overhead)" if active_cnt <= 1 else f" ({active_cnt}-player local mode)"
+            self.lbl_active_players.config(text=f"Active: {active_cnt} / 4{note}")
+
     def _save_settings(self) -> None:
         self._save_job = None
         if not self._ui_ready:
             return
+        sl = self._active_slot()
         try:
-            port_val = int(self.entry_port.get().strip())
+            sl.local_port = max(1024, min(65535, int(self.entry_port.get().strip())))
         except Exception:
-            port_val = 3141
+            pass
+        sl.conn_mode = self.conn_mode.get()
+        sl.ip = self.entry_ip.get().strip()
+        p1 = self.players[1]
         data = {
-            "conn_mode": self.conn_mode.get(),
-            "ip": self.entry_ip.get().strip(),
-            "port": port_val,
-            "steering_mode": self.live_cfg.steering_mode,
-            "tilt_angle": round(self.live_cfg.tilt_angle, 2),
-            "rot_angle": round(self.live_cfg.rot_angle, 2),
-            "deadzone": round(self.live_cfg.deadzone, 4),
-            "gamma": round(self.live_cfg.gamma, 2),
-            "invert_x": bool(self.live_cfg.invert_x),
-            "invert_y": bool(self.live_cfg.invert_y),
-            "lock_steer_y": bool(self.live_cfg.lock_steer_y),
-            "swap_sticks": bool(self.live_cfg.swap_sticks),
-            "rumble_enabled": bool(self.live_cfg.rumble_enabled),
-            "rumble_strength": round(self.live_cfg.rumble_strength, 3),
-            "telemetry_enabled": bool(self.live_cfg.telemetry_enabled),
-            "telemetry_port": int(self.live_cfg.telemetry_port),
-            "telemetry_haptics": bool(self.live_cfg.telemetry_haptics),
+            "conn_mode": p1.conn_mode,
+            "ip": p1.ip,
+            "port": p1.local_port,
+            "steering_mode": p1.live_cfg.steering_mode,
+            "tilt_angle": round(p1.live_cfg.tilt_angle, 2),
+            "rot_angle": round(p1.live_cfg.rot_angle, 2),
+            "deadzone": round(p1.live_cfg.deadzone, 4),
+            "gamma": round(p1.live_cfg.gamma, 2),
+            "invert_x": bool(p1.live_cfg.invert_x),
+            "invert_y": bool(p1.live_cfg.invert_y),
+            "lock_steer_y": bool(p1.live_cfg.lock_steer_y),
+            "swap_sticks": bool(p1.live_cfg.swap_sticks),
+            "rumble_enabled": bool(p1.live_cfg.rumble_enabled),
+            "rumble_strength": round(p1.live_cfg.rumble_strength, 3),
+            "telemetry_enabled": bool(self.telemetry_listener.port and p1.live_cfg.telemetry_enabled),
+            "telemetry_port": int(self.telemetry_listener.port),
+            "telemetry_haptics": bool(p1.live_cfg.telemetry_haptics),
             "phone_names": dict(self._phone_names),
+            "players": serialize_player_slots(self.players),
         }
         try:
             with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
@@ -824,12 +1075,14 @@ class FastrollerGUI(tk.Tk):
         except Exception:
             new_port = 20777
         new_port = max(1024, min(65535, new_port))
-        self.live_cfg.telemetry_enabled = self.var_tel_en.get()
+        tel_en = self.var_tel_en.get()
+        for sl in self.players.values():
+            sl.live_cfg.telemetry_enabled = tel_en
+            sl.live_cfg.telemetry_port = new_port
         if new_port != self.telemetry_listener.port:
             self.telemetry_listener.stop()
-            self.live_cfg.telemetry_port = new_port
             self.telemetry_listener = fp.F1TelemetryListener(new_port)
-        if self.live_cfg.telemetry_enabled:
+        if tel_en:
             self.telemetry_listener.start()
         else:
             self.telemetry_listener.stop()
@@ -875,107 +1128,118 @@ class FastrollerGUI(tk.Tk):
                         self._phone_list_dirty = True
             time.sleep(2.0)
 
-    def _start_connection(self) -> None:
-        if self.worker_thread and self.worker_thread.is_alive():
+    def _start_connection(self, slot_id: Optional[int] = None) -> None:
+        sid = self.active_slot_id if slot_id is None else slot_id
+        sl = self.players[sid]
+        if sl.is_running():
             return
-        self._sync_cfg()
-        try:
-            port = int(self.entry_port.get().strip())
-        except ValueError:
-            messagebox.showerror("Invalid Port", "Please enter a valid TCP port number (default 3141).")
-            return
-
-        mode = self.conn_mode.get()
-        ip = self.entry_ip.get().strip()
+        if sid == self.active_slot_id:
+            self._sync_cfg()
+            self._sync_slot_conn_fields()
+        local_port = int(sl.local_port)
+        remote_port = int(sl.remote_port or 3141)
+        mode = sl.conn_mode
+        ip = sl.ip.strip()
+        target_serial = None if sl.serial in ("", "auto") else sl.serial
         if mode == "wifi" and not ip:
-            messagebox.showerror("Missing IP", "Enter your phone's Wi-Fi IP address.")
+            messagebox.showerror("Missing IP", f"Enter Player {sid}'s phone Wi-Fi IP address.")
             return
 
-        self.stop_event.clear()
-        self.btn_connect.config(state="disabled")
-        self.btn_disconnect.config(state="normal")
-        self._set_status("CONNECTING...", AMBER)
+        sl.stop_event.clear()
+        if sid == self.active_slot_id:
+            self.btn_connect.config(state="disabled")
+            self.btn_disconnect.config(state="normal")
+        self._set_slot_status(sid, "CONNECTING...", AMBER)
 
         def worker() -> None:
             args = argparse.Namespace(
                 host=None if mode == "usb" else ip,
-                port=port,
+                port=local_port,
                 adb=self.adb_path,
-                tilt_angle=self.live_cfg.tilt_angle,
-                rot_angle=self.live_cfg.rot_angle,
-                gamma=self.live_cfg.gamma,
-                deadzone=self.live_cfg.deadzone,
+                tilt_angle=sl.live_cfg.tilt_angle,
+                rot_angle=sl.live_cfg.rot_angle,
+                gamma=sl.live_cfg.gamma,
+                deadzone=sl.live_cfg.deadzone,
                 mouse_sensitivity=1.0,
-                swap_sticks=self.live_cfg.swap_sticks,
+                swap_sticks=sl.live_cfg.swap_sticks,
                 stats=False,
             )
 
             def on_state(mode_label: str, frame: fp.FrameData, hz: float) -> None:
+                lx, ly, rx, ry, lt, rt = fp.resolve_xbox_axes(frame, sl.live_cfg.swap_sticks)
+                btns = fp.resolve_xbox_buttons(frame)
                 with self._state_lock:
-                    self._last_mode = mode_label
-                    self._last_hz = hz
-                    self._last_has_gyro = frame.contains_gyro
-                    self._last_has_steer_sw = frame.has_steer_switch
-                    self._last_steer_on = frame.steer_enabled
-                    lx, ly, rx, ry, lt, rt = fp.resolve_xbox_axes(frame, self.live_cfg.swap_sticks)
-                    self._last_axes = [lx, ly, rx, ry, lt * 2.0 - 1.0, rt * 2.0 - 1.0]
-                    self._last_btns = fp.resolve_xbox_buttons(frame)
-                    self._status_text = "CONNECTED"
-                    self._status_color = "#34d399"
+                    sl.last_mode = mode_label
+                    sl.last_hz = hz
+                    sl.last_has_gyro = frame.contains_gyro
+                    sl.last_has_steer_sw = frame.has_steer_switch
+                    sl.last_steer_on = frame.steer_enabled
+                    sl.last_axes = [lx, ly, rx, ry, lt * 2.0 - 1.0, rt * 2.0 - 1.0]
+                    sl.last_btns = btns
+                    sl.status_text = "CONNECTED"
+                    sl.status_color = "#34d399"
 
-            while not self.stop_event.is_set():
+            while not sl.stop_event.is_set():
                 target = ip if mode == "wifi" else None
+                connect_port = remote_port if mode == "wifi" else local_port
                 if mode == "usb":
-                    serial = fp.try_setup_adb(self.adb_path, port)
+                    serial = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
                     if not serial:
-                        self._set_status("WAITING FOR USB PHONE...", AMBER)
-                        self.stop_event.wait(1.2)
+                        wait_msg = f"WAITING FOR {self._phone_label(target_serial)}..." if target_serial else "WAITING FOR USB PHONE..."
+                        self._set_slot_status(sid, wait_msg, AMBER)
+                        sl.stop_event.wait(1.2)
                         continue
                     target = "127.0.0.1"
                 try:
                     fp.run_session(
                         target,
-                        port,
+                        connect_port,
                         args,
-                        stop_event=self.stop_event,
-                        live_cfg=self.live_cfg,
+                        stop_event=sl.stop_event,
+                        live_cfg=sl.live_cfg,
                         on_state=on_state,
                         telemetry_listener=self.telemetry_listener,
                     )
                 except Exception as exc:
-                    if not self.stop_event.is_set():
-                        self._set_status(f"RETRYING ({str(exc)[:32]})", AMBER)
-                        self.stop_event.wait(1.0)
-            self._set_status("DISCONNECTED", MUTED)
+                    if not sl.stop_event.is_set():
+                        self._set_slot_status(sid, f"RETRYING ({str(exc)[:32]})", AMBER)
+                        sl.stop_event.wait(1.0)
+            self._set_slot_status(sid, "DISCONNECTED", MUTED)
             with self._state_lock:
-                self._last_hz = 0.0
-                self._last_mode = "Idle"
+                sl.last_hz = 0.0
+                sl.last_mode = "Idle"
 
-        self.worker_thread = threading.Thread(target=worker, daemon=True)
-        self.worker_thread.start()
+        sl.worker_thread = threading.Thread(target=worker, daemon=True)
+        sl.worker_thread.start()
+        self._update_player_bar()
 
-    def _stop_connection(self) -> None:
-        self.stop_event.set()
-        self.btn_connect.config(state="normal")
-        self.btn_disconnect.config(state="disabled")
-        self._set_status("DISCONNECTED", MUTED)
+    def _stop_connection(self, slot_id: Optional[int] = None) -> None:
+        sid = self.active_slot_id if slot_id is None else slot_id
+        sl = self.players[sid]
+        sl.stop_event.set()
+        if sid == self.active_slot_id:
+            self.btn_connect.config(state="normal")
+            self.btn_disconnect.config(state="disabled")
+        self._set_slot_status(sid, "DISCONNECTED", MUTED)
+        self._update_player_bar()
 
-    def _set_status(self, text: str, color: str) -> None:
+    def _set_slot_status(self, slot_id: int, text: str, color: str) -> None:
         with self._state_lock:
-            self._status_text = text
-            self._status_color = color
+            self.players[slot_id].status_text = text
+            self.players[slot_id].status_color = color
 
     def _ui_tick(self) -> None:
+        sl = self._active_slot()
         with self._state_lock:
-            st = self._status_text
-            sc = self._status_color
-            mode = self._last_mode
-            hz = self._last_hz
-            axes = list(self._last_axes)
-            btns = list(self._last_btns)
-            has_gyro = self._last_has_gyro
-            has_sw = self._last_has_steer_sw
-            steer_on = self._last_steer_on
+            st = sl.status_text
+            sc = sl.status_color
+            mode = sl.last_mode
+            hz = sl.last_hz
+            axes = list(sl.last_axes)
+            btns = list(sl.last_btns)
+            has_gyro = sl.last_has_gyro
+            has_sw = sl.last_has_steer_sw
+            steer_on = sl.last_steer_on
             adb_txt = self._adb_status_text
             adb_col = self._adb_status_color
             refresh_phones = self._phone_list_dirty
@@ -985,12 +1249,14 @@ class FastrollerGUI(tk.Tk):
 
         if refresh_phones:
             self._lm_refresh_phone_list()
+            self._refresh_usb_phone_combo()
         if do_save:
             self._schedule_save()
 
-        self.lbl_status_pill.config(text=st, fg=sc)
+        self._update_player_bar()
+        self.lbl_status_pill.config(text=f"P{sl.slot_id}: {st}", fg=sc)
         self.lbl_adb.config(text=adb_txt, fg=adb_col)
-        self.lbl_mode.config(text=f"Mode: {mode}")
+        self.lbl_mode.config(text=f"P{sl.slot_id} Mode: {mode}")
         self.lbl_gyro_badge.config(text="GYRO: READY" if has_gyro else "GYRO: --", fg="#34d399" if has_gyro else MUTED)
         if has_sw and not steer_on:
             self.lbl_steer_badge.config(text="STEER: OFF", fg=AMBER)
@@ -1000,6 +1266,7 @@ class FastrollerGUI(tk.Tk):
             self.lbl_hz.config(text=f"{hz:5.1f} Hz  ({1000.0 / hz:4.1f} ms/pkt)")
         else:
             self.lbl_hz.config(text="0.0 Hz  (-- ms/pkt)")
+        # Render ONLY the currently selected player slot's visualizer (zero extra draw cost for idle slots)
         self._draw_xbox_viz(axes, btns)
         self._draw_tel_strip()
         self.after(33, self._ui_tick)
@@ -1067,7 +1334,7 @@ class FastrollerGUI(tk.Tk):
             self.lbl_tel_status.config(text=f"{prefix}{snap.speed} km/h  |  G{g}  |  RPM {snap.rpm_pct}%  |  ERS {snap.ers_pct}%{tag_s}", fg="#34d399")
         else:
             port = self.live_cfg.telemetry_port
-            is_conn = (self._status_text == "CONNECTED")
+            is_conn = any(sl.status_text == "CONNECTED" for sl in self.players.values())
             if is_conn:
                 now_t = time.perf_counter()
                 if self._tel_connected_since is None:
@@ -1271,11 +1538,38 @@ class FastrollerGUI(tk.Tk):
         self.lm_phone_combo["values"] = display_vals
         self._lm_refresh_phone_layouts()
 
+    def _lm_list_folders(self, device_id: Optional[str] = None) -> List[str]:
+        base = self._lm_phone_dir(device_id)
+        out: List[str] = []
+        for entry in sorted(os.listdir(base)):
+            full = os.path.join(base, entry)
+            if os.path.isdir(full):
+                out.append(entry)
+        return out
+
+    def _lm_create_folder(self) -> None:
+        name = simpledialog.askstring("New Layout Folder", "Enter folder name (e.g. Fighting Games):", parent=self)
+        if not name:
+            return
+        clean = "".join(ch for ch in name.strip() if ch not in '\\/:*?"<>|').strip()
+        if not clean:
+            return
+        folder_path = os.path.join(self._lm_phone_dir(), clean)
+        os.makedirs(folder_path, exist_ok=True)
+        self.lm_folder_filter.set(clean)
+        self._lm_refresh_phone_layouts()
+
+    def _lm_active_folder_name(self) -> str:
+        val = self.lm_folder_filter.get()
+        if val in ("[All Folders]", "(Root)", ""):
+            return ""
+        return val
+
     def _lm_refresh_phone_layouts(self) -> None:
         if not hasattr(self, "lm_layout_listbox"):
             return
         dev = self._lm_phone_var.get() or "default"
-        folder = self._lm_phone_dir(dev)
+        base = self._lm_phone_dir(dev)
         with self._state_lock:
             st = self._adb_connected_map.get(dev)
         short_id = dev if len(dev) <= 10 else (dev[:6] + "…" + dev[-3:])
@@ -1286,13 +1580,32 @@ class FastrollerGUI(tk.Tk):
         else:
             self.lm_phone_hint.config(text=f"○ Offline · {short_id}", fg=AMBER)
 
-        files = sorted(
-            f for f in os.listdir(folder)
-            if f.lower().endswith(".json") and os.path.isfile(os.path.join(folder, f))
-        )
-        self._lm_phone_files = [os.path.join(folder, f) for f in files]
+        subfolders = self._lm_list_folders(dev)
+        combo_vals = ["[All Folders]", "(Root)"] + subfolders
+        if hasattr(self, "lm_folder_combo"):
+            self.lm_folder_combo["values"] = combo_vals
+            if self.lm_folder_filter.get() not in combo_vals:
+                self.lm_folder_filter.set("[All Folders]")
+
+        flt = self.lm_folder_filter.get()
+        found: List[Tuple[str, str]] = []  # (folder_name, full_path)
+        for f in sorted(os.listdir(base)):
+            full = os.path.join(base, f)
+            if f.lower().endswith(".json") and os.path.isfile(full):
+                if flt in ("[All Folders]", "(Root)"):
+                    found.append(("", full))
+        for sf in subfolders:
+            if flt not in ("[All Folders]", sf):
+                continue
+            sf_path = os.path.join(base, sf)
+            for f in sorted(os.listdir(sf_path)):
+                full = os.path.join(sf_path, f)
+                if f.lower().endswith(".json") and os.path.isfile(full):
+                    found.append((sf, full))
+
+        self._lm_phone_files = [p for _sf, p in found]
         self.lm_layout_listbox.delete(0, "end")
-        for full in self._lm_phone_files:
+        for sf, full in found:
             label = os.path.basename(full)
             try:
                 with open(full, "r", encoding="utf-8") as fh:
@@ -1302,6 +1615,8 @@ class FastrollerGUI(tk.Tk):
                     label = title
             except Exception:
                 pass
+            if sf and flt == "[All Folders]":
+                label = f"[{sf}] {label}"
             self.lm_layout_listbox.insert("end", label)
 
     def _lm_selected_file(self) -> Optional[str]:
@@ -1323,8 +1638,10 @@ class FastrollerGUI(tk.Tk):
 
     def _lm_build_payload(self) -> Dict:
         horiz = bool(self.lm_landscape.get())
+        folder_val = self._lm_current_folder or self._lm_active_folder_name()
         return {
             "name": self.lm_name.get().strip() or "Custom Layout",
+            "folder": folder_val,
             "description": f"Custom {self.lm_mode.get()} ({'Gyro Steering' if self.lm_steering.get() == 'gyro' else 'Tilt'})",
             "mode": self.lm_mode.get(),
             "steering": self.lm_steering.get(),
@@ -1361,6 +1678,10 @@ class FastrollerGUI(tk.Tk):
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         self.lm_name.set(data.get("name", "Custom Layout"))
+        base = os.path.abspath(self._lm_phone_dir())
+        parent_dir = os.path.abspath(os.path.dirname(path))
+        rel_folder = os.path.relpath(parent_dir, base) if parent_dir.startswith(base) else ""
+        self._lm_current_folder = str(data.get("folder", "")).strip() or ("" if rel_folder in (".", "") else rel_folder.replace("\\", "/"))
         self.lm_mode.set(data.get("mode", "joystick"))
         self.lm_steering.set(data.get("steering", "accel"))
         self.lm_landscape.set(bool(data.get("horizontal", True)))
@@ -1426,25 +1747,97 @@ class FastrollerGUI(tk.Tk):
         self.lm_landscape.set(True)
         self.lm_items = make_default_racing_items()
         self._lm_current_file = None
+        self._lm_current_folder = self._lm_active_folder_name()
         self._draw_layout_canvas()
+
+    def _lm_new_fighting_layout(self) -> None:
+        self.lm_name.set("Fighting Pad (D-Pad + 6 Buttons)")
+        self.lm_mode.set("joystick")
+        self.lm_steering.set("accel")
+        self.lm_landscape.set(True)
+        self.lm_items = make_default_fighting_items()
+        self._lm_current_file = None
+        self._lm_current_folder = self._lm_active_folder_name()
+        self._draw_layout_canvas()
+
+    def _lm_move_selected_to_folder(self) -> None:
+        path = self._lm_selected_file()
+        if not path:
+            return
+        base = self._lm_phone_dir()
+        existing = self._lm_list_folders()
+        opts = ["(Root - No Folder)"] + existing + ["+ New Folder..."]
+        dlg = tk.Toplevel(self)
+        dlg.title("Move Layout to Folder")
+        dlg.configure(bg=PANEL)
+        dlg.transient(self)
+        dlg.grab_set()
+        tk.Label(dlg, text=f"Move '{os.path.basename(path)}' to:", bg=PANEL, fg=FG).pack(padx=14, pady=(12, 6))
+        v_dst = tk.StringVar(value=opts[0])
+        ttk.Combobox(dlg, textvariable=v_dst, values=opts, state="readonly", style="Dark.TCombobox", width=26).pack(padx=14, pady=4)
+
+        def do_move() -> None:
+            choice = v_dst.get()
+            if choice == "(Root - No Folder)":
+                target_folder = ""
+            elif choice == "+ New Folder...":
+                nm = simpledialog.askstring("New Folder", "Enter folder name:", parent=dlg)
+                target_folder = "".join(ch for ch in (nm or "").strip() if ch not in '\\/:*?"<>|').strip()
+                if not target_folder:
+                    return
+            else:
+                target_folder = choice
+            dst_dir = os.path.join(base, target_folder) if target_folder else base
+            os.makedirs(dst_dir, exist_ok=True)
+            dst_path = os.path.join(dst_dir, os.path.basename(path))
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+                data["folder"] = target_folder
+                with open(dst_path, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh, indent=2)
+                if os.path.abspath(dst_path) != os.path.abspath(path):
+                    os.remove(path)
+                if self._lm_current_file == path:
+                    self._lm_current_file = dst_path
+                    self._lm_current_folder = target_folder
+                self._lm_refresh_phone_layouts()
+            except Exception as exc:
+                messagebox.showerror("Move Failed", str(exc))
+            dlg.destroy()
+
+        tk.Button(dlg, text="Move", bg=GREEN, fg=FG, relief="flat", padx=16, pady=4, command=do_move).pack(pady=(8, 12))
 
     def _lm_save_to_phone_folder(self) -> Optional[str]:
         dev = self._lm_phone_var.get() or "default"
-        folder = self._lm_phone_dir(dev)
+        base = self._lm_phone_dir(dev)
+        target_folder = self._lm_active_folder_name() or self._lm_current_folder
+        folder = os.path.join(base, target_folder) if target_folder else base
+        os.makedirs(folder, exist_ok=True)
         name = self.lm_name.get().strip() or "Custom Layout"
         out_path = os.path.join(folder, f"{self._lm_slug(name)}.json")
+        self._lm_current_folder = target_folder
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(self._lm_build_payload(), f, indent=2)
         self._lm_current_file = out_path
         self._lm_refresh_phone_layouts()
         return out_path
 
+    def _lm_remote_dir_for_file(self, path: str) -> str:
+        base = os.path.abspath(self._lm_phone_dir())
+        parent_dir = os.path.abspath(os.path.dirname(path))
+        if parent_dir.startswith(base) and parent_dir != base:
+            rel = os.path.relpath(parent_dir, base).replace("\\", "/")
+            return f"{PHONE_REMOTE_LAYOUT_DIR}/{rel}"
+        return PHONE_REMOTE_LAYOUT_DIR
+
     def _lm_save_and_push_current(self) -> None:
         path = self._lm_save_to_phone_folder()
         if not path:
             return
         dev = self._lm_phone_var.get() or "default"
-        ok, msg = fp.push_file_to_device(self.adb_path, dev, path, PHONE_REMOTE_LAYOUT_DIR)
+        remote_dir = self._lm_remote_dir_for_file(path)
+        ok, msg = fp.push_file_to_device(self.adb_path, dev, path, remote_dir)
         if ok:
             messagebox.showinfo("Synced to Phone", msg)
         else:
@@ -1481,7 +1874,8 @@ class FastrollerGUI(tk.Tk):
         if not path:
             return
         dev = self._lm_phone_var.get() or "default"
-        ok, msg = fp.push_file_to_device(self.adb_path, dev, path, PHONE_REMOTE_LAYOUT_DIR)
+        remote_dir = self._lm_remote_dir_for_file(path)
+        ok, msg = fp.push_file_to_device(self.adb_path, dev, path, remote_dir)
         if ok:
             messagebox.showinfo("Synced to Phone", msg)
         else:
@@ -1584,31 +1978,7 @@ class FastrollerGUI(tk.Tk):
                     ay_t = (it.get("axisY") or "DEF").upper()
                     c.create_text(cx, y1 - 10, text=f"{ax_t}/{ay_t}", fill="#22d3ee", font=("Consolas", 8, "bold"))
             elif t.startswith("hud_"):
-                if t == "hud_rpm":
-                    lgap = max(1.5, min(4.0, (x1 - x0) * 0.01))
-                    lw = ((x1 - x0) - lgap * 14.0) / 15.0
-                    for i in range(15):
-                        lit = i < 12
-                        col = "#1e293b" if not lit else ("#22c55e" if i < 5 else ("#ef4444" if i < 10 else "#38bdf8"))
-                        lx0 = x0 + i * (lw + lgap)
-                        c.create_rectangle(lx0, y0, lx0 + lw, y1, fill=col, outline="")
-                else:
-                    c.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill="#0a1622", outline="#22c55e", width=1.8)
-                    if t == "hud_gear":
-                        c.create_text(cx, cy, text="7", fill="#22d3ee", font=("Consolas", 14, "bold"))
-                    elif t == "hud_speed":
-                        c.create_text(cx, cy - 3, text="294 km/h", fill="#f8fafc", font=("Consolas", 9, "bold"))
-                        c.create_text(cx, y1 - 7, text="DRS", fill="#22c55e", font=("Consolas", 7, "bold"))
-                    elif t == "hud_ers":
-                        c.create_text(x0 + 6, y0 + 8, text="ERS 74%", fill="#94a3b8", anchor="w", font=("Consolas", 7, "bold"))
-                        c.create_rectangle(x0 + 6, y1 - 8, x1 - 6, y1 - 3, fill="#1e293b", outline="")
-                        c.create_rectangle(x0 + 6, y1 - 8, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
-                    else:
-                        c.create_text(x0 + 9, cy - 2, text="7", fill="#22d3ee", anchor="w", font=("Consolas", 11, "bold"))
-                        c.create_text(cx + 2, cy - 2, text="294 km/h", fill="#f8fafc", font=("Consolas", 8, "bold"))
-                        c.create_text(x1 - 7, cy - 2, text="DRS", fill="#22c55e", anchor="e", font=("Consolas", 7, "bold"))
-                        c.create_rectangle(x0 + 6, y1 - 6, x1 - 6, y1 - 3, fill="#1e293b", outline="")
-                        c.create_rectangle(x0 + 6, y1 - 6, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
+                continue  # HUD widgets are JSON-only local display elements
             elif t == "toggle":
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#0b1822", outline="#0e7490", width=2)
                 c.create_text(cx, y0 + 13, text=it["text"], fill="#e2e8f0", font=("Segoe UI", 9, "bold"))
@@ -1857,31 +2227,7 @@ class FastrollerGUI(tk.Tk):
                 rst = ' reset="true"' if it.get("reset") else ""
                 lines.append(f'  <button x="{it["x"]}" y="{it["y"]}" width="{it["width"]}" height="{it["height"]}"{rst}>{xml_escape(it["text"])}</button>')
             elif t.startswith("hud_"):
-                if t == "hud_rpm":
-                    lgap = max(1.5, min(4.0, (x1 - x0) * 0.01))
-                    lw = ((x1 - x0) - lgap * 14.0) / 15.0
-                    for i in range(15):
-                        lit = i < 12
-                        col = "#1e293b" if not lit else ("#22c55e" if i < 5 else ("#ef4444" if i < 10 else "#38bdf8"))
-                        lx0 = x0 + i * (lw + lgap)
-                        c.create_rectangle(lx0, y0, lx0 + lw, y1, fill=col, outline="")
-                else:
-                    c.create_rectangle(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill="#0a1622", outline="#22c55e", width=1.8)
-                    if t == "hud_gear":
-                        c.create_text(cx, cy, text="7", fill="#22d3ee", font=("Consolas", 14, "bold"))
-                    elif t == "hud_speed":
-                        c.create_text(cx, cy - 3, text="294 km/h", fill="#f8fafc", font=("Consolas", 9, "bold"))
-                        c.create_text(cx, y1 - 7, text="DRS", fill="#22c55e", font=("Consolas", 7, "bold"))
-                    elif t == "hud_ers":
-                        c.create_text(x0 + 6, y0 + 8, text="ERS 74%", fill="#94a3b8", anchor="w", font=("Consolas", 7, "bold"))
-                        c.create_rectangle(x0 + 6, y1 - 8, x1 - 6, y1 - 3, fill="#1e293b", outline="")
-                        c.create_rectangle(x0 + 6, y1 - 8, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
-                    else:
-                        c.create_text(x0 + 9, cy - 2, text="7", fill="#22d3ee", anchor="w", font=("Consolas", 11, "bold"))
-                        c.create_text(cx + 2, cy - 2, text="294 km/h", fill="#f8fafc", font=("Consolas", 8, "bold"))
-                        c.create_text(x1 - 7, cy - 2, text="DRS", fill="#22c55e", anchor="e", font=("Consolas", 7, "bold"))
-                        c.create_rectangle(x0 + 6, y1 - 6, x1 - 6, y1 - 3, fill="#1e293b", outline="")
-                        c.create_rectangle(x0 + 6, y1 - 6, x0 + 6 + (x1 - x0 - 12) * 0.74, y1 - 3, fill="#06b6d4", outline="")
+                continue  # HUD widgets are JSON-only local display elements
             elif t == "toggle":
                 lines.append(f'  <toggle x="{it["x"]}" y="{it["y"]}" width="{it["width"]}" height="{it["height"]}">{xml_escape(it["text"])}</toggle>')
             else:
@@ -1895,7 +2241,8 @@ class FastrollerGUI(tk.Tk):
     def _on_close(self) -> None:
         self._save_settings()
         self._closing = True
-        self.stop_event.set()
+        for sl in self.players.values():
+            sl.stop_event.set()
         self.telemetry_listener.stop()
         self.destroy()
 

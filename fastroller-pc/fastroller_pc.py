@@ -262,7 +262,7 @@ class FrameData:
     mapped_axes: dict = field(default_factory=dict)        # explicit axis overrides: {"lx"|"ly"|"rx"|"ry"|"lt"|"rt": float}
     touchpad: List[int] = field(default_factory=list)      # raw trackpad units
     buttons: List[bool] = field(default_factory=list)
-    button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER
+    button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER, 18=LT, 19=RT
     has_steer_switch: bool = False
     steer_enabled: bool = True
     contains_accel: bool = False
@@ -660,7 +660,7 @@ def decode_binary_packet(
             if e_flags & ITEM_FLAG_BUTTON:
                 pressed = bool(d1)
                 frame.buttons.append(pressed)
-                code = d2 if 0 <= d2 <= 17 else 0
+                code = d2 if 0 <= d2 <= 19 else 0
                 frame.button_targets.append(code)
                 if code == 17:
                     frame.has_steer_switch = True
@@ -717,8 +717,8 @@ def resolve_xbox_buttons(frame: FrameData) -> List[bool]:
     pos_idx = 0
     for i, pressed in enumerate(frame.buttons):
         code = targets[i] if i < len(targets) else 0
-        if code in (16, 17):
-            continue  # 16=NONE (local only), 17=STEER (enable/disable gyro/tilt steering, never presses Xbox btn)
+        if code in (16, 17, 18, 19):
+            continue  # 16=NONE, 17=STEER, 18=LT trigger, 19=RT trigger (never press regular Xbox btn)
         if 1 <= code <= 15:
             if pressed:
                 resolved[code - 1] = True
@@ -766,6 +766,17 @@ def resolve_xbox_axes(frame: FrameData, swap_sticks: bool = False) -> Tuple[floa
         lt = clamp(m["lt"], 0.0, 1.0)
     if "rt" in m:
         rt = clamp(m["rt"], 0.0, 1.0)
+
+    # Digital trigger buttons (codes 18=LT, 19=RT, e.g. Fighting Pad) drive full 1.0 trigger press
+    targets = frame.button_targets
+    for i, pressed in enumerate(frame.buttons):
+        if not pressed:
+            continue
+        code = targets[i] if i < len(targets) else 0
+        if code == 18:
+            lt = 1.0
+        elif code == 19:
+            rt = 1.0
 
     # Android/DroidPad Y axis is positive down; XInput thumbstick Y is positive up.
     ly = -ly
@@ -986,12 +997,17 @@ def push_file_to_device(adb_path: Optional[str], serial: str, local_path: str, r
         return False, f"ADB push error:\n{exc}"
 
 
-def try_setup_adb(adb_path: Optional[str], port: int) -> Optional[str]:
-    devices = [serial for serial, state in list_adb_devices(adb_path) if state == "device"]
+def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3141, serial: Optional[str] = None) -> Optional[str]:
+    devices = [s for s, state in list_adb_devices(adb_path) if state == "device"]
     if not devices:
         return None
-    serial = devices[0]
-    cmd = f"host-serial:{serial}:forward:tcp:{port};tcp:{port}"
+    if serial:
+        if serial not in devices:
+            return None
+        target_serial = serial
+    else:
+        target_serial = devices[0]
+    cmd = f"host-serial:{target_serial}:forward:tcp:{int(local_port)};tcp:{int(remote_port)}"
     payload = cmd.encode("utf-8")
     msg = f"{len(payload):04x}".encode("ascii") + payload
     try:
@@ -1002,8 +1018,8 @@ def try_setup_adb(adb_path: Optional[str], port: int) -> Optional[str]:
             # Some ADB versions reply with a second OKAY or length+port
             resp = s.recv(4)
             if resp and resp not in (b"OKAY",):
-                return serial
-            return serial
+                return target_serial
+            return target_serial
     except OSError:
         return None
 

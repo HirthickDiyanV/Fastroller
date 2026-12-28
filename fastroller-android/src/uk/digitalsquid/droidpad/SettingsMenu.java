@@ -142,20 +142,19 @@ public class SettingsMenu extends PreferenceActivity {
             @Override
             public boolean onPreferenceClick(Preference p) {
                 showInfoDialog(
-                    "About Fastroller",
-                    "Fastroller v3.0.1\n"
-                    + "Made With Love, Hirthick Diyan V\n"
-                    + "Contact: hirthickdiyan.v@gmail.com\n\n"
-                    + "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker.\n\n"
-                    + "PRIVACY\n"
-                    + "   Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required.\n\n"
-                    + "CREDITS\n"
-                    + "   • Original DroidPad: William Shackleton (digitalsquid.co.uk)\n"
-                    + "   • App Icon: Sascha Lücking (from the Noun Project)\n"
-                    + "   • Virtual Xbox 360 Driver: ViGEmBus (Nefarius)\n\n"
-                    + "LICENSE\n"
-                    + "   GNU General Public License v3 (GPL v3)"
-                );
+                        "About Fastroller",
+                        "Fastroller v3.0.1\n"
+                                + "Made With Love, Hirthick Diyan V\n"
+                                + "Contact: hirthickdiyan.v@gmail.com\n\n"
+                                + "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker.\n\n"
+                                + "PRIVACY\n"
+                                + "   Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required.\n\n"
+                                + "CREDITS\n"
+                                + "   • Original DroidPad: William Shackleton (digitalsquid.co.uk)\n"
+                                + "   • App Icon: Sascha Lücking (from the Noun Project)\n"
+                                + "   • Virtual Xbox 360 Driver: ViGEmBus (Nefarius)\n\n"
+                                + "LICENSE\n"
+                                + "   GNU General Public License v3 (GPL v3)");
                 return true;
             }
         });

@@ -16,12 +16,25 @@
 
 package uk.digitalsquid.droidpad;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+import org.json.JSONObject;
 
 import uk.digitalsquid.droidpad.Pairing.DevicePair;
 import uk.digitalsquid.droidpad.buttons.Layout;
 import uk.digitalsquid.droidpad.buttons.ModeSpec;
+import uk.digitalsquid.droidpad.layout.Scanner;
 import android.annotation.TargetApi;
 import android.app.AlertDialog.Builder;
 import android.app.Dialog;
@@ -47,6 +60,7 @@ import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
 import android.widget.AdapterView.OnItemLongClickListener;
 import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TabHost;
 import android.widget.TabHost.TabSpec;
@@ -257,54 +271,243 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 	private ModeListAdapter jsModes, mouseModes, slideModes;
 	private ListView jsList, slideList, mouseList;
-	
+	private final Set<String> expandedFolders = new HashSet<String>();
+
+	private static class ListEntry {
+		final boolean isFolder;
+		final String folderName;
+		final int folderCount;
+		final Layout layout;
+		final boolean indented;
+
+		ListEntry(String folderName, int folderCount) {
+			this.isFolder = true;
+			this.folderName = folderName;
+			this.folderCount = folderCount;
+			this.layout = null;
+			this.indented = false;
+		}
+
+		ListEntry(Layout layout, boolean indented) {
+			this.isFolder = false;
+			this.folderName = "";
+			this.folderCount = 0;
+			this.layout = layout;
+			this.indented = indented;
+		}
+	}
+
 	private class ModeListAdapter extends BaseAdapter {
 		private final LayoutInflater inflater;
-		
-		private List<Layout> modes;
-		
+		private final List<Layout> allModes;
+		private final List<ListEntry> entries = new ArrayList<ListEntry>();
+
 		public ModeListAdapter(List<Layout> modes) {
-			this.modes = modes;
+			this.allModes = modes != null ? modes : new ArrayList<Layout>();
 			inflater = LayoutInflater.from(DroidPad.this);
+			rebuild();
 		}
-		
+
+		public void rebuild() {
+			entries.clear();
+			Map<String, List<Layout>> byFolder = new LinkedHashMap<String, List<Layout>>();
+			for (Layout l : allModes) {
+				String f = l.getFolder();
+				if (f == null || f.trim().length() == 0) {
+					entries.add(new ListEntry(l, false));
+				} else {
+					String fn = f.trim();
+					List<Layout> bucket = byFolder.get(fn);
+					if (bucket == null) {
+						bucket = new ArrayList<Layout>();
+						byFolder.put(fn, bucket);
+					}
+					bucket.add(l);
+				}
+			}
+			for (Map.Entry<String, List<Layout>> e : byFolder.entrySet()) {
+				String fn = e.getKey();
+				List<Layout> bucket = e.getValue();
+				entries.add(new ListEntry(fn, bucket.size()));
+				if (expandedFolders.contains(fn)) {
+					for (Layout l : bucket) {
+						entries.add(new ListEntry(l, true));
+					}
+				}
+			}
+			notifyDataSetChanged();
+		}
+
 		@Override
 		public View getView(int position, View convertView, ViewGroup parent) {
-	        if (convertView == null) {
-	            convertView = inflater.inflate(R.layout.layoutitem, null);
-	        }
-	        
-	        TextView title = (TextView) convertView.findViewById(R.id.title);
-	        TextView description = (TextView) convertView.findViewById(R.id.description);
-	        
-        	title.setText(modes.get(position).getTitle());
-        	description.setText(modes.get(position).getDescription());
+			if (convertView == null) {
+				convertView = inflater.inflate(R.layout.layoutitem, null);
+			}
 
-            return convertView;
+			TextView title = (TextView) convertView.findViewById(R.id.title);
+			TextView description = (TextView) convertView.findViewById(R.id.description);
+			ListEntry entry = entries.get(position);
+			int padLeft = Math.round((entry.indented ? 26f : 10f) * getResources().getDisplayMetrics().density);
+			int padOther = Math.round(10f * getResources().getDisplayMetrics().density);
+			convertView.setPadding(padLeft, padOther, padOther, padOther);
+
+			if (entry.isFolder) {
+				boolean open = expandedFolders.contains(entry.folderName);
+				title.setText((open ? "▾  " : "▸  ") + entry.folderName + " (" + entry.folderCount + ")");
+				description.setText(open ? "Tap to collapse folder" : "Tap to expand folder");
+				convertView.setBackgroundColor(AppTheme.card(appliedWhiteTheme));
+			} else {
+				title.setText(entry.layout.getTitle());
+				description.setText(entry.layout.getDescription());
+				convertView.setBackgroundColor(0x00000000);
+			}
+
+			return convertView;
 		}
-		
+
 		@Override
 		public long getItemId(int position) {
 			return position;
 		}
-		
+
 		@Override
-		public Layout getItem(int position) {
-			if(modes == null) return null;
-			return modes.get(position);
+		public ListEntry getItem(int position) {
+			if (position < 0 || position >= entries.size()) return null;
+			return entries.get(position);
 		}
-		
+
 		@Override
 		public int getCount() {
-			if(modes == null) return 0;
-			return modes.size();
+			return entries.size();
+		}
+	}
+
+	private Set<String> collectKnownFolders() {
+		Set<String> folders = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+		int[] allTypes = new int[] { ModeSpec.LAYOUTS_JS, ModeSpec.LAYOUTS_MOUSE, ModeSpec.LAYOUTS_SLIDE };
+		for (int t : allTypes) {
+			List<Layout> list = app.getLayouts(t);
+			if (list == null) continue;
+			for (Layout l : list) {
+				String f = l.getFolder();
+				if (f != null && f.trim().length() > 0 && !f.equalsIgnoreCase("Classic Joysticks")) {
+					folders.add(f.trim());
+				}
+			}
+		}
+		File base = Scanner.getInternalLayoutDir(this);
+		File[] children = base.exists() ? base.listFiles() : null;
+		if (children != null) {
+			for (File c : children) {
+				if (c.isDirectory()) folders.add(c.getName());
+			}
+		}
+		return folders;
+	}
+
+	private void showMoveToFolderDialog(final Layout layout, final String srcPath) {
+		Set<String> existing = collectKnownFolders();
+		final List<String> choices = new ArrayList<String>();
+		choices.add("(Root - No Folder)");
+		for (String f : existing) choices.add(f);
+		choices.add("+ New Folder...");
+
+		new Builder(this)
+			.setTitle("Move \"" + layout.getTitle() + "\" to Folder")
+			.setItems(choices.toArray(new String[choices.size()]), new DialogInterface.OnClickListener() {
+				@Override public void onClick(DialogInterface dialog, int which) {
+					if (which == 0) {
+						moveLayoutFile(srcPath, "");
+					} else if (which == choices.size() - 1) {
+						promptNewFolderAndMove(layout, srcPath);
+					} else {
+						moveLayoutFile(srcPath, choices.get(which));
+					}
+				}
+			})
+			.setNegativeButton("Cancel", null)
+			.show();
+	}
+
+	private void promptNewFolderAndMove(final Layout layout, final String srcPath) {
+		final EditText input = new EditText(this);
+		input.setHint("e.g. Fighting Games");
+		input.setSingleLine(true);
+		new Builder(this)
+			.setTitle("New Folder Name")
+			.setView(input)
+			.setPositiveButton("Create & Move", new DialogInterface.OnClickListener() {
+				@Override public void onClick(DialogInterface dialog, int which) {
+					String name = input.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "");
+					if (name.length() == 0) {
+						Toast.makeText(DroidPad.this, "Folder name cannot be empty.", Toast.LENGTH_SHORT).show();
+						return;
+					}
+					moveLayoutFile(srcPath, name);
+				}
+			})
+			.setNegativeButton("Cancel", null)
+			.show();
+	}
+
+	private void moveLayoutFile(String srcPath, String targetFolder) {
+		try {
+			File src = new File(srcPath);
+			if (!src.isFile()) return;
+			File root = Scanner.getInternalLayoutDir(this);
+			File extRoot = getExternalFilesDir("Custom layouts");
+			boolean inExt = extRoot != null && src.getAbsolutePath().startsWith(extRoot.getAbsolutePath());
+			File targetBase = inExt ? extRoot : root;
+			File targetDir = targetFolder.length() == 0 ? targetBase : new File(targetBase, targetFolder);
+			if (!targetDir.exists()) targetDir.mkdirs();
+
+			StringBuilder sb = new StringBuilder();
+			BufferedReader br = new BufferedReader(new FileReader(src));
+			String line;
+			while ((line = br.readLine()) != null) sb.append(line).append('\n');
+			br.close();
+
+			String content = sb.toString();
+			if (content.trim().startsWith("{")) {
+				JSONObject json = new JSONObject(content);
+				json.put("folder", targetFolder);
+				content = json.toString(2);
+			}
+
+			File dst = new File(targetDir, src.getName());
+			FileOutputStream fos = new FileOutputStream(dst);
+			fos.write(content.getBytes("UTF-8"));
+			fos.close();
+
+			if (!dst.getCanonicalPath().equals(src.getCanonicalPath())) {
+				src.delete();
+			}
+			if (targetFolder.length() > 0) expandedFolders.add(targetFolder);
+			onResume();
+			Toast.makeText(this, targetFolder.length() == 0 ? "Moved to Root" : ("Moved to \"" + targetFolder + "\""), Toast.LENGTH_SHORT).show();
+		} catch (Exception e) {
+			Toast.makeText(this, "Move failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
 		}
 	}
 
 	@Override
 	public void onItemClick(AdapterView<?> parent, View v, int position, long id) {
+		Object obj = parent.getItemAtPosition(position);
+		if (!(obj instanceof ListEntry)) return;
+		ListEntry entry = (ListEntry) obj;
+		if (entry.isFolder) {
+			if (expandedFolders.contains(entry.folderName)) {
+				expandedFolders.remove(entry.folderName);
+			} else {
+				expandedFolders.add(entry.folderName);
+			}
+			if (parent.equals(jsList) && jsModes != null) jsModes.rebuild();
+			else if (parent.equals(mouseList) && mouseModes != null) mouseModes.rebuild();
+			else if (parent.equals(slideList) && slideModes != null) slideModes.rebuild();
+			return;
+		}
 		int type = -1;
-		Layout layout = (Layout) parent.getItemAtPosition(position);
+		Layout layout = entry.layout;
 		if(parent.equals(jsList))
 			type = ModeSpec.LAYOUTS_JS;
 		else if(parent.equals(mouseList))
@@ -325,19 +528,25 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 	@Override
 	public boolean onItemLongClick(AdapterView<?> parent, View v, int position, long id) {
-		final Layout layout = (Layout) parent.getItemAtPosition(position);
+		Object obj = parent.getItemAtPosition(position);
+		if (!(obj instanceof ListEntry)) return false;
+		ListEntry entry = (ListEntry) obj;
+		if (entry.isFolder) return false;
+		final Layout layout = entry.layout;
 		if (layout == null) return false;
 		final String path = layout.getSourceFilePath();
 		if (path != null) {
 			new Builder(this)
 				.setTitle(layout.getTitle())
-				.setItems(new String[] { "Edit Layout", "Delete Layout" }, new DialogInterface.OnClickListener() {
+				.setItems(new String[] { "Edit Layout", "Move to Folder...", "Delete Layout" }, new DialogInterface.OnClickListener() {
 					@Override public void onClick(DialogInterface dialog, int which) {
 						if (which == 0) {
 							Intent ed = new Intent(DroidPad.this, LayoutEditorActivity.class);
 							ed.putExtra(LayoutEditorActivity.EXTRA_EDIT_FILE, path);
 							startActivity(ed);
 						} else if (which == 1) {
+							showMoveToFolderDialog(layout, path);
+						} else if (which == 2) {
 							new java.io.File(path).delete();
 							onResume();
 							Toast.makeText(DroidPad.this, "Deleted " + layout.getTitle(), Toast.LENGTH_SHORT).show();

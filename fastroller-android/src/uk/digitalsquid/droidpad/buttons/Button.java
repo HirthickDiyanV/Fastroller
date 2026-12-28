@@ -110,6 +110,8 @@ public class Button extends Item {
 		if (target.equals("DPAD_RIGHT")) return 15;
 		if (target.equals("NONE")) return 16;
 		if (target.equals("STEER")) return 17;
+		if (target.equals("LT")) return 18;
+		if (target.equals("RT")) return 19;
 		return 0;
 	}
 
