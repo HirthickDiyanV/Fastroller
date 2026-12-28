@@ -173,6 +173,7 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 	
 	private boolean activityHorizontal = false;
 	private boolean gyroSteering = false;
+	private String sourceFilePath = null;
 	
 	/**
 	 * If <code>true</code>, then the whole activity will be set to horizontal.
@@ -192,5 +193,13 @@ public class Layout extends LinkedList<Item> implements ButtonPresses, Serializa
 
 	public void setGyroSteering(boolean gyroSteering) {
 		this.gyroSteering = gyroSteering;
+	}
+
+	public String getSourceFilePath() {
+		return sourceFilePath;
+	}
+
+	public void setSourceFilePath(String sourceFilePath) {
+		this.sourceFilePath = sourceFilePath;
 	}
 }

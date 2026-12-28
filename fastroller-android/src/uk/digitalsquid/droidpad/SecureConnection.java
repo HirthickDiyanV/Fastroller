@@ -307,9 +307,15 @@ public class SecureConnection extends AsyncTask<ConnectionInfo, Progress, Void> 
 				if(Arrays.equals(BinarySerialiser.CMD_HEADER_BYTES, header)) {
 					try {
 						int command = data.readInt();
-						Log.w(TAG, "Command response message received");
-						if(clientMessages != null)
-							clientMessages.add(new ClientMessage(command));
+						if (command == 2) {
+							int large = data.readUnsignedByte();
+							int small = data.readUnsignedByte();
+							info.callbacks.onRumble(large, small);
+						} else {
+							Log.w(TAG, "Command response message received");
+							if(clientMessages != null)
+								clientMessages.add(new ClientMessage(command));
+						}
 					} catch (IOException e) {
 						Log.w(TAG, "Failed to read command from input stream.", e);
 					}

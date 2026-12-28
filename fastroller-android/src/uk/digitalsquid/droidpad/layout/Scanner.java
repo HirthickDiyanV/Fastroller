@@ -62,6 +62,9 @@ public class Scanner implements LogTag {
 			if(!layout.isFile()) continue;
 			try {
 				ModeSpec spec = decodeLayout(layout);
+				if (spec.getLayout() != null) {
+					spec.getLayout().setSourceFilePath(layout.getAbsolutePath());
+				}
 				switch(spec.getMode()) {
 				case ModeSpec.LAYOUTS_JS:
 					jsModes.add(spec.getLayout());
@@ -87,6 +90,12 @@ public class Scanner implements LogTag {
 
 		// Always scan internal storage (Android 15 friendly, no permissions needed)
 		scanFolder(getInternalLayoutDir(context));
+
+		// Also scan app-specific external files dir (ADB pushable without root or storage permissions!)
+		File extFiles = context.getExternalFilesDir("Custom layouts");
+		if(extFiles != null) {
+			scanFolder(extFiles);
+		}
 
 		// Also scan legacy external storage if readable
 		if(isExternalStorageReadable()) {

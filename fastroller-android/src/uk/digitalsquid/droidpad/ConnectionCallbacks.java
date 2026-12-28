@@ -41,6 +41,8 @@ public interface ConnectionCallbacks {
 	Vec3 getAccelerometerValues();
 	Vec3 getGyroscopeValues();
 	float getWorldRotation();
+
+	void onRumble(int largeMotor, int smallMotor);
 	
 	public Application getApplication();
 }

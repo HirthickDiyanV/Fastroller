@@ -39,6 +39,10 @@ HEADER_FLAG_HAS_ACCEL = 0x1
 HEADER_FLAG_HAS_GYRO = 0x2
 HEADER_FLAG_STOP = 0x4
 
+CMD_STOP = 1
+CMD_RUMBLE = 2
+RUMBLE_STRUCT = struct.Struct(">4sIBB")
+
 ITEM_FLAG_BUTTON = 0x1
 ITEM_FLAG_TOGGLE_BUTTON = 0x2 | ITEM_FLAG_BUTTON
 ITEM_FLAG_SLIDER = 0x4
@@ -47,6 +51,16 @@ ITEM_FLAG_HAS_X_AXIS = 0x10
 ITEM_FLAG_HAS_Y_AXIS = 0x20
 ITEM_FLAG_IS_RESET = 0x40
 ITEM_FLAG_IS_PEDAL = 0x80
+
+AXIS_CODE_TO_NAME = {
+    1: "lx",
+    2: "ly",
+    3: "rx",
+    4: "ry",
+    5: "lt",
+    6: "rt",
+    7: "none",
+}
 
 HEADER_STRUCT = struct.Struct(">4sII10f")
 HEADER_SIZE = HEADER_STRUCT.size  # 52 bytes
@@ -215,8 +229,12 @@ class WinMouseKeyboard:
 class FrameData:
     axes: List[float] = field(default_factory=list)        # normalized [-1, 1]
     pedals: List[float] = field(default_factory=list)      # normalized [0, 1] spring-return pedals (LT/RT)
+    mapped_axes: dict = field(default_factory=dict)        # explicit axis overrides: {"lx"|"ly"|"rx"|"ry"|"lt"|"rt": float}
     touchpad: List[int] = field(default_factory=list)      # raw trackpad units
     buttons: List[bool] = field(default_factory=list)
+    button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER
+    has_steer_switch: bool = False
+    steer_enabled: bool = True
     contains_accel: bool = False
     contains_gyro: bool = False
     gyro_raw: float = 0.0
@@ -232,10 +250,14 @@ class LiveConfig:
     gamma: float = 0.0
     deadzone: float = 0.02
     mouse_sensitivity: float = 1.0
-    invert_x: bool = False
+    invert_x: bool = True
     invert_y: bool = False
+    lock_steer_y: bool = True
     swap_sticks: bool = False
     recenter_requested: bool = False
+    rumble_enabled: bool = True
+    rumble_strength: float = 1.0
+    test_rumble_until: float = 0.0
 
 
 def clamp(v: float, lo: float = -1.0, hi: float = 1.0) -> float:
@@ -409,28 +431,125 @@ def decode_binary_packet(
 
     if num_elems > 0:
         raw_elems = reader.read_exact(num_elems * ELEMENT_SIZE)
-        for e_flags, d1, d2, _d3 in ELEMENT_STRUCT.iter_unpack(raw_elems):
+        for e_flags, d1, d2, d3 in ELEMENT_STRUCT.iter_unpack(raw_elems):
             if e_flags & ITEM_FLAG_BUTTON:
                 pressed = bool(d1)
                 frame.buttons.append(pressed)
+                code = d2 if 0 <= d2 <= 17 else 0
+                frame.button_targets.append(code)
+                if code == 17:
+                    frame.has_steer_switch = True
+                    frame.steer_enabled = pressed
                 if (e_flags & ITEM_FLAG_IS_RESET) and pressed:
                     frame.reset = True
             if e_flags & ITEM_FLAG_SLIDER:
-                if e_flags & ITEM_FLAG_IS_PEDAL:
-                    # 0% -> 100% spring-return pedal (0 when released, 16384 at full press)
-                    raw_p = d2 if (e_flags & ITEM_FLAG_HAS_Y_AXIS) else d1
-                    frame.pedals.append(clamp(raw_p / SLIDER_TOT, 0.0, 1.0))
-                else:
-                    if e_flags & ITEM_FLAG_HAS_X_AXIS:
-                        frame.axes.append(apply_deadzone(clamp(d1 / SLIDER_TOT), deadzone))
-                    if e_flags & ITEM_FLAG_HAS_Y_AXIS:
-                        frame.axes.append(apply_deadzone(clamp(d2 / SLIDER_TOT), deadzone))
+                is_pedal = bool(e_flags & ITEM_FLAG_IS_PEDAL)
+                x_code = d3 & 0xFF
+                y_code = (d3 >> 8) & 0xFF
+                if e_flags & ITEM_FLAG_HAS_X_AXIS:
+                    val_x = clamp(d1 / SLIDER_TOT, 0.0, 1.0) if is_pedal else apply_deadzone(clamp(d1 / SLIDER_TOT), deadzone)
+                    tname = AXIS_CODE_TO_NAME.get(x_code)
+                    if tname == "none":
+                        pass
+                    elif tname in ("lx", "ly", "rx", "ry", "lt", "rt"):
+                        if tname in ("lt", "rt") and not is_pedal:
+                            val_x = clamp((val_x + 1.0) * 0.5, 0.0, 1.0)
+                        frame.mapped_axes[tname] = val_x
+                    elif is_pedal:
+                        frame.pedals.append(val_x)
+                    else:
+                        frame.axes.append(val_x)
+                if e_flags & ITEM_FLAG_HAS_Y_AXIS:
+                    val_y = clamp(d2 / SLIDER_TOT, 0.0, 1.0) if is_pedal else apply_deadzone(clamp(d2 / SLIDER_TOT), deadzone)
+                    tname = AXIS_CODE_TO_NAME.get(y_code)
+                    if tname == "none":
+                        pass
+                    elif tname in ("lx", "ly", "rx", "ry", "lt", "rt"):
+                        if tname in ("lt", "rt") and not is_pedal:
+                            val_y = clamp((val_y + 1.0) * 0.5, 0.0, 1.0)
+                        frame.mapped_axes[tname] = val_y
+                    elif is_pedal:
+                        frame.pedals.append(val_y)
+                    else:
+                        frame.axes.append(val_y)
             if e_flags & ITEM_FLAG_TRACKPAD:
                 if e_flags & ITEM_FLAG_HAS_X_AXIS:
                     frame.touchpad.append(d1)
                 if e_flags & ITEM_FLAG_HAS_Y_AXIS:
                     frame.touchpad.append(-d2)
     return frame
+
+
+def resolve_xbox_buttons(frame: FrameData) -> List[bool]:
+    """
+    Resolve FrameData buttons into exact Xbox 360 order (15 bools):
+      0=A, 1=B, 2=X, 3=Y, 4=LB, 5=RB, 6=BACK, 7=START, 8=L3, 9=R3,
+      10=GUIDE, 11=DPAD_UP, 12=DPAD_DOWN, 13=DPAD_LEFT, 14=DPAD_RIGHT
+    Shared by both XboxOutput.send() and the PC GUI visualizer so they always match.
+    """
+    resolved = [False] * 15
+    targets = frame.button_targets
+    pos_idx = 0
+    for i, pressed in enumerate(frame.buttons):
+        code = targets[i] if i < len(targets) else 0
+        if code in (16, 17):
+            continue  # 16=NONE (local only), 17=STEER (enable/disable gyro/tilt steering, never presses Xbox btn)
+        if 1 <= code <= 15:
+            if pressed:
+                resolved[code - 1] = True
+        else:
+            if pos_idx < 15 and pressed:
+                resolved[pos_idx] = True
+            pos_idx += 1
+    return resolved
+
+
+def resolve_xbox_axes(frame: FrameData, swap_sticks: bool = False) -> Tuple[float, float, float, float, float, float]:
+    """
+    Resolve FrameData axes/pedals + explicit mapped_axes into exact XInput polarity:
+      (lx, ly, rx, ry, lt, rt) where ly/ry are positive UP, lt/rt are [0..1].
+    Shared by both XboxOutput.send() and the PC GUI visualizer so they always match.
+    """
+    axes = frame.axes
+    pedals = frame.pedals
+    lx = axes[0] if len(axes) > 0 else 0.0
+    ly = axes[1] if len(axes) > 1 else 0.0
+    rx = axes[2] if len(axes) > 2 else 0.0
+    ry = axes[3] if len(axes) > 3 else 0.0
+
+    if len(pedals) >= 2:
+        lt = clamp(pedals[0], 0.0, 1.0)
+        rt = clamp(pedals[1], 0.0, 1.0)
+    elif len(pedals) == 1:
+        lt = 0.0
+        rt = clamp(pedals[0], 0.0, 1.0)
+    else:
+        lt = clamp((axes[4] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 4 else 0.0
+        rt = clamp((axes[5] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 5 else 0.0
+
+    # Apply explicit per-axis overrides (from dual-axis joystick axisX/axisY or single-axis target)
+    m = frame.mapped_axes
+    if "lx" in m:
+        lx = clamp(m["lx"])
+    if "ly" in m:
+        ly = clamp(m["ly"])
+    if "rx" in m:
+        rx = clamp(m["rx"])
+    if "ry" in m:
+        ry = clamp(m["ry"])
+    if "lt" in m:
+        lt = clamp(m["lt"], 0.0, 1.0)
+    if "rt" in m:
+        rt = clamp(m["rt"], 0.0, 1.0)
+
+    # Android/DroidPad Y axis is positive down; XInput thumbstick Y is positive up.
+    ly = -ly
+    ry = -ry
+
+    if swap_sticks:
+        lx, ly, rx, ry = rx, ry, lx, ly
+
+    return lx, ly, rx, ry, lt, rt
 
 
 # ---------------------------------------------------------------------------
@@ -464,32 +583,8 @@ class XboxOutput:
         print("[ViGEmBus] Virtual Xbox 360 controller connected.")
 
     def send(self, frame: FrameData) -> None:
-        axes = frame.axes
-        pedals = frame.pedals
-        lx = axes[0] if len(axes) > 0 else 0.0
-        ly = axes[1] if len(axes) > 1 else 0.0
-        rx = axes[2] if len(axes) > 2 else 0.0
-        ry = axes[3] if len(axes) > 3 else 0.0
-
-        # Pedals map directly to LT (1st = BRAKE) and RT (2nd = GAS) in 0..1 range!
-        if len(pedals) >= 2:
-            lt = clamp(pedals[0], 0.0, 1.0)
-            rt = clamp(pedals[1], 0.0, 1.0)
-        elif len(pedals) == 1:
-            lt = 0.0
-            rt = clamp(pedals[0], 0.0, 1.0)
-        else:
-            lt = clamp((axes[4] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 4 else 0.0
-            rt = clamp((axes[5] + 1.0) * 0.5, 0.0, 1.0) if len(axes) > 5 else 0.0
-
-        # Android/DroidPad Y axis is positive down; XInput thumbstick Y is positive up.
-        ly = -ly
-        ry = -ry
-
-        if self.swap_sticks:
-            lx, ly, rx, ry = rx, ry, lx, ly
-
-        btn_tuple = tuple(frame.buttons[: len(self.button_map)])
+        lx, ly, rx, ry, lt, rt = resolve_xbox_axes(frame, self.swap_sticks)
+        btn_tuple = tuple(resolve_xbox_buttons(frame))
         state = (
             round(lx * 32767),
             round(ly * 32767),
@@ -509,7 +604,7 @@ class XboxOutput:
         self.pad.right_trigger_float(value_float=rt)
 
         for idx, xbtn in enumerate(self.button_map):
-            if idx < len(btn_tuple) and btn_tuple[idx]:
+            if btn_tuple[idx]:
                 self.pad.press_button(button=xbtn)
             else:
                 self.pad.release_button(button=xbtn)
@@ -519,6 +614,21 @@ class XboxOutput:
         self._last_state = None
         self.pad.reset()
         self.pad.update()
+
+    def register_rumble(self, callback) -> None:
+        def _cb(client, target, large_motor, small_motor, led_number, user_data):
+            try:
+                callback(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
+            except Exception:
+                pass
+        self._rumble_cb_ref = _cb
+        self.pad.register_notification(callback_function=_cb)
+
+    def unregister_rumble(self) -> None:
+        try:
+            self.pad.unregister_notification()
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------------------
@@ -609,6 +719,30 @@ def list_adb_devices(adb_path: Optional[str]) -> List[Tuple[str, str]]:
     return out
 
 
+def push_file_to_device(adb_path: Optional[str], serial: str, local_path: str, remote_dir: str) -> Tuple[bool, str]:
+    """Push a single layout file to a specific ADB device serial without flashing a console window."""
+    if not adb_path:
+        return False, "ADB executable not found."
+    if not serial or serial == "default":
+        return False, "Select a connected ADB phone serial first."
+    devs = dict(list_adb_devices(adb_path))
+    if devs.get(serial) != "device":
+        return False, f"Phone '{serial}' is not connected/authorized over USB ADB."
+    kwargs = {"capture_output": True, "text": True, "timeout": 15}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{remote_dir}"'], **kwargs)
+        remote_file = f"{remote_dir}/{os.path.basename(local_path)}"
+        res = subprocess.run([adb_path, "-s", serial, "push", local_path, remote_file], **kwargs)
+        if res.returncode == 0:
+            return True, f"Pushed to {serial}:\n{remote_file}"
+        err = (res.stderr or res.stdout or "Unknown ADB error").strip()
+        return False, f"ADB push failed:\n{err}"
+    except Exception as exc:
+        return False, f"ADB push error:\n{exc}"
+
+
 def try_setup_adb(adb_path: Optional[str], port: int) -> Optional[str]:
     devices = [serial for serial, state in list_adb_devices(adb_path) if state == "device"]
     if not devices:
@@ -669,16 +803,18 @@ def apply_steering_override(
     accel_x = clamp(raw_ax - tilt_zero[0])
     accel_y = clamp(raw_ay - tilt_zero[1])
 
-    if cfg.steering_mode == "gyro" and frame.contains_gyro:
+    rem_sliders = sliders
+    if frame.has_steer_switch and not frame.steer_enabled:
+        lx, ly = 0.0, 0.0
+    elif cfg.steering_mode == "gyro" and frame.contains_gyro:
         half_rad = math.radians(cfg.rot_angle if cfg.rot_angle > 0 else 90.0) / 2.0
         steer = clamp((frame.gyro_raw - gyro_zero) / half_rad)
         steer = apply_deadzone(apply_gamma(steer, -cfg.gamma / 100.0), cfg.deadzone)
         lx = steer
-        ly = sliders[0] if len(sliders) > 0 else accel_y
-        rem_sliders = sliders[1:] if len(sliders) > 0 else []
+        ly = 0.0 if cfg.lock_steer_y else accel_y
     else:
-        lx, ly = accel_x, accel_y
-        rem_sliders = sliders
+        lx = accel_x
+        ly = 0.0 if cfg.lock_steer_y else accel_y
 
     if cfg.invert_x:
         lx = -lx
@@ -707,8 +843,9 @@ def run_session(
         gamma=args.gamma,
         deadzone=args.deadzone,
         mouse_sensitivity=args.mouse_sensitivity,
-        invert_x=getattr(args, "invert_x", False),
+        invert_x=getattr(args, "invert_x", True),
         invert_y=getattr(args, "invert_y", False),
+        lock_steer_y=getattr(args, "lock_steer_y", True),
         swap_sticks=args.swap_sticks,
     )
 
@@ -724,8 +861,36 @@ def run_session(
 
     xbox: Optional[XboxOutput] = None
     winio = WinMouseKeyboard()
+    last_rumble_sent = (0, 0)
+    last_rumble_time = 0.0
+    send_lock = __import__("threading").Lock()
+
+    def send_rumble_packet(large: int, small: int, force: bool = False) -> None:
+        nonlocal last_rumble_sent, last_rumble_time
+        if not cfg.rumble_enabled:
+            large, small = 0, 0
+        else:
+            s = max(0.0, min(1.0, cfg.rumble_strength))
+            large = max(0, min(255, int(large * s)))
+            small = max(0, min(255, int(small * s)))
+        now_t = time.perf_counter()
+        is_stop = (large == 0 and small == 0)
+        if not force and not is_stop and (now_t - last_rumble_time < 0.025) and (large, small) == last_rumble_sent:
+            return
+        if not force and (large, small) == last_rumble_sent:
+            return
+        last_rumble_sent = (large, small)
+        last_rumble_time = now_t
+        pkt = RUMBLE_STRUCT.pack(b"DCMD", CMD_RUMBLE, large, small)
+        with send_lock:
+            try:
+                sock.sendall(pkt)
+            except OSError:
+                pass
+
     if mode_type == MODE_JS:
         xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+        xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
 
     prev_frame = FrameData()
     touch_smooth: deque[Tuple[float, float]] = deque(maxlen=2)
@@ -739,6 +904,13 @@ def run_session(
 
     try:
         while True:
+            if cfg.test_rumble_until > 0.0:
+                if time.perf_counter() < cfg.test_rumble_until:
+                    send_rumble_packet(220, 180, force=True)
+                else:
+                    cfg.test_rumble_until = 0.0
+                    send_rumble_packet(0, 0, force=True)
+
             if stop_event is not None and stop_event.is_set():
                 break
             try:
@@ -769,7 +941,11 @@ def run_session(
                 mapped = FrameData(
                     axes=[lx, ly] + rem_sliders,
                     pedals=frame.pedals,
+                    mapped_axes=frame.mapped_axes,
                     buttons=frame.buttons,
+                    button_targets=frame.button_targets,
+                    has_steer_switch=frame.has_steer_switch,
+                    steer_enabled=frame.steer_enabled,
                     contains_accel=frame.contains_accel,
                     contains_gyro=frame.contains_gyro,
                     gyro_raw=frame.gyro_raw,
@@ -852,9 +1028,12 @@ def run_session(
         if args.stats:
             print()
         if xbox is not None:
+            send_rumble_packet(0, 0, force=True)
+            xbox.unregister_rumble()
             xbox.reset()
         try:
-            sock.sendall(b"<STOP>\n")
+            with send_lock:
+                sock.sendall(b"<STOP>\n")
         except OSError:
             pass
         sock.close()

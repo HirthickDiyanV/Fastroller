@@ -42,6 +42,8 @@ import android.os.AsyncTask;
 import android.os.Binder;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Vibrator;
+import java.lang.reflect.Method;
 import android.preference.PreferenceManager;
 import android.view.Display;
 import android.view.Surface;
@@ -90,6 +92,10 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	private App app;
 	private SharedPreferences prefs;
 	private SensorManager sm;
+	private Vibrator vibrator;
+	private Method vibEffectCreateOneShot;
+	private Method vibVibrateEffect;
+	private long lastRumbleMs = 0;
 	private Display display;
 	
 	private WifiLock wifiLock;
@@ -149,6 +155,16 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		}
 		
 		sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+		vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+		if (Build.VERSION.SDK_INT >= 26) {
+			try {
+				Class<?> veClass = Class.forName("android.os.VibrationEffect");
+				vibEffectCreateOneShot = veClass.getMethod("createOneShot", long.class, int.class);
+				vibVibrateEffect = Vibrator.class.getMethod("vibrate", veClass);
+			} catch (Exception e) {
+				Log.w(TAG, "VibrationEffect API unavailable, falling back to basic vibrate", e);
+			}
+		}
 		WindowManager winMgr = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
 		if (winMgr != null) display = winMgr.getDefaultDisplay();
 		
@@ -301,6 +317,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 			locksLocked = false;
 		}
 		
+		if (vibrator != null) vibrator.cancel();
 		sm.unregisterListener(sensorEvents);
 	}
 	
@@ -310,6 +327,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		app.setServiceRequired(false);
 		if(connection != null) connection.cancel(true);
 		if(secureConnection != null) secureConnection.cancel(true);
+		if (vibrator != null) vibrator.cancel();
 		mdns.stopRunning();
 		Log.i(TAG, "Service stopped");
 	}
@@ -448,6 +466,32 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     }
 
     @Override
+	public void onRumble(int largeMotor, int smallMotor) {
+		if (vibrator == null) return;
+		int large = Math.max(0, Math.min(255, largeMotor));
+		int small = Math.max(0, Math.min(255, smallMotor));
+		int amp = Math.min(255, Math.max(large, (int)(small * 0.8f)));
+		if (amp < 8) {
+			vibrator.cancel();
+			lastRumbleMs = 0;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (now - lastRumbleMs < 25) return;
+		lastRumbleMs = now;
+		try {
+			if (vibEffectCreateOneShot != null && vibVibrateEffect != null) {
+				Object effect = vibEffectCreateOneShot.invoke(null, 80L, amp);
+				vibVibrateEffect.invoke(vibrator, effect);
+			} else {
+				vibrator.vibrate(80L);
+			}
+		} catch (Exception e) {
+			try { vibrator.vibrate(80L); } catch (Exception ignored) { }
+		}
+	}
+
+	@Override
 	public Layout getScreenData() {
 		return screenData;
 	}

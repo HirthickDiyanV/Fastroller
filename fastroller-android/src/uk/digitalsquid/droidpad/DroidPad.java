@@ -45,6 +45,7 @@ import android.view.View.OnClickListener;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.AdapterView.OnItemClickListener;
+import android.widget.AdapterView.OnItemLongClickListener;
 import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.TabHost;
@@ -61,7 +62,7 @@ import com.google.zxing.integration.android.IntentResult;
  *
  */
 @SuppressWarnings("deprecation")
-public class DroidPad extends TabActivity implements OnClickListener, OnItemClickListener, LogTag {
+public class DroidPad extends TabActivity implements OnClickListener, OnItemClickListener, OnItemLongClickListener, LogTag {
 	
 	TabHost tabHost;
 	
@@ -92,6 +93,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		jsModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_JS));
 		jsList.setAdapter(jsModes);
 		jsList.setOnItemClickListener(this);
+		jsList.setOnItemLongClickListener(this);
 		
 		spec = tabHost.newTabSpec("mouseTab");
 		spec.setIndicator(
@@ -104,6 +106,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		mouseModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_MOUSE));
 		mouseList.setAdapter(mouseModes);
 		mouseList.setOnItemClickListener(this);
+		mouseList.setOnItemLongClickListener(this);
 		
 		spec = tabHost.newTabSpec("slideTab");
 		spec.setIndicator(
@@ -116,6 +119,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		slideModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_SLIDE));
 		slideList.setAdapter(slideModes);
 		slideList.setOnItemClickListener(this);
+		slideList.setOnItemLongClickListener(this);
 
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
 		if (layoutMakerBtn != null) layoutMakerBtn.setOnClickListener(this);
@@ -297,6 +301,44 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		spec.setMode(type);
 		intent.putExtra(Buttons.MODE_SPEC, spec);
 		startActivity(intent);
+	}
+
+	@Override
+	public boolean onItemLongClick(AdapterView<?> parent, View v, int position, long id) {
+		final Layout layout = (Layout) parent.getItemAtPosition(position);
+		if (layout == null) return false;
+		final String path = layout.getSourceFilePath();
+		if (path != null) {
+			new Builder(this)
+				.setTitle(layout.getTitle())
+				.setItems(new String[] { "Edit Layout", "Delete Layout" }, new DialogInterface.OnClickListener() {
+					@Override public void onClick(DialogInterface dialog, int which) {
+						if (which == 0) {
+							Intent ed = new Intent(DroidPad.this, LayoutEditorActivity.class);
+							ed.putExtra(LayoutEditorActivity.EXTRA_EDIT_FILE, path);
+							startActivity(ed);
+						} else if (which == 1) {
+							new java.io.File(path).delete();
+							onResume();
+							Toast.makeText(DroidPad.this, "Deleted " + layout.getTitle(), Toast.LENGTH_SHORT).show();
+						}
+					}
+				})
+				.show();
+		} else {
+			new Builder(this)
+				.setTitle(layout.getTitle())
+				.setMessage("Open a copy of this layout in the Custom Layout Maker?")
+				.setPositiveButton("Edit Copy", new DialogInterface.OnClickListener() {
+					@Override public void onClick(DialogInterface dialog, int which) {
+						Intent ed = new Intent(DroidPad.this, LayoutEditorActivity.class);
+						startActivity(ed);
+					}
+				})
+				.setNegativeButton("Cancel", null)
+				.show();
+		}
+		return true;
 	}
 	
     @TargetApi(11)

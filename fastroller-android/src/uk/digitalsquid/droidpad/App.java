@@ -128,27 +128,31 @@ public class App extends Application {
 			Layout wheel = new Layout("Racing Wheel (Pedals + Gyro)", "Ref SS layout: spring-return Brake/Gas pedals (0->100%), ABXY, STEER toggle & mini stick.", 1, 1);
 			wheel.setActivityHorizontal(true);
 			wheel.setGyroSteering(isGyroSupported());
-			// Left & Right tall pill pedals (0% -> 100%, snap back to 0 on release)
-			wheel.add(new Slider(0.01f, 0.14f, 0.24f, 0.72f, true, Orientation.Y).setPedal(true).setLabel("BRAKE"));
-			wheel.add(new Slider(0.75f, 0.14f, 0.24f, 0.72f, true, Orientation.Y).setPedal(true).setLabel("GAS"));
-			// Top utility buttons
-			wheel.add(new Button(0.42f, 0.03f, 0.15f, 0.10f, true, "Guide", 14));
-			wheel.add(new Button(0.36f, 0.15f, 0.13f, 0.10f, true, "Back", 13));
-			wheel.add(new Button(0.51f, 0.15f, 0.13f, 0.10f, true, "Start", 13));
-			wheel.add(new Button(0.36f, 0.27f, 0.13f, 0.10f, true, "LS", 13));
-			wheel.add(new Button(0.51f, 0.27f, 0.13f, 0.10f, true, "RS", 13));
-			// Center face buttons (A, B, X, Y)
-			wheel.add(new Button(0.40f, 0.43f, 0.11f, 0.18f, true, "X", 20));
-			wheel.add(new Button(0.52f, 0.40f, 0.11f, 0.18f, true, "Y", 20));
-			wheel.add(new Button(0.40f, 0.63f, 0.11f, 0.18f, true, "B", 20));
-			wheel.add(new Button(0.52f, 0.77f, 0.11f, 0.18f, true, "A", 20));
-			// Bottom STEER toggle (resets gyro / toggles) + LB/RB
-			wheel.add(new Button(0.28f, 0.04f, 0.11f, 0.22f, true, "LB", 14));
-			wheel.add(new Button(0.61f, 0.04f, 0.11f, 0.22f, true, "RB", 14));
-			wheel.add(new ToggleButton(0.36f, 0.83f, 0.14f, 0.15f, true, "STEER", 12));
-			wheel.add(new Button(0.52f, 0.61f, 0.11f, 0.12f, true, "RST", 12).setResetButton(true));
-			// Mini joystick (centered)
-			wheel.add(new Slider(0.64f, 0.72f, 0.10f, 0.22f, true, Orientation.Both));
+			// Zero-overlap Racing Wheel layout (verified)
+			wheel.add(new Slider(0.02f, 0.14f, 0.21f, 0.80f, true, Orientation.Y).setPedal(true).setLabel("BRAKE").setAxisTarget("lt"));
+			wheel.add(new Slider(0.77f, 0.14f, 0.21f, 0.80f, true, Orientation.Y).setPedal(true).setLabel("GAS").setAxisTarget("rt"));
+			// Top strip
+			wheel.add(new Button(0.26f, 0.03f, 0.13f, 0.11f, true, "LB", 14).setXboxTarget("LB"));
+			wheel.add(new Button(0.42f, 0.03f, 0.16f, 0.11f, true, "Guide", 14).setXboxTarget("GUIDE"));
+			wheel.add(new Button(0.61f, 0.03f, 0.13f, 0.11f, true, "RB", 14).setXboxTarget("RB"));
+			// Upper-mid strip
+			wheel.add(new Button(0.26f, 0.17f, 0.14f, 0.11f, true, "Back", 13).setXboxTarget("BACK"));
+			wheel.add(new Button(0.43f, 0.17f, 0.14f, 0.11f, true, "RST", 13).setResetButton(true).setXboxTarget("NONE"));
+			wheel.add(new Button(0.60f, 0.17f, 0.14f, 0.11f, true, "Start", 13).setXboxTarget("START"));
+			// Stick click buttons
+			wheel.add(new Button(0.26f, 0.31f, 0.14f, 0.11f, true, "LS", 13).setXboxTarget("L3"));
+			wheel.add(new Button(0.60f, 0.31f, 0.14f, 0.11f, true, "RS", 13).setXboxTarget("R3"));
+			// Clean face button diamond (Y / X / B / A)
+			wheel.add(new Button(0.44f, 0.36f, 0.12f, 0.14f, true, "Y", 20).setXboxTarget("Y"));
+			wheel.add(new Button(0.29f, 0.49f, 0.12f, 0.14f, true, "X", 20).setXboxTarget("X"));
+			wheel.add(new Button(0.59f, 0.49f, 0.12f, 0.14f, true, "B", 20).setXboxTarget("B"));
+			wheel.add(new Button(0.44f, 0.62f, 0.12f, 0.14f, true, "A", 20).setXboxTarget("A"));
+			// Bottom strip
+			ToggleButton steerToggle = new ToggleButton(0.27f, 0.81f, 0.19f, 0.14f, true, "STEER", 12);
+			steerToggle.setXboxTarget("STEER");
+			steerToggle.setInitialOn(true);
+			wheel.add(steerToggle);
+			wheel.add(new Slider(0.54f, 0.77f, 0.17f, 0.20f, true, Orientation.Both));
 			ret.add(wheel);
 		}
 		return ret;

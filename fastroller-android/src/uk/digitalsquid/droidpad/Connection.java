@@ -20,7 +20,8 @@ import java.io.BufferedOutputStream;
 import java.io.Closeable;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.io.DataInputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -57,7 +58,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	private ConnectionInfo info;
 	private boolean idling = true;
 	
-	private char[] inputTmpBuffer = new char[1024];
+	private final byte[] cmdTmp = new byte[12];
 	
 	@Override
 	protected void onPreExecute() {
@@ -128,14 +129,16 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		
 		BufferedOutputStream bufferedOutput = null;
 		DataOutputStream dataOutput = null;
-		InputStreamReader inputReader = null;
+		InputStream rawInput = null;
+		DataInputStream dataInput = null;
 		try {
 			bufferedOutput = new BufferedOutputStream(socket.getOutputStream());
 			dataOutput = new DataOutputStream(bufferedOutput);
-			inputReader = new InputStreamReader(socket.getInputStream());
+			rawInput = socket.getInputStream();
+			dataInput = new DataInputStream(rawInput);
 		} catch (IOException e) {
 			Log.e(TAG, "Failed to initialise IO streams", e);
-			closeConnections(socket, inputReader, dataOutput, bufferedOutput);
+			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 			return true; // true means we want another connection
 		}
 		
@@ -166,7 +169,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
-			closeConnections(socket, inputReader, dataOutput, bufferedOutput);
+			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 			return true; // true means we want another connection
 		}
 		
@@ -199,16 +202,41 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				// Reset button press overrides
 				if(screenData != null) screenData.resetOverrides();
 				
-				if(inputReader.ready()) {
-					int bytes = inputReader.read(inputTmpBuffer);
-					if(bytes > 0) {
-						String st = String.valueOf(inputTmpBuffer, 0, bytes);
-						if(st.startsWith("<STOP>")) {
+				while (rawInput.available() > 0) {
+					int b = rawInput.read();
+					if (b < 0) break;
+					if (b == 'D' && rawInput.available() >= 3) {
+						byte[] sig = new byte[3];
+						dataInput.readFully(sig);
+						if (sig[0] == 'C' && sig[1] == 'M' && sig[2] == 'D') {
+							int cmd = dataInput.readInt();
+							if (cmd == 1) {
+								info.callbacks.onRumble(0, 0);
+								publishProgress(new Progress(STATE_WAITING, ""));
+								closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
+								return false;
+							} else if (cmd == 2) {
+								int large = dataInput.readUnsignedByte();
+								int small = dataInput.readUnsignedByte();
+								info.callbacks.onRumble(large, small);
+							}
+						}
+					} else if (b == '<') {
+						StringBuilder sb = new StringBuilder();
+						sb.append('<');
+						int ch;
+						while ((ch = rawInput.read()) >= 0 && ch != '\n' && sb.length() < 32) {
+							sb.append((char) ch);
+						}
+						String st = sb.toString();
+						if (st.startsWith("<STOP>")) {
+							info.callbacks.onRumble(0, 0);
 							publishProgress(new Progress(STATE_WAITING, ""));
-							closeConnections(socket, inputReader, dataOutput, bufferedOutput);
+							closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 							return false;
-						} else if(st.startsWith("<BINARY>"))
+						} else if (st.startsWith("<BINARY>")) {
 							sendBinary = true;
+						}
 					}
 				}
 				
@@ -221,7 +249,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				
 			} catch (IOException e) {
 				Log.w(TAG, "Lost connection with computer", e);
-				closeConnections(socket, inputReader, dataOutput, bufferedOutput);
+				closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 				publishProgress(new Progress(STATE_CONNECTION_LOST, ""));
 				return true; // true means we want another connection
 			}
@@ -238,7 +266,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		} catch(IOException e) {
 			Log.w(TAG, "Failed to send stop message to server", e);
 		}
-		closeConnections(socket, inputReader, dataOutput, bufferedOutput);
+		closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 		
 		return false;
 	}

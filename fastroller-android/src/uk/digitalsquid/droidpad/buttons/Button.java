@@ -27,6 +27,15 @@ public class Button extends Item {
 	public final int textSize;
 	
 	private boolean resetButton;
+	private boolean confirmBeforeSend = false;
+	private boolean longPressHold = false;
+	private boolean repeatMode = false;
+	private String xboxTarget = ""; // "", "A","B","X","Y","LB","RB","BACK","START","L3","R3","GUIDE","DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT","NONE"
+	private long pressStartMs = 0;
+	private boolean latchedHold = false;
+	private long lastRepeatToggleMs = 0;
+	private boolean repeatPhase = true;
+	private long lastConfirmTapMs = 0;
 	
 	protected boolean tmpSelected = false;
 	
@@ -70,28 +79,91 @@ public class Button extends Item {
 		return selected ? "1" : "0";
 	}
 
+	public boolean isConfirmBeforeSend() { return confirmBeforeSend; }
+	public Button setConfirmBeforeSend(boolean v) { this.confirmBeforeSend = v; return this; }
+	public boolean isLongPressHold() { return longPressHold; }
+	public Button setLongPressHold(boolean v) { this.longPressHold = v; return this; }
+	public boolean isRepeatMode() { return repeatMode; }
+	public Button setRepeatMode(boolean v) { this.repeatMode = v; return this; }
+	public String getXboxTarget() { return xboxTarget; }
+	public Button setXboxTarget(String target) {
+		this.xboxTarget = target != null ? target.trim().toUpperCase(java.util.Locale.US) : "";
+		return this;
+	}
+
+	public static int xboxTargetToCode(String target) {
+		if (target == null || target.length() == 0) return 0;
+		if (target.equals("A")) return 1;
+		if (target.equals("B")) return 2;
+		if (target.equals("X")) return 3;
+		if (target.equals("Y")) return 4;
+		if (target.equals("LB")) return 5;
+		if (target.equals("RB")) return 6;
+		if (target.equals("BACK")) return 7;
+		if (target.equals("START")) return 8;
+		if (target.equals("L3") || target.equals("LS")) return 9;
+		if (target.equals("R3") || target.equals("RS")) return 10;
+		if (target.equals("GUIDE")) return 11;
+		if (target.equals("DPAD_UP")) return 12;
+		if (target.equals("DPAD_DOWN")) return 13;
+		if (target.equals("DPAD_LEFT")) return 14;
+		if (target.equals("DPAD_RIGHT")) return 15;
+		if (target.equals("NONE")) return 16;
+		if (target.equals("STEER")) return 17;
+		return 0;
+	}
+
 	@Override
 	public void resetStickyLock() {
-		tmpSelected = false;
+		tmpSelected = latchedHold;
 	}
 
 	@Override
 	public void finaliseState() {
-		if(!selectedOverride) {
-			selected = tmpSelected;
-		} else {
+		if (selectedOverride) {
 			selected = true;
+		} else if (repeatMode && tmpSelected) {
+			long now = System.currentTimeMillis();
+			if (now - lastRepeatToggleMs >= 90) {
+				repeatPhase = !repeatPhase;
+				lastRepeatToggleMs = now;
+			}
+			selected = repeatPhase;
+		} else {
+			selected = tmpSelected || latchedHold;
 		}
 	}
 
 	@Override
 	public void onMouseOn(ScreenInfo info, float x, float y) {
+		long now = System.currentTimeMillis();
+		if (pressStartMs == 0) {
+			pressStartMs = now;
+			if (longPressHold && latchedHold) {
+				// Second tap releases latch
+				latchedHold = false;
+				tmpSelected = false;
+				return;
+			}
+			if (confirmBeforeSend) {
+				// Require double-tap within 900 ms
+				if (now - lastConfirmTapMs > 900) {
+					lastConfirmTapMs = now;
+					return;
+				}
+				lastConfirmTapMs = 0;
+			}
+		} else if (longPressHold && !latchedHold && (now - pressStartMs >= 450)) {
+			latchedHold = true;
+		}
 		tmpSelected = true;
 	}
 
 	@Override
 	public void onMouseOff() {
-		
+		pressStartMs = 0;
+		repeatPhase = true;
+		if (!longPressHold) latchedHold = false;
 	}
 
 	@Override
@@ -114,7 +186,7 @@ public class Button extends Item {
 
 	@Override
 	int getData2() {
-		return 0;
+		return xboxTargetToCode(xboxTarget);
 	}
 
 	@Override

@@ -24,6 +24,12 @@ public class Slider extends Item {
 	private float tmpAx, tmpAy;
 	private boolean pedal = false;
 	private boolean axesFloat = false;
+	private boolean autoReset = true;
+	private float autoResetPos = -1.0f; // -1.00 (bottom/0%) .. 0.00 (center) .. +1.00 (top/100%)
+	private int rotation = 0;           // 0, 90, 180, 270
+	private String axisTarget = "";     // legacy single-axis: "", "lt", "rt", "lx", "ly", "rx", "ry", "none"
+	private String axisXTarget = "";    // explicit X-axis target for X or Both sliders
+	private String axisYTarget = "";    // explicit Y-axis target for Y or Both sliders
 	private String label = "";
 
 	public Slider(int x, int y, int sx, int sy, Orientation type) {
@@ -46,12 +52,85 @@ public class Slider extends Item {
 	 */
 	public Slider setPedal(boolean pedal) {
 		this.pedal = pedal;
+		if (pedal && this.autoResetPos == 0.0f) {
+			this.autoResetPos = -1.0f;
+		} else if (!pedal && this.autoResetPos == -1.0f) {
+			this.autoResetPos = 0.0f;
+		}
 		return this;
 	}
 
 	public Slider setLabel(String label) {
 		this.label = label != null ? label : "";
 		return this;
+	}
+
+	public Slider setAutoReset(boolean autoReset, float autoResetPos) {
+		this.autoReset = autoReset;
+		this.autoResetPos = Math.max(-1f, Math.min(1f, autoResetPos));
+		return this;
+	}
+
+	public boolean isAutoReset() {
+		return autoReset;
+	}
+
+	public float getAutoResetPos() {
+		return autoResetPos;
+	}
+
+	public Slider setRotation(int rotation) {
+		this.rotation = ((rotation % 360) + 360) % 360;
+		return this;
+	}
+
+	public int getRotation() {
+		return rotation;
+	}
+
+	public Slider setAxisTarget(String axisTarget) {
+		this.axisTarget = axisTarget != null ? axisTarget : "";
+		if (type == Orientation.X && this.axisXTarget.length() == 0) {
+			this.axisXTarget = this.axisTarget;
+		} else if (type == Orientation.Y && this.axisYTarget.length() == 0) {
+			this.axisYTarget = this.axisTarget;
+		}
+		return this;
+	}
+
+	public String getAxisTarget() {
+		return axisTarget;
+	}
+
+	public Slider setAxisXTarget(String axisXTarget) {
+		this.axisXTarget = axisXTarget != null ? axisXTarget : "";
+		return this;
+	}
+
+	public String getAxisXTarget() {
+		return axisXTarget;
+	}
+
+	public Slider setAxisYTarget(String axisYTarget) {
+		this.axisYTarget = axisYTarget != null ? axisYTarget : "";
+		return this;
+	}
+
+	public String getAxisYTarget() {
+		return axisYTarget;
+	}
+
+	private static int axisTargetToCode(String target) {
+		if (target == null) return 0;
+		String t = target.trim().toLowerCase();
+		if (t.equals("lx")) return 1;
+		if (t.equals("ly")) return 2;
+		if (t.equals("rx")) return 3;
+		if (t.equals("ry")) return 4;
+		if (t.equals("lt")) return 5;
+		if (t.equals("rt")) return 6;
+		if (t.equals("none")) return 7;
+		return 0;
 	}
 
 	public String getLabel() {
@@ -159,10 +238,17 @@ public class Slider extends Item {
 
 	@Override
 	public void resetStickyLock() {
-		// Pedals ALWAYS spring immediately back to 0 on release!
-		if (pedal || !axesFloat) {
-			tmpAx = 0;
-			tmpAy = 0;
+		if (pedal) {
+			if (autoReset) {
+				float norm = (autoResetPos + 1f) * 0.5f;
+				int rest = Math.round(Math.max(0f, Math.min(1f, norm)) * SLIDER_TOT);
+				tmpAx = (type == Orientation.X) ? rest : 0;
+				tmpAy = (type == Orientation.Y) ? rest : 0;
+			}
+		} else if (autoReset && !axesFloat) {
+			int rest = Math.round(autoResetPos * SLIDER_TOT);
+			tmpAx = (type == Orientation.X) ? rest : 0;
+			tmpAy = (type == Orientation.Y) ? rest : 0;
 		}
 	}
 
@@ -213,11 +299,21 @@ public class Slider extends Item {
 
 	@Override
 	public void onMouseOff() {
-		if (pedal || !axesFloat) {
-			tmpAx = 0;
-			tmpAy = 0;
-			ax = 0;
-			ay = 0;
+		if (pedal) {
+			if (autoReset) {
+				float norm = (autoResetPos + 1f) * 0.5f;
+				int rest = Math.round(Math.max(0f, Math.min(1f, norm)) * SLIDER_TOT);
+				tmpAx = (type == Orientation.X) ? rest : 0;
+				tmpAy = (type == Orientation.Y) ? rest : 0;
+				ax = (int) tmpAx;
+				ay = (int) tmpAy;
+			}
+		} else if (autoReset && !axesFloat) {
+			int rest = Math.round(autoResetPos * SLIDER_TOT);
+			tmpAx = (type == Orientation.X) ? rest : 0;
+			tmpAy = (type == Orientation.Y) ? rest : 0;
+			ax = (int) tmpAx;
+			ay = (int) tmpAy;
 		}
 	}
 
@@ -251,6 +347,8 @@ public class Slider extends Item {
 
 	@Override
 	int getData3() {
-		return 0;
+		int xCode = axisTargetToCode(axisXTarget.length() > 0 ? axisXTarget : (type == Orientation.X ? axisTarget : ""));
+		int yCode = axisTargetToCode(axisYTarget.length() > 0 ? axisYTarget : (type == Orientation.Y ? axisTarget : ""));
+		return (xCode & 0xFF) | ((yCode & 0xFF) << 8);
 	}
 }

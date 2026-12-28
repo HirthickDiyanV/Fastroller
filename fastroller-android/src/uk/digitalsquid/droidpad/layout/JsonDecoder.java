@@ -99,12 +99,39 @@ public class JsonDecoder implements LogTag {
 			
 			Item component = null;
 			if(type.equals("button")) {
-				component = new Button(x, y, width, height, !gridSnap, text, textSize).setResetButton(isReset);
+				component = new Button(x, y, width, height, !gridSnap, text, textSize)
+						.setResetButton(isReset)
+						.setConfirmBeforeSend(item.optBoolean("confirm", false))
+						.setLongPressHold(item.optBoolean("longPress", false))
+						.setRepeatMode(item.optBoolean("repeat", false))
+						.setXboxTarget(item.optString("xbox", ""));
 			} else if(type.equals("toggle")) {
-				component = new ToggleButton(x, y, width, height, !gridSnap, text, textSize);
+				String xbox = item.optString("xbox", "");
+				if (xbox.length() == 0 && text.equalsIgnoreCase("STEER")) {
+					xbox = "STEER";
+				}
+				ToggleButton tb = new ToggleButton(x, y, width, height, !gridSnap, text, textSize);
+				tb.setXboxTarget(xbox);
+				if (xbox.equalsIgnoreCase("STEER")) {
+					tb.setInitialOn(true);
+				}
+				component = tb;
 			} else if(type.equals("slider")) {
 				boolean isPedal = item.optBoolean("pedal", false);
-				component = new Slider(x, y, width, height, !gridSnap, orientation).setPedal(isPedal).setLabel(item.optString("text", ""));
+				boolean autoReset = item.optBoolean("autoReset", true);
+				float autoResetPos = (float) item.optDouble("autoResetPos", isPedal ? -1.0 : 0.0);
+				int rotation = item.optInt("rotation", 0);
+				String axisTarget = item.optString("axis", "");
+				String axisXTarget = item.optString("axisX", "");
+				String axisYTarget = item.optString("axisY", "");
+				component = new Slider(x, y, width, height, !gridSnap, orientation)
+						.setPedal(isPedal)
+						.setAutoReset(autoReset, autoResetPos)
+						.setRotation(rotation)
+						.setAxisTarget(axisTarget)
+						.setAxisXTarget(axisXTarget)
+						.setAxisYTarget(axisYTarget)
+						.setLabel(item.optString("text", ""));
 			} else if(type.equals("panel")) {
 				component = new TouchPanel(x, y, width, height, !gridSnap, orientation);
 			}

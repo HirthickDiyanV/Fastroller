@@ -26,6 +26,12 @@ public class ToggleButton extends Button implements LogTag {
 		super(x, y, sx, sy, free, text, textSize);
 	}
 
+	public ToggleButton setInitialOn(boolean on) {
+		this.tmpSelected = on;
+		this.selected = on;
+		return this;
+	}
+
 	@Override
 	protected void drawInternal(Canvas c, RectF area, PointF centre, boolean landscape) {
 		float r = Math.min(20f, Math.min(area.width(), area.height()) * 0.35f);
