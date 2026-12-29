@@ -318,7 +318,7 @@ class LiveConfig:
     pointer_gy_br: float = -0.30
     pointer_pitch_tl: float = 0.30
     pointer_pitch_br: float = -0.30
-    pointer_smoothing: float = 0.35
+    pointer_smoothing: float = 0.65  # Stability [0=snappy .. 1=ultra-steady] for 1-Euro adaptive anti-jitter filter
     pointer_live_yaw: float = 0.0
     pointer_live_gx: float = 0.0
     pointer_live_gy: float = 0.0
@@ -327,7 +327,7 @@ class LiveConfig:
     # Slideshow Laser Pointer overlay settings & live state (reuses pointer calibration)
     laser_enabled: bool = True
     laser_color: str = "red"
-    laser_size: int = 24
+    laser_radius: int = 8
     laser_moves_cursor: bool = False
     laser_active: bool = False
     laser_abs_x: int = 32767
@@ -1280,6 +1280,42 @@ def map_pointer_to_abs(
     )
 
 
+def smooth_pointer_step(
+    prev: Optional[Tuple[float, float]],
+    tx: int,
+    ty: int,
+    stability: float,
+) -> Tuple[float, float]:
+    """
+    Adaptive 1-Euro-style anti-jitter filter with smooth micro-deadband.
+    - When holding steady on a target: kills hand tremor completely (rock-solid dot/cursor).
+    - When moving quickly across the screen: ramps alpha up for instant, snappy response.
+    stability: 0.0 (ultra snappy) .. 1.0 (ultra steady), default 0.65.
+    """
+    ftx, fty = float(tx), float(ty)
+    if prev is None:
+        return (ftx, fty)
+    st = clamp(float(stability), 0.0, 1.0)
+    dx = ftx - prev[0]
+    dy = fty - prev[1]
+    dist = math.hypot(dx, dy)
+    # Micro-deadband in virtual desktop units (0..65535): ~3.4px on 1080p at default 0.65
+    dead = st * 220.0
+    if dist <= dead or dist < 1e-6:
+        return prev
+    eff = dist - dead
+    ratio = eff / dist
+    # Speed-adaptive alpha: gentle when slow/still, snappy on deliberate sweeps
+    slow_alpha = 0.36 - st * 0.31   # 0.36 -> 0.05 (at 0.65: 0.158)
+    fast_alpha = 0.90 - st * 0.28   # 0.90 -> 0.62 (at 0.65: 0.718)
+    speed_t = clamp(eff / 2400.0, 0.0, 1.0)
+    alpha = slow_alpha + (fast_alpha - slow_alpha) * speed_t
+    return (
+        prev[0] + alpha * dx * ratio,
+        prev[1] + alpha * dy * ratio,
+    )
+
+
 def apply_steering_override(
     frame: FrameData,
     cfg: LiveConfig,
@@ -1616,14 +1652,7 @@ def run_session(
                     cfg.recenter_requested = False
 
                 tx, ty = map_pointer_to_abs(raw_yaw, raw_gx, raw_gy, cfg, yaw_offset=gyro_x_offset, gx_offset=gyro_px_offset, gy_offset=gyro_py_offset)
-                alpha = max(0.08, min(1.0, float(cfg.pointer_smoothing)))
-                if smooth_abs is None:
-                    smooth_abs = (float(tx), float(ty))
-                else:
-                    smooth_abs = (
-                        smooth_abs[0] + alpha * (tx - smooth_abs[0]),
-                        smooth_abs[1] + alpha * (ty - smooth_abs[1]),
-                    )
+                smooth_abs = smooth_pointer_step(smooth_abs, tx, ty, cfg.pointer_smoothing)
                 abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
                 abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))
                 wheel = 0
@@ -1680,14 +1709,7 @@ def run_session(
                         gx_offset=gyro_px_offset,
                         gy_offset=gyro_py_offset,
                     )
-                    alpha = max(0.08, min(1.0, float(cfg.pointer_smoothing)))
-                    if smooth_abs is None:
-                        smooth_abs = (float(tx), float(ty))
-                    else:
-                        smooth_abs = (
-                            smooth_abs[0] + alpha * (tx - smooth_abs[0]),
-                            smooth_abs[1] + alpha * (ty - smooth_abs[1]),
-                        )
+                    smooth_abs = smooth_pointer_step(smooth_abs, tx, ty, cfg.pointer_smoothing)
                     abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
                     abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))
                     cfg.laser_active = True

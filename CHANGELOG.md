@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 0y. Sleek Laser Radius & Adaptive Anti-Jitter Filter (v3.5.1)
+
+- **Customizable Laser Radius (`fastroller_gui.py`):**
+  - Replaced oversized `Laser Size (14–48 px, default 24)` (which drew a `~48 px` diameter dot) with **`Laser Radius (px)` (`4–30 px`, default `8 px`)** — tight outer halo (`radius`), bright ring (`0.58 × radius`), inner halo (`0.36 × radius`), and hot white core (`0.22 × radius`).
+- **1-Euro Adaptive Anti-Jitter Filter (`fastroller_pc.py` & `fastroller_gui.py`):**
+  - Added shared `smooth_pointer_step()` helper used by **both** `Mouse by pointing` (`MODE_ABSMOUSE`) and `Slideshow + Laser` (`MODE_SLIDE`).
+  - Combines a smooth micro-deadband (completely kills hand tremor while pointing still — 0 px jitter!) with speed-adaptive alpha ramping (instant, snappy tracking on deliberate sweeps).
+  - Exposed **`Pointer Stability %` (`0–100%`, default `65%`)** slider in the Controls tab; persisted per slot in `settings.json` (`laser_radius`, `pointer_stability`).
+- **Release artifacts (`Fastroller/releases/v3.5.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,670,887` bytes, SHA-256 `25C9B6E6E035501092D8720CFE49F33D5B307D36912C63514ECD2350EE559F25`)
+  - `Fastroller-Setup.exe` (`22,047,360` bytes, SHA-256 `21573FAE05278B831900673C50A3487BBE2015B2D06FD20F5CC5EF2E90BC8AA6`)
+  - `Fastroller.apk` (unchanged from `v3.5.0`, `980,645` bytes, SHA-256 `B5D23D5A49D734F028FC3DAE9FACB03D9E808782069897C64648CC7DB7E95BB9`)
+
 ## 0x. Slideshow Laser Pointer (Click-Through Overlay + Landscape Remote) (v3.5.0)
 
 - **Android (`Fastroller/fastroller-android`, `versionCode=235`, `3.5.0-fastroller`):**

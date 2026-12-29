@@ -277,10 +277,10 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             pointer_gy_br=float(src.get("pointer_gy_br", -0.30)),
             pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
             pointer_pitch_br=float(src.get("pointer_pitch_br", -0.30)),
-            pointer_smoothing=float(src.get("pointer_smoothing", 0.35)),
+            pointer_smoothing=float(src.get("pointer_stability", 0.65)),
             laser_enabled=bool(src.get("laser_enabled", saved.get("laser_enabled", True))),
             laser_color=str(src.get("laser_color", saved.get("laser_color", "red"))),
-            laser_size=int(src.get("laser_size", saved.get("laser_size", 24))),
+            laser_radius=max(4, min(36, int(src.get("laser_radius", saved.get("laser_radius", 8))))),
             laser_moves_cursor=bool(src.get("laser_moves_cursor", saved.get("laser_moves_cursor", False))),
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
             telemetry_port=int(saved.get("telemetry_port", 20777)),
@@ -334,10 +334,10 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "pointer_gy_br": round(c.pointer_gy_br, 5),
             "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
             "pointer_pitch_br": round(c.pointer_pitch_br, 5),
-            "pointer_smoothing": round(c.pointer_smoothing, 3),
+            "pointer_stability": round(c.pointer_smoothing, 3),
             "laser_enabled": bool(c.laser_enabled),
             "laser_color": str(c.laser_color),
-            "laser_size": int(c.laser_size),
+            "laser_radius": int(c.laser_radius),
             "laser_moves_cursor": bool(c.laser_moves_cursor),
         }
     return out
@@ -451,11 +451,11 @@ class LaserPointerOverlay:
         self._cur_style: Tuple[str, int] = ("", 0)
         self._win_size: int = 64
 
-    def _ensure_window(self, color: str, size: int) -> None:
-        size = max(12, min(56, int(size)))
+    def _ensure_window(self, color: str, radius: int) -> None:
+        radius = max(4, min(36, int(radius)))
         if color not in LASER_PALETTES:
             color = "red"
-        win_size = size * 2 + 16
+        win_size = radius * 2 + 8
         if self._win is None or not self._win.winfo_exists():
             win = tk.Toplevel(self.master)
             win.withdraw()
@@ -503,25 +503,25 @@ class LaserPointerOverlay:
             self._canvas = cv
             self._cur_style = ("", 0)
 
-        if self._cur_style != (color, size) and self._canvas is not None and self._win is not None:
+        if self._cur_style != (color, radius) and self._canvas is not None and self._win is not None:
             self._win_size = win_size
             self._canvas.config(width=win_size, height=win_size)
             self._canvas.delete("all")
             c_outer, c_mid, c_inner, c_core = LASER_PALETTES[color]
             cx = cy = win_size / 2.0
-            r_halo = size * 0.98
-            r_mid = size * 0.52
-            r_in = size * 0.30
-            r_core = max(2.0, size * 0.14)
-            # Soft outer glow halo + vibrant ring + bright inner glow + hot white core
+            r_halo = float(radius)
+            r_mid = max(2.0, radius * 0.58)
+            r_in = max(1.5, radius * 0.36)
+            r_core = max(1.2, radius * 0.22)
+            # Crisp laser dot: tight outer glow + vibrant ring + bright inner halo + hot white core
             self._canvas.create_oval(cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo, fill=c_outer, outline=c_mid, width=1)
             self._canvas.create_oval(cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid, fill=c_mid, outline="")
             self._canvas.create_oval(cx - r_in, cy - r_in, cx + r_in, cy + r_in, fill=c_inner, outline="")
             self._canvas.create_oval(cx - r_core, cy - r_core, cx + r_core, cy + r_core, fill=c_core, outline="")
-            self._cur_style = (color, size)
+            self._cur_style = (color, radius)
 
-    def show_at_abs(self, abs_x: int, abs_y: int, color: str = "red", size: int = 24) -> None:
-        self._ensure_window(color, size)
+    def show_at_abs(self, abs_x: int, abs_y: int, color: str = "red", radius: int = 8) -> None:
+        self._ensure_window(color, radius)
         if self._win is None:
             return
         try:
@@ -931,8 +931,10 @@ class FastrollerGUI(tk.Tk):
         cb_lcur = tk.Checkbutton(laser_opts, text="Also move cursor", variable=self.var_laser_cursor, command=self._sync_cfg, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9))
         cb_lcur.pack(side="left")
         add_tip(cb_lcur, "Off by default so only the glowing laser dot floats over your slides. Turn ON if you also want the Windows arrow cursor to follow.")
-        self.var_laser_size = tk.DoubleVar(value=float(self.live_cfg.laser_size))
-        self._add_slider(steer_card, "Laser Size (px)", self.var_laser_size, 14, 48, 2, "Diameter of the glowing laser dot overlay (default 24 px).")
+        self.var_laser_radius = tk.DoubleVar(value=float(self.live_cfg.laser_radius))
+        self._add_slider(steer_card, "Laser Radius (px)", self.var_laser_radius, 4, 30, 1, "Outer radius of the glowing laser dot in pixels (4 = pinpoint, 8 = default, 30 = large).")
+        self.var_ptr_stab = tk.DoubleVar(value=float(self.live_cfg.pointer_smoothing) * 100.0)
+        self._add_slider(steer_card, "Pointer Stability %", self.var_ptr_stab, 0, 100, 5, "Adaptive anti-jitter filter for BOTH Mouse by pointing & Slideshow Laser. Higher = steadier dot when pointing still, while staying snappy on fast sweeps.")
 
         # Right column: Telemetry + Live Xbox 360 Visualizer
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
@@ -1059,7 +1061,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.5.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.5.1", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1257,8 +1259,9 @@ class FastrollerGUI(tk.Tk):
             if hasattr(self, "var_laser_en"):
                 self.var_laser_en.set(sl.live_cfg.laser_enabled)
                 self.var_laser_color.set(LASER_LABEL_BY_COLOR.get(sl.live_cfg.laser_color, "Red"))
-                self.var_laser_size.set(float(sl.live_cfg.laser_size))
+                self.var_laser_radius.set(float(sl.live_cfg.laser_radius))
                 self.var_laser_cursor.set(sl.live_cfg.laser_moves_cursor)
+                self.var_ptr_stab.set(float(sl.live_cfg.pointer_smoothing) * 100.0)
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1412,8 +1415,9 @@ class FastrollerGUI(tk.Tk):
         if hasattr(self, "var_laser_en"):
             self.live_cfg.laser_enabled = self.var_laser_en.get()
             self.live_cfg.laser_color = LASER_COLOR_LABELS.get(self.var_laser_color.get(), "red")
-            self.live_cfg.laser_size = int(round(self.var_laser_size.get()))
+            self.live_cfg.laser_radius = int(round(self.var_laser_radius.get()))
             self.live_cfg.laser_moves_cursor = self.var_laser_cursor.get()
+            self.live_cfg.pointer_smoothing = float(self.var_ptr_stab.get()) / 100.0
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -1461,7 +1465,7 @@ class FastrollerGUI(tk.Tk):
                 active_cfg.laser_abs_x,
                 active_cfg.laser_abs_y,
                 color=active_cfg.laser_color,
-                size=active_cfg.laser_size,
+                radius=active_cfg.laser_radius,
             )
             self.after(16, self._laser_tick)
             return
@@ -1474,7 +1478,7 @@ class FastrollerGUI(tk.Tk):
                 px,
                 py,
                 color=self.live_cfg.laser_color,
-                size=self.live_cfg.laser_size,
+                radius=self.live_cfg.laser_radius,
             )
             self.after(16, self._laser_tick)
             return
