@@ -59,6 +59,21 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2v. Snappier Short Swipes & Live 1:1 Phone Layout Mirroring (v4.4.1)
+
+- **Snappier Short Horizontal Swipes (`DroidPad.java`):**
+  - Fast, short flicks now trigger the PowerPoint Push transition even when the finger lifts before full drag slop triggers (`swipeMinVelPx = 110dp/s`, `swipeMinFlingDistPx = 18dp`, `|dx| > |dy| * 1.25`).
+  - Lowered slow-drag commit threshold from `22%` to `16%` of screen width.
+- **Live 1:1 Phone Layout Mirroring — No Manual "Push" Button Needed (`Scanner.java`, `fastroller_pc.py`, `fastroller_gui.py`):**
+  - Android now uses `/sdcard/Android/data/uk.digitalsquid.fastroller/files/Custom layouts` as its canonical layout directory (automatically migrating any older files/folders from internal `getFilesDir()/Custom layouts/` once), so layouts created or installed on the phone are 100% visible on PC over ADB with their folders.
+  - Removed `"Push Current to This Phone (ADB)"` button and `"Push to THIS Phone (ADB)"` context menu entry in PC Layout Maker; replaced with live sync status (`Live-synced with <Phone>`).
+  - Creating folders, saving, duplicating, moving, deleting, or installing from Community on PC automatically mirrors straight to the connected phone (including `rm -f` / `mkdir -p` over ADB), plus a gentle 4s background poll only while the **Custom Layout Maker** tab is active (0% gameplay lag).
+- **Version Bump (`v4.4.1`):** PC `4.4.1`, Android `versionCode=260` / `4.4.1-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.4.1/` & root):**
+  - `Fastroller.exe` (`15,791,582` bytes, SHA-256 `68DAEC1A44A2FA3A0608F4043F634A42185E3DF2C9B876B8EFFBF4D1280D26CA`)
+  - `Fastroller-Setup.exe` (`22,192,059` bytes, SHA-256 `6A153BA49F47CAB13E9746858480B75E91AFAE5EE1750FC2C3DC375FC2E64D1F`)
+  - `Fastroller.apk` (`1,005,221` bytes, SHA-256 `B2A9A9518A5B70236A5A833F6116FBE41CB53060B1EBC439626DCA8D74283E97`, `versionCode=260`, `4.4.1-fastroller`)
+
 ## 2u. 6 Matching Themes, Auto Layout Sync & PowerPoint-Style Swipe (v4.4.0)
 
 - **6 Matching Themes + Instant PC Theme Switcher (`fastroller_gui.py`, `AppTheme.java`, `SettingsMenu.java`):**

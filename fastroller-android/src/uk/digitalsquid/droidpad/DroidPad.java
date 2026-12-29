@@ -314,7 +314,8 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		final android.view.ViewConfiguration vc = android.view.ViewConfiguration.get(this);
 		swipeTouchSlop = vc.getScaledTouchSlop();
 		final float density = getResources().getDisplayMetrics().density;
-		swipeMinVelPx = 220f * density;
+		swipeMinVelPx = 110f * density; // Snappy response for quick short flicks!
+		swipeMinFlingDistPx = 18f * density;
 		lastTabIndex = tabHost != null ? tabHost.getCurrentTab() : 0;
 		tabSwipeDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
 			@Override
@@ -322,17 +323,18 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				if (e1 == null || e2 == null || tabHost == null) return false;
 				float dx = e2.getX() - e1.getX();
 				float dy = e2.getY() - e1.getY();
-				if (Math.abs(velocityX) < swipeMinVelPx) return false;
-				if (Math.abs(dx) <= Math.abs(dy) * 1.45f) return false;
+				if (Math.abs(dx) < swipeMinFlingDistPx || Math.abs(velocityX) < swipeMinVelPx) return false;
+				if (Math.abs(dx) <= Math.abs(dy) * 1.25f) return false;
 				lastFlingVelX = velocityX;
+				lastFlingDx = dx;
 				return false; // Let ACTION_UP run the synchronized Push slide animation
 			}
 		});
 	}
 
 	private GestureDetector tabSwipeDetector;
-	private float swipeDownX = 0f, swipeDownY = 0f, swipeLastDx = 0f, lastFlingVelX = 0f;
-	private float swipeTouchSlop = 16f, swipeMinVelPx = 600f;
+	private float swipeDownX = 0f, swipeDownY = 0f, swipeLastDx = 0f, lastFlingVelX = 0f, lastFlingDx = 0f;
+	private float swipeTouchSlop = 16f, swipeMinVelPx = 300f, swipeMinFlingDistPx = 48f;
 	private boolean swipeDragging = false;
 	private boolean swipeTracking = false;
 	private boolean swipeAnimating = false;
@@ -447,19 +449,20 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			swipeDownY = ev.getY();
 			swipeLastDx = 0f;
 			lastFlingVelX = 0f;
+			lastFlingDx = 0f;
 			swipeDragging = false;
 			swipeTracking = true;
 		} else if (action == MotionEvent.ACTION_MOVE && swipeTracking) {
 			float dx = ev.getX() - swipeDownX;
 			float dy = ev.getY() - swipeDownY;
 			if (!swipeDragging) {
-				if (Math.abs(dx) > swipeTouchSlop && Math.abs(dx) > Math.abs(dy) * 1.45f) {
+				if (Math.abs(dx) > swipeTouchSlop && Math.abs(dx) > Math.abs(dy) * 1.35f) {
 					swipeDragging = true;
 					MotionEvent cancel = MotionEvent.obtain(ev);
 					cancel.setAction(MotionEvent.ACTION_CANCEL);
 					super.dispatchTouchEvent(cancel);
 					cancel.recycle();
-				} else if (Math.abs(dy) > swipeTouchSlop && Math.abs(dy) > Math.abs(dx)) {
+				} else if (Math.abs(dy) > swipeTouchSlop && Math.abs(dy) > Math.abs(dx) * 1.2f) {
 					swipeTracking = false;
 				}
 			}
@@ -476,17 +479,17 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		} else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && swipeTracking) {
 			swipeTracking = false;
+			int cur = tabHost.getCurrentTab();
+			int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
 			if (swipeDragging) {
 				swipeDragging = false;
 				View curV = tabHost.getCurrentView();
-				int cur = tabHost.getCurrentTab();
-				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
 				int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
 						? tabHost.getTabContentView().getWidth()
 						: getResources().getDisplayMetrics().widthPixels;
-				float thresh = w * 0.22f;
-				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeTouchSlop)) && cur < count - 1;
-				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeTouchSlop)) && cur > 0;
+				float thresh = w * 0.16f;
+				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeMinFlingDistPx)) && cur < count - 1;
+				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeMinFlingDistPx)) && cur > 0;
 				if (goNext) {
 					switchTabWithPush(cur + 1, swipeLastDx);
 				} else if (goPrev) {
@@ -500,6 +503,18 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 							.start();
 				}
 				return true;
+			} else if (action == MotionEvent.ACTION_UP && Math.abs(lastFlingVelX) >= swipeMinVelPx && Math.abs(lastFlingDx) >= swipeMinFlingDistPx) {
+				// Fast short flick that finished before drag slop triggered!
+				boolean goNext = lastFlingVelX < -swipeMinVelPx && lastFlingDx < 0 && cur < count - 1;
+				boolean goPrev = lastFlingVelX > swipeMinVelPx && lastFlingDx > 0 && cur > 0;
+				if (goNext || goPrev) {
+					MotionEvent cancel = MotionEvent.obtain(ev);
+					cancel.setAction(MotionEvent.ACTION_CANCEL);
+					super.dispatchTouchEvent(cancel);
+					cancel.recycle();
+					switchTabWithPush(goNext ? cur + 1 : cur - 1, 0f);
+					return true;
+				}
 			}
 		}
 		return super.dispatchTouchEvent(ev);

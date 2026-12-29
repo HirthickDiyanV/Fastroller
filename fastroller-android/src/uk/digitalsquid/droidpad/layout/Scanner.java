@@ -49,8 +49,74 @@ public class Scanner implements LogTag {
 	private List<Layout> mouseModes;
 	private List<Layout> slideshowModes;
 	
-		public static File getInternalLayoutDir(Context context) {
-		return new File(context.getFilesDir(), "Custom layouts");
+		private static boolean sMigratedInternal = false;
+
+	/**
+	 * Canonical layout directory — prefers app-specific external files dir so PC ADB
+	 * can mirror 100% of phone layouts & folders directly on Android 15 (no root needed!).
+	 * Automatically migrates any legacy internal files once, preserving folder structure.
+	 */
+	public static File getInternalLayoutDir(Context context) {
+		File internalDir = new File(context.getFilesDir(), "Custom layouts");
+		File extDir = context.getExternalFilesDir("Custom layouts");
+		if (extDir != null) {
+			if (!extDir.exists()) extDir.mkdirs();
+			if (!sMigratedInternal) {
+				sMigratedInternal = true;
+				try {
+					migrateRecursive(internalDir, extDir);
+				} catch (Exception e) {
+					Log.w(TAG, "Layout migration warning", e);
+				}
+			}
+			return extDir;
+		}
+		if (!internalDir.exists()) internalDir.mkdirs();
+		return internalDir;
+	}
+
+	private static void migrateRecursive(File srcDir, File dstDir) {
+		if (srcDir == null || !srcDir.exists() || !srcDir.isDirectory()) return;
+		File[] children = srcDir.listFiles();
+		if (children == null) return;
+		for (File src : children) {
+			File dst = new File(dstDir, src.getName());
+			if (src.isDirectory()) {
+				if (!dst.exists()) dst.mkdirs();
+				migrateRecursive(src, dst);
+				// Remove empty migrated directory
+				String[] rem = src.list();
+				if (rem != null && rem.length == 0) {
+					src.delete();
+				}
+				continue;
+			}
+			if (!src.isFile()) continue;
+			boolean needCopy = !dst.exists() || src.lastModified() > dst.lastModified() + 2000L;
+			if (needCopy) {
+				try {
+					File parent = dst.getParentFile();
+					if (parent != null && !parent.exists()) parent.mkdirs();
+					java.io.FileInputStream in = new java.io.FileInputStream(src);
+					java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
+					byte[] buf = new byte[8192];
+					int n;
+					while ((n = in.read(buf)) > 0) {
+						out.write(buf, 0, n);
+					}
+					in.close();
+					out.flush();
+					out.close();
+					dst.setLastModified(src.lastModified());
+				} catch (Exception e) {
+					Log.w(TAG, "Failed migrating layout " + src.getName(), e);
+					continue;
+				}
+			}
+			if (dst.exists() && dst.length() == src.length()) {
+				src.delete();
+			}
+		}
 	}
 
 	private void scanFolder(File folder) {

@@ -1470,6 +1470,7 @@ class FastrollerGUI(tk.Tk):
         tab_layout = tk.Frame(self.notebook, bg=BG)
         tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
+        self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
@@ -1483,6 +1484,7 @@ class FastrollerGUI(tk.Tk):
         self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
         self.notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed)
+        self.after(4000, self._lm_live_sync_tick)
 
     def _build_controller_tab(self, parent: tk.Frame) -> None:
         parent.columnconfigure(0, weight=5)
@@ -1852,12 +1854,42 @@ class FastrollerGUI(tk.Tk):
         self.comm_canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
 
+    def _lm_live_sync_tick(self) -> None:
+        if self._closing:
+            return
+        try:
+            if not self._in_tray:
+                cur = self.notebook.nametowidget(self.notebook.select())
+                if cur is self._tab_layout:
+                    dev = self._lm_phone_var.get() or "default"
+                    with self._state_lock:
+                        online = dev != "default" and self._adb_connected_map.get(dev) == "device"
+                    if online:
+                        self._schedule_auto_adb_sync(dev, force=False)
+                        if hasattr(self, "lbl_lm_sync_status"):
+                            self.lbl_lm_sync_status.config(text=f"● Live-synced with {self._phone_label(dev)}", fg=GREEN)
+                    elif hasattr(self, "lbl_lm_sync_status"):
+                        self.lbl_lm_sync_status.config(text="○ Offline — connect USB to auto-sync", fg=MUTED)
+        except Exception:
+            pass
+        self.after(4000, self._lm_live_sync_tick)
+
     def _on_notebook_tab_changed(self, _ev=None) -> None:
         try:
             cur = self.notebook.nametowidget(self.notebook.select())
         except Exception:
             return
-        if cur is self._tab_community and not self._community_loaded_once:
+        if cur is self._tab_layout:
+            dev = self._lm_phone_var.get() or "default"
+            with self._state_lock:
+                online = dev != "default" and self._adb_connected_map.get(dev) == "device"
+            if online:
+                self._schedule_auto_adb_sync(dev, force=True)
+                if hasattr(self, "lbl_lm_sync_status"):
+                    self.lbl_lm_sync_status.config(text=f"● Live-synced with {self._phone_label(dev)}", fg=GREEN)
+            elif hasattr(self, "lbl_lm_sync_status"):
+                self.lbl_lm_sync_status.config(text="○ Offline — connect USB to auto-sync", fg=MUTED)
+        elif cur is self._tab_community and not self._community_loaded_once:
             self._community_loaded_once = True
             self._community.load_saved_session()
             self._comm_update_auth_ui()
@@ -2049,10 +2081,14 @@ class FastrollerGUI(tk.Tk):
             with open(dest, "w", encoding="utf-8") as f:
                 json.dump(payload, f, indent=2)
             self._lm_refresh_phone_layouts()
+            dev = self._lm_phone_var.get() or "default"
+            if dev != "default" and self._adb_connected_map.get(dev) == "device":
+                self._schedule_auto_adb_sync(dev, force=True)
             lid = str(row.get("id", ""))
             if lid:
                 threading.Thread(target=lambda: self._community.increment_downloads(lid), daemon=True).start()
-            messagebox.showinfo("Installed", f"Saved '{payload['name']}' to your Phone Layout Panel:\n{dest}\n\nOpen Custom Layout Maker to preview, edit, or push to your phone!")
+            note = "Auto-syncing straight to your phone!" if (dev != "default" and self._adb_connected_map.get(dev) == "device") else "Connect your phone over USB to sync automatically."
+            messagebox.showinfo("Installed", f"Saved '{payload['name']}' to your Phone Layout Panel:\n{dest}\n\n{note}")
         except Exception as exc:
             messagebox.showerror("Install Failed", str(exc))
 
@@ -2283,23 +2319,23 @@ class FastrollerGUI(tk.Tk):
         self.lm_ctx_menu.add_command(label="Move to Folder...", command=self._lm_move_selected_to_folder)
         self.lm_ctx_menu.add_command(label="Duplicate in This Phone", command=self._lm_duplicate_selected_file)
         self.lm_ctx_menu.add_separator()
-        self.lm_ctx_menu.add_command(label="Push to THIS Phone (ADB)", command=self._lm_push_selected_file)
         self.lm_ctx_menu.add_command(label="Copy to Another Phone...", command=self._lm_copy_selected_to_other_phone)
         self.lm_ctx_menu.add_separator()
         self.lm_ctx_menu.add_command(label="Delete Layout", command=self._lm_delete_selected_file)
 
-        tk.Label(sidebar, text="Right-click: edit/move/push/copy", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 6))
+        tk.Label(sidebar, text="Right-click: edit/move/duplicate/delete", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(4, 6))
 
         sbtn1 = tk.Frame(sidebar, bg=PANEL)
         sbtn1.pack(fill="x", pady=(0, 3))
         tk.Button(sbtn1, text="+ Wheel", bg=CARD, fg=FG, relief="flat", pady=4, command=self._lm_new_racing_layout).pack(side="left", fill="x", expand=True, padx=(0, 2))
-        tk.Button(sbtn1, text="+ Fighting", bg=CARD, fg="#d4d4d8", relief="flat", pady=4, command=self._lm_new_fighting_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
+        tk.Button(sbtn1, text="+ Fighting", bg=CARD, fg=FG, relief="flat", pady=4, command=self._lm_new_fighting_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
         sbtn2 = tk.Frame(sidebar, bg=PANEL)
         sbtn2.pack(fill="x", pady=(0, 3))
         tk.Button(sbtn2, text="+ Xbox", bg=CARD, fg="#34d399", relief="flat", pady=4, command=self._lm_new_xbox_layout).pack(side="left", fill="x", expand=True, padx=(0, 2))
         tk.Button(sbtn2, text="+ PS5", bg=CARD, fg="#a5b4fc", relief="flat", pady=4, command=self._lm_new_ps5_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
-        tk.Button(sidebar, text="Save to Current Folder", bg=GREEN, fg=FG, relief="flat", pady=4, command=self._lm_save_to_phone_folder).pack(fill="x", pady=(0, 3))
-        tk.Button(sidebar, text="Push Current to This Phone (ADB)", bg=TEAL, fg=FG, relief="flat", pady=5, command=self._lm_save_and_push_current).pack(fill="x")
+        tk.Button(sidebar, text="Save Layout (Auto-Syncs)", bg=GREEN, fg=FG, relief="flat", pady=5, command=self._lm_save_to_phone_folder).pack(fill="x", pady=(0, 4))
+        self.lbl_lm_sync_status = tk.Label(sidebar, text="○ Offline — connect USB to auto-sync", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.lbl_lm_sync_status.pack(fill="x")
 
         # Right side: control palette + canvas
         right_pane = tk.Frame(body, bg=BG)
@@ -3474,6 +3510,10 @@ class FastrollerGUI(tk.Tk):
         os.makedirs(folder_path, exist_ok=True)
         self.lm_folder_filter.set(clean)
         self._lm_refresh_phone_layouts()
+        dev = self._lm_phone_var.get() or "default"
+        if dev != "default" and self._adb_connected_map.get(dev) == "device":
+            rdir = f"{PHONE_REMOTE_LAYOUT_DIR}/{clean}"
+            threading.Thread(target=lambda: fp.mkdir_remote_adb_dir(self.adb_path, dev, rdir), daemon=True).start()
 
     def _lm_active_folder_name(self) -> str:
         val = self.lm_folder_filter.get()
@@ -3735,11 +3775,19 @@ class FastrollerGUI(tk.Tk):
                 with open(dst_path, "w", encoding="utf-8") as fh:
                     json.dump(data, fh, indent=2)
                 if os.path.abspath(dst_path) != os.path.abspath(path):
+                    old_rel = os.path.relpath(path, base).replace("\\", "/")
                     os.remove(path)
+                    dev = self._lm_phone_var.get() or "default"
+                    if dev != "default" and self._adb_connected_map.get(dev) == "device":
+                        old_rem = f"{PHONE_REMOTE_LAYOUT_DIR}/{old_rel}"
+                        threading.Thread(target=lambda: fp.delete_remote_adb_path(self.adb_path, dev, old_rem), daemon=True).start()
                 if self._lm_current_file == path:
                     self._lm_current_file = dst_path
                     self._lm_current_folder = target_folder
                 self._lm_refresh_phone_layouts()
+                dev = self._lm_phone_var.get() or "default"
+                if dev != "default" and self._adb_connected_map.get(dev) == "device":
+                    self._schedule_auto_adb_sync(dev, force=True)
             except Exception as exc:
                 messagebox.showerror("Move Failed", str(exc))
             dlg.destroy()
@@ -3806,6 +3854,9 @@ class FastrollerGUI(tk.Tk):
             with open(target, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             self._lm_refresh_phone_layouts()
+            dev = self._lm_phone_var.get() or "default"
+            if dev != "default" and self._adb_connected_map.get(dev) == "device":
+                self._schedule_auto_adb_sync(dev, force=True)
         except Exception as exc:
             messagebox.showerror("Duplicate Failed", str(exc))
 
@@ -3859,10 +3910,16 @@ class FastrollerGUI(tk.Tk):
         if not messagebox.askyesno("Delete Layout", f"Delete '{os.path.basename(path)}' from {self._phone_label(self._lm_phone_var.get())}?"):
             return
         try:
+            dev = self._lm_phone_var.get() or "default"
+            base = self._lm_phone_dir(dev)
+            rel = os.path.relpath(path, base).replace("\\", "/")
             os.remove(path)
             if self._lm_current_file == path:
                 self._lm_current_file = None
             self._lm_refresh_phone_layouts()
+            if dev != "default" and self._adb_connected_map.get(dev) == "device":
+                rem = f"{PHONE_REMOTE_LAYOUT_DIR}/{rel}"
+                threading.Thread(target=lambda: fp.delete_remote_adb_path(self.adb_path, dev, rem), daemon=True).start()
         except Exception as exc:
             messagebox.showerror("Delete Failed", str(exc))
 

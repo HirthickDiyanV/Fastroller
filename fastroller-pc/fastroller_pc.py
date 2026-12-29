@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.4.0"
+APP_VERSION = "4.4.1"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1345,13 +1345,41 @@ def push_file_to_device(adb_path: Optional[str], serial: str, local_path: str, r
         return False, f"ADB push error:\n{exc}"
 
 
+def delete_remote_adb_path(adb_path: Optional[str], serial: str, remote_path: str) -> bool:
+    """Remove a single synced layout file from the phone over USB ADB."""
+    if not adb_path or not serial or serial == "default" or not remote_path:
+        return False
+    kwargs = {"capture_output": True, "text": True, "timeout": 8}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        res = subprocess.run([adb_path, "-s", serial, "shell", f'rm -f "{remote_path}"'], **kwargs)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
+def mkdir_remote_adb_dir(adb_path: Optional[str], serial: str, remote_dir: str) -> bool:
+    """Create a layout folder on the phone over USB ADB so empty folders mirror 1:1."""
+    if not adb_path or not serial or serial == "default" or not remote_dir:
+        return False
+    kwargs = {"capture_output": True, "text": True, "timeout": 8}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        res = subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{remote_dir}"'], **kwargs)
+        return res.returncode == 0
+    except Exception:
+        return False
+
+
 def sync_layouts_with_adb(
     adb_path: Optional[str],
     serial: str,
     local_dir: str,
     remote_dir: str,
 ) -> Tuple[int, int, str]:
-    """Two-way newest-wins sync of .json/.xml layouts between PC and USB ADB phone.
+    """Two-way newest-wins sync of .json/.xml layouts AND folders between PC and USB ADB phone.
 
     Runs strictly off the gameplay hot path (0% runtime lag). Skips unchanged files.
     """
@@ -1366,6 +1394,24 @@ def sync_layouts_with_adb(
         subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{remote_base}"'], **kwargs)
     except Exception:
         return 0, 0, "adb mkdir failed"
+
+    # 0. Mirror remote folders (including empty ones) so PC Layout Maker shows folders identically
+    folders_changed = 0
+    try:
+        res_d = subprocess.run([adb_path, "-s", serial, "shell", f'find "{remote_base}" -mindepth 1 -type d'], **kwargs)
+        for line in (res_d.stdout or "").splitlines():
+            full_d = line.strip()
+            if not full_d.startswith(remote_base + "/"):
+                continue
+            rel_d = full_d[len(remote_base) + 1 :].replace("\\", "/")
+            if not rel_d or ".." in rel_d.split("/"):
+                continue
+            ld = os.path.join(local_dir, *rel_d.split("/"))
+            if not os.path.isdir(ld):
+                os.makedirs(ld, exist_ok=True)
+                folders_changed += 1
+    except Exception:
+        pass
 
     # 1. Scan remote files in ONE adb shell call (size, mtime, path)
     remote_files: Dict[str, Tuple[int, float]] = {}
@@ -1460,7 +1506,7 @@ def sync_layouts_with_adb(
             except Exception:
                 pass
 
-    return pushed, pulled, f"Synced (pushed {pushed}, pulled {pulled})"
+    return pushed, pulled + folders_changed, f"Synced (pushed {pushed}, pulled {pulled})"
 
 
 def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3141, serial: Optional[str] = None) -> Optional[str]:
