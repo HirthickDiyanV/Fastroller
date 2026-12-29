@@ -37,6 +37,8 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	private final android.graphics.RectF tmpRect = new android.graphics.RectF();
 	private float lastBgW = -1, lastBgH = -1;
 	private ScreenInfo tmpScreenInfo = new ScreenInfo();
+	/** Captured pedal sliders indexed by pointerId so sliding above 100% keeps full throttle locked! */
+	private final Item[] capturedPedals = new Item[16];
 
 	public ButtonView(Context context, AttributeSet attrib) {
 		super(context, attrib);
@@ -177,15 +179,46 @@ public class ButtonView extends View implements LogTag, UICallbacks
 			}
 		}
 
+		if (actionCode == MotionEvent.ACTION_DOWN || actionCode == MotionEvent.ACTION_POINTER_DOWN) {
+			int downPid = event.getPointerId(actionIndex);
+			if (downPid >= 0 && downPid < capturedPedals.length) {
+				float dx = event.getX(actionIndex) / scale;
+				float dy = event.getY(actionIndex) / scale;
+				capturedPedals[downPid] = null;
+				for (Item item : layout) {
+					if (item instanceof Slider && ((Slider) item).isPedal() && item.pointIsInArea(tmpScreenInfo, dx, dy)) {
+						capturedPedals[downPid] = item;
+						break;
+					}
+				}
+			}
+		}
+
 		if (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP) {
+			int upPid = event.getPointerId(actionIndex);
+			if (upPid >= 0 && upPid < capturedPedals.length && capturedPedals[upPid] != null) {
+				capturedPedals[upPid].onMouseOff();
+				capturedPedals[upPid].resetStickyLock();
+				capturedPedals[upPid] = null;
+			}
 			processPoint(event.getX(actionIndex), event.getY(actionIndex), true);
+		} else if (actionCode == MotionEvent.ACTION_CANCEL) {
+			for (int k = 0; k < capturedPedals.length; k++) {
+				capturedPedals[k] = null;
+			}
 		}
 
 		resetItemSticky();
 		if (actionCode != MotionEvent.ACTION_CANCEL) {
 			for (int i = 0; i < event.getPointerCount(); i++) {
 				if (i == skipIdx) continue;
-				processPoint(event.getX(i), event.getY(i), false);
+				int pid = event.getPointerId(i);
+				Item cap = (pid >= 0 && pid < capturedPedals.length) ? capturedPedals[pid] : null;
+				if (cap != null) {
+					cap.onMouseOn(tmpScreenInfo, event.getX(i) / scale, event.getY(i) / scale);
+				} else {
+					processPoint(event.getX(i), event.getY(i), false);
+				}
 			}
 		}
 		

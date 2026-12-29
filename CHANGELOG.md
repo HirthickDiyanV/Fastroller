@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1f. Pedal 100% Top Hold Cushion & Pointer Capture (v3.8.0)
+
+- **Pedal Comfort Zones (`Slider.java`):**
+  - Added a **top `16%` full-throttle hold zone** (`PEDAL_TOP_HOLD = 0.16f`) so resting your thumb comfortably below the screen edge locks cleanly at **`100%` (`MAX`)** instead of getting stuck at `98%`.
+  - Added a **bottom `6%` rest zone** (`PEDAL_BOTTOM_DEAD = 0.06f`) for clean `0%` off-throttle/brake rest.
+  - Middle **`78%`** gives smooth full-resolution `0% → 100%` modulation.
+  - Draws a crisp **`MAX` / `100%` threshold marker line** and lights up the entire top hold cushion when locked at `100%` (works for both vertical `Y` and horizontal `X` pedals).
+- **Multi-Touch Pedal Pointer Capture (`ButtonView.java`):**
+  - Tracks each active pedal by `pointerId` so sliding past the top edge or slightly outside the pedal box **keeps `100%` throttle locked** until you lift your thumb — and still snaps instantaneously back to `0%` on release or cancel.
+- **Release artifacts (`Fastroller/releases/v3.8.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`984,741` bytes, SHA-256 `A1515BCC4B1723B4DDEAA8DFD2D2C191683769D1CC58533115BDFCBB7FE95EC1`, `uk.digitalsquid.fastroller`, `versionCode=237`, `3.8.0-fastroller`)
+  - `Fastroller-Setup.exe` (`22,094,645` bytes, SHA-256 `4BF5F5E00DE34794FD1E20AE78323F7D60158FFAB7631B3540D8DB73F590F6BB`)
+  - `Fastroller.exe` (unchanged from `v3.7.3`, `15,713,955` bytes, SHA-256 `4786CFC1B56D1F0E4A7DCACBFEEFA195D880DEEB09C3387DF40D3AB70DF78F23`)
+
 ## 1e. Single-Instance Guard & Focus Existing Window (v3.7.3)
 
 - **Single-Instance Mutex + IPC Wakeup (`fastroller_gui.py`):**
