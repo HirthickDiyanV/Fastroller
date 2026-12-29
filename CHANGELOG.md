@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2e. Fix Android "Install Unknown Apps" Loop (v4.1.4)
+
+- **Fixed infinite "Allow App Installs" loop on Android 15 / Xiaomi HyperOS (`AppUpdater.java`):**
+  - Confirmed via ADB that `REQUEST_INSTALL_PACKAGES: allow` was already granted on the device, yet `PackageManager.canRequestPackageInstalls()` returned `false` with `targetSdkVersion=25` (checking `Settings.Global.install_non_market_apps`, which is `null` on Android 15).
+  - Removed the blocking pre-flight `canRequestPackageInstalls()` gate and now launches Android's native Package Installer `Intent(ACTION_VIEW)` directly (without `FLAG_ACTIVITY_NEW_TASK`), falling back to an "Open Settings" dialog only on `SecurityException`.
+- **Enhanced `UpdateFileProvider.query()` (`UpdateFileProvider.java`):** Returns a `MatrixCursor` with `OpenableColumns.DISPLAY_NAME` and `OpenableColumns.SIZE` so Android 15 / HyperOS package installers read APK metadata cleanly.
+- **Version Bump (`v4.1.4`):** Bumped Android `versionCode=243` / `versionName="4.1.4-fastroller"` and PC `APP_VERSION` / `Fastroller-Setup.iss` to **`4.1.4`**.
+- **Release artifacts (`Fastroller/releases/v4.1.4/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `CB5F1B39A1DAED165E0C31BC7C17B19AEB1046A6DA30165B126C812EFB0AA146`, `versionCode=243`, `4.1.4-fastroller`)
+  - `Fastroller.exe` (`15,722,944` bytes, SHA-256 `CCDF07D541C65BD9C14EED351D849F75241E4D56D5F5FDF290C71E8B2E3419B0`)
+  - `Fastroller-Setup.exe` (`22,108,796` bytes, SHA-256 `37CEC96F46337B2CBF9704C3A196EC7E67B992882D34A6AE2785EAC14E8CA58D`)
+
 ## 2d. Fix PyInstaller `_MEIPASS2` DLL Error on Auto-Update Relaunch (v4.1.3)
 
 - **Fixed `Failed to load Python DLL '...\_MEI...\python315.dll'` after silent auto-update (`fastroller_gui.py`):**

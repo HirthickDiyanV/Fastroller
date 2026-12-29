@@ -8,8 +8,10 @@ import java.io.FileNotFoundException;
 import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 
 /**
  * Minimal zero-dependency ContentProvider to share the downloaded update APK
@@ -56,7 +58,24 @@ public class UpdateFileProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-        return null;
+        if (uri == null || !("/" + FILE_NAME).equals(uri.getPath())) {
+            return null;
+        }
+        File f = getUpdateFile(getContext());
+        String[] cols = (projection != null && projection.length > 0)
+                ? projection
+                : new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE };
+        Object[] row = new Object[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            if (OpenableColumns.DISPLAY_NAME.equals(cols[i])) {
+                row[i] = FILE_NAME;
+            } else if (OpenableColumns.SIZE.equals(cols[i])) {
+                row[i] = f.exists() ? Long.valueOf(f.length()) : Long.valueOf(0L);
+            }
+        }
+        MatrixCursor mc = new MatrixCursor(cols, 1);
+        mc.addRow(row);
+        return mc;
     }
 
     @Override

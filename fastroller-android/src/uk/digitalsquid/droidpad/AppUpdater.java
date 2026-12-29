@@ -7,7 +7,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
@@ -322,51 +321,48 @@ public class AppUpdater {
         }).start();
     }
 
-    private static boolean canInstallUnknownApps(Context ctx) {
-        if (Build.VERSION.SDK_INT < 26) return true;
-        try {
-            Method m = ctx.getPackageManager().getClass().getMethod("canRequestPackageInstalls");
-            return Boolean.TRUE.equals(m.invoke(ctx.getPackageManager()));
-        } catch (Throwable ignored) {
-            return true;
-        }
-    }
-
     private static void launchInstaller(final Activity activity, File apkFile) {
         if (activity.isFinishing()) return;
-        if (!canInstallUnknownApps(activity)) {
-            new AlertDialog.Builder(activity)
-                    .setTitle("Allow App Installs")
-                    .setMessage("To install updates directly on your phone, enable 'Install unknown apps' for Fastroller, then come back and tap 'Check for updates now'.")
-                    .setPositiveButton("Open Settings", new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            try {
-                                Intent i = new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES",
-                                        Uri.parse("package:" + activity.getPackageName()));
-                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                activity.startActivity(i);
-                            } catch (Exception e) {
-                                try {
-                                    activity.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
-                                } catch (Exception ignored) { }
-                            }
-                        }
-                    })
-                    .setNegativeButton("Cancel", null)
-                    .show();
-            return;
-        }
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             Uri uri = Build.VERSION.SDK_INT >= 24
                     ? UpdateFileProvider.getUpdateUri(activity)
                     : Uri.fromFile(apkFile);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // NOTE: Do NOT pre-block on PackageManager.canRequestPackageInstalls()!
+            // With targetSdkVersion=25 on Android 8-15 (especially Xiaomi HyperOS),
+            // canRequestPackageInstalls() can return false even when REQUEST_INSTALL_PACKAGES
+            // is already set to 'allow', trapping the user in an infinite Settings loop.
+            // Android's native Package Installer performs the real check and handles prompts.
             activity.startActivity(intent);
+        } catch (SecurityException se) {
+            showUnknownSourcesDialog(activity);
         } catch (Exception e) {
             Toast.makeText(activity, "Could not open installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private static void showUnknownSourcesDialog(final Activity activity) {
+        if (activity.isFinishing()) return;
+        new AlertDialog.Builder(activity)
+                .setTitle("Allow App Installs")
+                .setMessage("To install updates directly on your phone, enable 'Install unknown apps' for Fastroller, then return and tap 'Check for updates now'.")
+                .setPositiveButton("Open Settings", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            Intent i = new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES",
+                                    Uri.parse("package:" + activity.getPackageName()));
+                            activity.startActivity(i);
+                        } catch (Exception e) {
+                            try {
+                                activity.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+                            } catch (Exception ignored) { }
+                        }
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 }
