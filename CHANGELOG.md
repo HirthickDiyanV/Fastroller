@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2y. Full-Width Labeled Previews (PC + Web Hub) & True DPI Calibration Resolution (v4.4.4)
+
+- **Full-width labeled Community previews on PC & Web Hub (`fastroller_gui.py`, `community/hub/app.js`, `styles.css`):**
+  - **PC:** Upgraded Community cards to a full-width responsive canvas (`height=200`, redraws on resize & theme switch) showing real button names, joystick crosshairs + `LS`/`RS`, pedal tracks + labels, `TOUCHPAD`, `RPM` LED dots, and `HUD` labels.
+  - **Web Hub:** Upgraded `renderPreviewSvg()` to crisp vector `480×270` (or `270×480` portrait) SVG matching the PC & Android Soft Dark palette with real button names, crosshairs, pedal tracks, and `RPM` LEDs; deployed live to `gh-pages` (`6970ff4`).
+- **Pointer calibration true physical resolution (`fastroller_gui.py`):**
+  - Fixed Windows DPI scaling reporting wrong logical resolution (e.g. `1536×864` at 125% DPI instead of `1920×1080`) by querying `EnumDisplaySettingsW(None, -1, ...)` for the real monitor resolution (`Screen: 1920×1080 (125% DPI)`).
+- **Version Bump (`v4.4.4`):** PC `4.4.4`, Android `versionCode=265` / `4.4.4-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.4.4/` & root):**
+  - `Fastroller.exe` (`15,799,284` bytes, SHA-256 `A55D8BD431CD86376E23698180034C96671BD310561086FABCA39493E0FF1C3E`)
+  - `Fastroller-Setup.exe` (`22,203,916` bytes, SHA-256 `59721C7A64F6EE4036BE4B9B03FC6B0241DF620008FF65E69C6B3E696D96BFD8`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `509C7DA35062A655A5DB8F02C87689FB287323D343300E77FDABF071B57A29EA`, `versionCode=265`, `4.4.4-fastroller`)
+
 ## 2x. Android Community Layout Previews & README Refresh (v4.4.3)
 
 - **Android Community layout preview thumbnails (`CommunityActivity.java`):**

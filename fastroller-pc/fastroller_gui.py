@@ -1460,6 +1460,11 @@ class FastrollerGUI(tk.Tk):
         self._update_player_bar()
         if hasattr(self, "_lm_tool_btns") and self._lm_tool_btns:
             self._lm_refresh_tool_buttons()
+        if hasattr(self, "_comm_rows") and self._comm_rows and hasattr(self, "comm_inner"):
+            try:
+                self._comm_render_cards()
+            except Exception:
+                pass
         if hasattr(self, "lm_canvas"):
             try:
                 self._lm_redraw()
@@ -2075,27 +2080,93 @@ class FastrollerGUI(tk.Tk):
         self._comm_render_cards()
 
     def _comm_draw_preview(self, canvas: tk.Canvas, payload: dict) -> None:
+        canvas.delete("all")
+        cw = int(canvas.winfo_width())
+        ch = int(canvas.winfo_height())
+        if cw < 40:
+            cw = int(float(canvas.cget("width") or 460))
+        if ch < 40:
+            ch = int(float(canvas.cget("height") or 190))
+
+        frame_bg = _THEME["bar_bg"]
+        screen_fill = _THEME["bg"]
+        item_fill = _THEME["panel"]
+        border_soft = _THEME["border"]
+        border_strong = _THEME["well_rim"]
+        fg_col = _THEME["fg"]
+        muted_col = _THEME["muted"]
+
+        canvas.config(bg=frame_bg)
         horiz = payload.get("horizontal", True) is not False
-        w, h = 156, 88
-        if not horiz:
-            w, h = 50, 88
-        ox = (160 - w) / 2
-        oy = (92 - h) / 2
-        canvas.create_rectangle(ox, oy, ox + w, oy + h, fill="#09090b", outline="#3f3f46")
+        pad = 8.0
+        max_w = max(20.0, cw - pad * 2.0)
+        max_h = max(20.0, ch - pad * 2.0)
+        ratio = (16.0 / 9.0) if horiz else (9.0 / 16.0)
+        if max_w / max_h > ratio:
+            sh = max_h
+            sw = sh * ratio
+        else:
+            sw = max_w
+            sh = sw / ratio
+        ox = (cw - sw) * 0.5
+        oy = (ch - sh) * 0.5
+
+        canvas.create_rectangle(ox, oy, ox + sw, oy + sh, fill=screen_fill, outline=border_strong, width=1.5)
+
+        def draw_lbl(txt: str, cx: float, cy: float, mw: float, mh: float, col: str) -> None:
+            s = str(txt or "").strip()
+            if not s:
+                return
+            fsz = int(max(6, min(11, round(mh * 0.34))))
+            max_chars = max(1, int(mw / max(4.5, fsz * 0.68)))
+            if len(s) > max_chars:
+                s = s[:max_chars]
+            canvas.create_text(cx, cy, text=s, fill=col, font=("Segoe UI", fsz, "bold"))
+
         for it in (payload.get("items") or []):
             try:
-                x = ox + float(it.get("x", 0)) * w
-                y = oy + float(it.get("y", 0)) * h
-                iw = max(3, float(it.get("width", 0.1)) * w)
-                ih = max(3, float(it.get("height", 0.12)) * h)
+                x = ox + float(it.get("x", 0)) * sw
+                y = oy + float(it.get("y", 0)) * sh
+                iw = max(6.0, float(it.get("width", 0.1)) * sw)
+                ih = max(6.0, float(it.get("height", 0.12)) * sh)
                 t = str(it.get("type", ""))
-                if t == "slider" and not it.get("pedal") and it.get("orientation") == "both":
+                pedal = bool(it.get("pedal", False))
+                ori = str(it.get("orientation", "both"))
+                lbl = str(it.get("text", "") or "").strip() or str(it.get("xbox", "") or "").strip()
+                cx, cy = x + iw * 0.5, y + ih * 0.5
+
+                if t == "slider" and not pedal and ori == "both":
                     r = min(iw, ih) * 0.45
-                    cx, cy = x + iw / 2, y + ih / 2
-                    canvas.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#18181b", outline="#e4e4e7")
+                    canvas.create_oval(cx - r, cy - r, cx + r, cy + r, fill=item_fill, outline=fg_col, width=1.4)
+                    canvas.create_line(cx - r * 0.72, cy, cx + r * 0.72, cy, fill=border_soft)
+                    canvas.create_line(cx, cy - r * 0.72, cx, cy + r * 0.72, fill=border_soft)
+                    kr = max(4.0, r * 0.30)
+                    canvas.create_oval(cx - kr, cy - kr, cx + kr, cy + kr, fill=muted_col, outline="")
+                    ax = str(it.get("axisX", "")).upper()
+                    if ax in ("LX", "RX"):
+                        draw_lbl("LS" if ax == "LX" else "RS", cx, cy, kr * 2.2, kr * 1.8, screen_fill)
+                elif t == "panel":
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill=item_fill, outline=fg_col, width=1.2)
+                    draw_lbl(lbl or "TOUCHPAD", cx, cy, iw - 4, ih - 4, muted_col)
+                elif t == "hud_rpm":
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill=item_fill, outline=border_soft)
+                    dots = 10
+                    step = iw / dots
+                    dr = max(1.5, min(ih * 0.36, step * 0.30))
+                    for k in range(dots):
+                        col = GREEN if k < 4 else (RED if k < 8 else fg_col)
+                        dx = x + step * (k + 0.5)
+                        canvas.create_oval(dx - dr, cy - dr, dx + dr, cy + dr, fill=col, outline="")
+                elif t.startswith("hud_"):
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill=item_fill, outline=muted_col, width=1)
+                    draw_lbl(lbl or "HUD", cx, cy, iw - 2, ih - 2, muted_col)
+                elif pedal:
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill=item_fill, outline=fg_col, width=1.4)
+                    canvas.create_rectangle(cx - 2.5, y + ih * 0.16, cx + 2.5, y + ih * 0.86, fill=border_strong, outline="")
+                    draw_lbl(lbl or "PEDAL", cx, cy, iw - 4, ih * 0.34, fg_col)
                 else:
-                    col = "#e4e4e7" if it.get("pedal") else "#a1a1aa"
-                    canvas.create_rectangle(x, y, x + iw, y + ih, fill="#18181b", outline=col)
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill=item_fill, outline=fg_col if t == "toggle" else muted_col, width=1.4 if t == "toggle" else 1.0)
+                    draw_lbl(lbl, cx, cy, iw - 3, ih - 2, fg_col)
             except Exception:
                 continue
 
@@ -2123,32 +2194,40 @@ class FastrollerGUI(tk.Tk):
             return
 
         for row in self._comm_rows:
-            card = tk.Frame(self.comm_inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
-            card.pack(fill="x", padx=4, pady=4)
+            card = tk.Frame(self.comm_inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=10)
+            card.pack(fill="x", padx=4, pady=6)
             self._attach_card_hover(card)
-            self._install_hover_polish(card)
-            pv = tk.Canvas(card, width=160, height=92, bg="#101013", highlightthickness=0)
-            pv.pack(side="left", padx=(0, 12))
-            payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
-            self._comm_draw_preview(pv, payload)
 
-            mid = tk.Frame(card, bg=PANEL)
+            # Header row: Name + meta + actions
+            top = tk.Frame(card, bg=PANEL)
+            top.pack(fill="x")
+            mid = tk.Frame(top, bg=PANEL)
             mid.pack(side="left", fill="both", expand=True)
             tk.Label(mid, text=str(row.get("name", "Untitled")), bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"), anchor="w").pack(fill="x")
             meta_txt = f"{row.get('game_tag', 'Other')}  ·  {'Landscape' if row.get('horizontal', True) else 'Portrait'}  ·  by {row.get('author_name', 'Player')}  ·  ♥ {row.get('likes_count', 0)}  ↓ {row.get('downloads', 0)}"
-            tk.Label(mid, text=meta_txt, bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", pady=(1, 4))
-            tk.Label(mid, text=str(row.get("description") or "No description provided."), bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=540).pack(fill="x")
+            tk.Label(mid, text=meta_txt, bg=PANEL, fg=MUTED, font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", pady=(1, 2))
+            desc_s = str(row.get("description") or "").strip()
+            if desc_s:
+                tk.Label(mid, text=desc_s, bg=PANEL, fg=FG, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=600).pack(fill="x")
 
-            right = tk.Frame(card, bg=PANEL)
+            right = tk.Frame(top, bg=PANEL)
             right.pack(side="right", padx=(10, 0))
             lid = str(row.get("id", ""))
-            tk.Button(right, text="Install", bg="#0f766e", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=12, pady=4, cursor="hand2", command=lambda r=row: self._comm_install(r)).pack(fill="x", pady=2)
+            tk.Button(right, text="Install", bg=TEAL, fg="#ffffff", relief="flat", bd=0, font=("Segoe UI", 9, "bold"), padx=14, pady=5, cursor="hand2", command=lambda r=row: self._comm_install(r)).pack(side="left", padx=2)
             liked = lid in self._comm_likes
-            tk.Button(right, text="♥ Liked" if liked else "♡ Like", bg=CARD, fg="#fde68a" if liked else FG, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda i=lid, lk=liked: self._comm_toggle_like(i, lk)).pack(fill="x", pady=2)
+            tk.Button(right, text="♥ Liked" if liked else "♡ Like", bg=CARD, fg="#fde68a" if liked else FG, relief="flat", bd=0, padx=10, pady=5, cursor="hand2", command=lambda i=lid, lk=liked: self._comm_toggle_like(i, lk)).pack(side="left", padx=2)
             if self._community.is_signed_in() and str(row.get("author_id", "")) == self._community.user_id:
-                tk.Button(right, text="Delete", bg=CARD, fg=RED, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda r=row: self._comm_delete(r)).pack(fill="x", pady=2)
+                tk.Button(right, text="Delete", bg=CARD, fg=RED, relief="flat", bd=0, padx=10, pady=5, cursor="hand2", command=lambda r=row: self._comm_delete(r)).pack(side="left", padx=2)
             elif self._community.is_signed_in():
-                tk.Button(right, text="Report", bg=CARD, fg=MUTED, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda i=lid: self._comm_report(i)).pack(fill="x", pady=2)
+                tk.Button(right, text="Report", bg=CARD, fg=MUTED, relief="flat", bd=0, padx=10, pady=5, cursor="hand2", command=lambda i=lid: self._comm_report(i)).pack(side="left", padx=2)
+
+            # Full-width live layout preview with real button names
+            payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
+            pv = tk.Canvas(card, width=680, height=200, bg=_THEME["bar_bg"], highlightthickness=1, highlightbackground=BORDER)
+            pv.pack(fill="x", pady=(8, 0))
+            pv.bind("<Configure>", lambda _e, c=pv, p=payload: self._comm_draw_preview(c, p))
+            self._comm_draw_preview(pv, payload)
+            self._install_hover_polish(card)
 
     def _comm_install(self, row: dict) -> None:
         try:
@@ -2810,6 +2889,50 @@ class FastrollerGUI(tk.Tk):
 
         sw = ov.winfo_screenwidth()
         sh = ov.winfo_screenheight()
+
+        # Query real physical monitor resolution (bypasses Windows DPI scaling mismatch like 1536x864 on 1920x1080!)
+        phys_w, phys_h = sw, sh
+        if os.name == "nt":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                class DEVMODEW(ctypes.Structure):
+                    _fields_ = [
+                        ("dmDeviceName", wintypes.WCHAR * 32),
+                        ("dmSpecVersion", wintypes.WORD),
+                        ("dmDriverVersion", wintypes.WORD),
+                        ("dmSize", wintypes.WORD),
+                        ("dmDriverExtra", wintypes.WORD),
+                        ("dmFields", wintypes.DWORD),
+                        ("dmPositionX", wintypes.LONG),
+                        ("dmPositionY", wintypes.LONG),
+                        ("dmDisplayOrientation", wintypes.DWORD),
+                        ("dmDisplayFixedOutput", wintypes.DWORD),
+                        ("dmColor", ctypes.c_short),
+                        ("dmDuplex", ctypes.c_short),
+                        ("dmYResolution", ctypes.c_short),
+                        ("dmTTOption", ctypes.c_short),
+                        ("dmCollate", ctypes.c_short),
+                        ("dmFormName", wintypes.WCHAR * 32),
+                        ("dmLogPixels", wintypes.WORD),
+                        ("dmBitsPerPel", wintypes.DWORD),
+                        ("dmPelsWidth", wintypes.DWORD),
+                        ("dmPelsHeight", wintypes.DWORD),
+                        ("dmDisplayFlags", wintypes.DWORD),
+                        ("dmDisplayFrequency", wintypes.DWORD),
+                    ]
+
+                dm = DEVMODEW()
+                dm.dmSize = ctypes.sizeof(DEVMODEW)
+                if ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(dm)):
+                    if dm.dmPelsWidth > 0 and dm.dmPelsHeight > 0:
+                        phys_w, phys_h = int(dm.dmPelsWidth), int(dm.dmPelsHeight)
+            except Exception:
+                pass
+        dpi_pct = int(round((phys_w / max(1, sw)) * 100.0 / 25.0) * 25) if phys_w > sw else 100
+        res_label = f"{phys_w}×{phys_h}" + (f" ({dpi_pct}% DPI)" if dpi_pct != 100 else "")
+
         canvas = tk.Canvas(ov, bg="#020617", highlightthickness=0, width=sw, height=sh)
         canvas.pack(fill="both", expand=True)
 
@@ -2847,7 +2970,7 @@ class FastrollerGUI(tk.Tk):
             canvas.create_text(cx, cy - 32, text="Tap 'Left' button on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
             canvas.create_text(
                 cx, cy + 4,
-                text=f"Screen: {sw}×{sh}   |   Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   GX: {math.degrees(cfg.pointer_live_gx):+6.1f}°   GY: {math.degrees(cfg.pointer_live_gy):+6.1f}°",
+                text=f"Screen: {res_label}   |   Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   GX: {math.degrees(cfg.pointer_live_gx):+6.1f}°   GY: {math.degrees(cfg.pointer_live_gy):+6.1f}°",
                 fill="#34d399", font=("Consolas", 10, "bold"),
             )
             canvas.create_text(cx, cy + 32, text=delta_str, fill="#d4d4d8", font=("Consolas", 10, "bold"))
