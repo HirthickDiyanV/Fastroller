@@ -59,6 +59,14 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 0z. Visible Slideshow Laser Pointer Card (v3.5.2)
+
+- **UI Layout Fix (`fastroller_gui.py`):** Moved the **Slideshow Laser Pointer** controls out from the bottom of the left column (where it was clipped below `Off-Track Buzz %` at default window height) into a compact dedicated 2-row card directly beneath the Xbox 360 visualizer (`y = 536..624` in the default `1120×740` window, above F1 25 Telemetry) so **Enable**, **Color**, **Also move cursor**, **Preview Laser**, **Laser Radius (px)**, and **Pointer Stability %** are always 100% visible without scrolling.
+- **Release artifacts (`Fastroller/releases/v3.5.2/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,671,514` bytes, SHA-256 `489FED062A8A5DE7E946B89F9C27E67E4A74DB524F146611ED267E0404CF3903`)
+  - `Fastroller-Setup.exe` (`22,049,650` bytes, SHA-256 `082B5087395B39C0DE5F29743DC7C5C60ADBA573B16665E46720995EE0C9F01B`)
+  - `Fastroller.apk` (unchanged from `v3.5.0`, `980,645` bytes, SHA-256 `B5D23D5A49D734F028FC3DAE9FACB03D9E808782069897C64648CC7DB7E95BB9`)
+
 ## 0y. Sleek Laser Radius & Adaptive Anti-Jitter Filter (v3.5.1)
 
 - **Customizable Laser Radius (`fastroller_gui.py`):**
