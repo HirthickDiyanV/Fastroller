@@ -11,7 +11,11 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v3.7.1)
+## Key Features (v4.0.0)
+
+- **GitHub Auto-Updater (`v4.0.0`)** — checks GitHub Releases automatically on launch, verifies SHA-256, downloads `Fastroller-Setup.exe`, and installs & relaunches cleanly with 1 click. Toggle anytime with **`Auto-update`** or check manually with **`Updates`**.
+- **Single-Instance Guard & System Tray** — launching `Fastroller.exe` when already running restores the existing window from the tray.
+- **Pedal 100% Hold Cushion & Draggable Layout Editor (`v3.8–v3.9.1`)** — shortened pedal track with customizable **`Top Space %` (`0–45%`)** resting cushion above `100%`, multi-touch pointer capture, dragging tall pedals below the bottom screen edge, and a draggable/auto-docking settings panel on Android.
 
 - **Ultra-Low-Latency Engine & `UDP` / `TCP` Transport (default `UDP` on Wi-Fi)**
   - On **Wi-Fi**, binary `DPAD` frames stream over **UDP** with wrap-safe stale-packet sequence dropping (zero TCP head-of-line blocking) and a firewall-friendly `HI`/`OK` pinhole on port `3141`. The **`Proto: [UDP ▼]`** selector appears cleanly only when **Wi-Fi IP** is selected.

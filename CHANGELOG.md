@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2. GitHub Auto-Updater With Toggle & SHA-256 Verification (v4.0.0)
+
+- **Zero-Dependency GitHub Auto-Updater (`fastroller_gui.py`):**
+  - Single-source `APP_VERSION = "4.0.0"` constant used in UI & semver comparison.
+  - Checks `https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest` in a non-blocking background thread `2.5s` after launch when **`Auto-update`** is enabled (default ON, persisted in `settings.json` as `"auto_update"`).
+  - Downloads `Fastroller-Setup.exe`, **verifies GitHub's SHA-256 `digest`** (deletes immediately on mismatch), and prompts to silently install (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`) and automatically relaunch the updated `Fastroller.exe`.
+  - Fails silently when offline on startup; turning **`Auto-update`** OFF disables all startup network requests.
+  - Added **`Auto-update`** checkbox and **`Updates`** manual check button right in the header bar.
+- **Release artifacts (`Fastroller/releases/v4.0.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,721,110` bytes, SHA-256 `7768264A52A9FFCAE3799A23A08B4F71BDB8ECCAD44D8932169B7459E22B393D`)
+  - `Fastroller-Setup.exe` (`22,103,085` bytes, SHA-256 `3CA8C49499B0B7A7E05BDC4AE1B169127F5588FCE321461BBD73EA1B89F270E8`)
+  - `Fastroller.apk` (unchanged from `v3.9.1`, `984,741` bytes, SHA-256 `B6805B6D0CDCDDEB1E5A8C7355F23589BEFA23AABDBCD8A1ACBE96881EBA2864`)
+
 ## 1i. Draggable & Smart Auto-Docking Settings Panel (v3.9.1)
 
 - **Android Layout Editor (`LayoutEditorActivity.java`):**

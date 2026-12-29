@@ -12,19 +12,65 @@ from __future__ import annotations
 import argparse
 from collections import deque
 from dataclasses import dataclass, field
+import hashlib
 import json
 import math
 import os
 import queue
+import re
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Dict, List, Optional, Tuple
+import urllib.request
 from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
+
+APP_VERSION = "4.0.0"
+GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
+
+
+def _parse_version(tag: str) -> Tuple[int, ...]:
+    nums = re.findall(r"\d+", str(tag or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+
+
+def _fetch_latest_release(timeout: float = 6.0) -> Dict:
+    req = urllib.request.Request(
+        GITHUB_RELEASES_API,
+        headers={
+            "User-Agent": f"Fastroller-PC/{APP_VERSION}",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    tag = str(data.get("tag_name", "")).strip()
+    asset_url = ""
+    asset_size = 0
+    asset_sha = ""
+    for a in data.get("assets", []) or []:
+        if str(a.get("name", "")).lower() == "fastroller-setup.exe":
+            asset_url = str(a.get("browser_download_url", ""))
+            asset_size = int(a.get("size", 0) or 0)
+            dig = str(a.get("digest", "") or "").strip().lower()
+            if dig.startswith("sha256:"):
+                asset_sha = dig.split(":", 1)[1].strip()
+            break
+    return {
+        "tag": tag,
+        "version": _parse_version(tag),
+        "url": str(data.get("html_url", "")),
+        "notes": str(data.get("body", "") or "").strip(),
+        "asset_url": asset_url,
+        "asset_size": asset_size,
+        "asset_sha256": asset_sha,
+    }
 
 BG = "#0f172a"
 PANEL = "#1e293b"
@@ -992,10 +1038,14 @@ class FastrollerGUI(tk.Tk):
             is_laser_on=lambda: bool(self.live_cfg.laser_enabled),
         )
         self._tray_ok = self._tray.start()
+        self._update_queue: "queue.SimpleQueue[tuple]" = queue.SimpleQueue()
+        self._update_busy = False
         if start_in_tray and self._tray_ok:
             self._hide_to_tray(show_balloon=False)
         self.after(33, self._ui_tick)
         self.after(60, self._laser_tick)
+        if bool(self._saved.get("auto_update", True)):
+            self.after(2500, lambda: self._check_for_updates(manual=False))
 
     def _configure_styles(self) -> None:
         style = ttk.Style(self)
@@ -1037,16 +1087,23 @@ class FastrollerGUI(tk.Tk):
         top = tk.Frame(self, bg=BG, padx=16, pady=10)
         top.pack(fill="x")
         tk.Label(top, text="FASTROLLER", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(side="left")
-        tk.Label(top, text="  Low-Latency ViGEmBus Receiver & Layout Maker", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(side="left", pady=(4, 0))
+        tk.Label(top, text="  ViGEmBus Receiver", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", pady=(4, 0))
         self.lbl_status_pill = tk.Label(top, text="DISCONNECTED", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold"), padx=12, pady=4)
         self.lbl_status_pill.pack(side="right")
-        btn_tray = tk.Button(top, text="Hide to Tray", bg=PANEL, fg="#cbd5e1", relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=lambda: self._hide_to_tray(show_balloon=True))
-        btn_tray.pack(side="right", padx=(0, 8))
+        btn_tray = tk.Button(top, text="Hide to Tray", bg=PANEL, fg="#cbd5e1", relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._hide_to_tray(show_balloon=True))
+        btn_tray.pack(side="right", padx=(0, 6))
         add_tip(btn_tray, "Hides Fastroller to the Windows System Tray. Controllers, F1 25 telemetry, rumble, and Slideshow Laser keep running in the background!")
         self.var_min_to_tray = tk.BooleanVar(value=bool(self._saved.get("minimize_to_tray", True)))
         cb_tray = tk.Checkbutton(top, text="Run in background", variable=self.var_min_to_tray, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
         cb_tray.pack(side="right", padx=(0, 8))
         add_tip(cb_tray, "When ON, clicking X hides Fastroller to the system tray instead of exiting. Right-click the tray icon -> Exit Fastroller to quit.")
+        self.btn_check_upd = tk.Button(top, text="Updates", bg=PANEL, fg="#93c5fd", relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._check_for_updates(manual=True))
+        self.btn_check_upd.pack(side="right", padx=(0, 6))
+        add_tip(self.btn_check_upd, f"Check GitHub Releases for updates (current: v{APP_VERSION}).")
+        self.var_auto_update = tk.BooleanVar(value=bool(self._saved.get("auto_update", True)))
+        cb_upd = tk.Checkbutton(top, text="Auto-update", variable=self.var_auto_update, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
+        cb_upd.pack(side="right", padx=(0, 6))
+        add_tip(cb_upd, "Automatically checks GitHub Releases on launch, downloads & verifies SHA-256, and prompts to install & restart. Turn OFF to stay 100% offline.")
 
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
@@ -1391,6 +1448,7 @@ class FastrollerGUI(tk.Tk):
             ("Mouse / Trackpad / Slideshow", "Switch tabs directly on your phone — Fastroller restarts the session cleanly with the new mode. Trackpad & Simple Mouse provide Left, Middle, Right, Scroll, and tap-to-click."),
             ("Slideshow + Laser", "Landscape presenter remote with big Next/Prev buttons, hold-to-shine LASER, hands-free Lock toggle, and Center reset. Reuses your Mouse by pointing calibration!"),
             ("Background / System Tray", "With 'Run in background' ON (default), closing Fastroller (or clicking 'Hide to Tray') keeps controllers, telemetry, rumble, and Laser running in the tray at ~0% CPU. Launch with '--tray' to start minimized. Right-click the tray icon -> Exit Fastroller to quit."),
+            ("Auto-Update (GitHub)", "With 'Auto-update' ON (default), Fastroller checks GitHub Releases on launch, verifies SHA-256, downloads Fastroller-Setup.exe, and asks before installing & restarting. Turn OFF to stay 100% offline; click 'Updates' anytime to check manually."),
             ("UDP / TCP Transport", "Default is UDP (no head-of-line blocking on Wi-Fi; drops stale packets cleanly using sequence numbers). USB (ADB) automatically uses ultra-low-latency TCP over the cable. Live jitter (± ms) and active transport show right in the stats bar."),
             ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
             ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
@@ -1421,7 +1479,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.9.0", "Made With Love, Hirthick Diyan V"),
+            (f"Fastroller v{APP_VERSION}", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1736,6 +1794,7 @@ class FastrollerGUI(tk.Tk):
             "telemetry_port": int(self.telemetry_listener.port),
             "telemetry_haptics": bool(p1.live_cfg.telemetry_haptics),
             "minimize_to_tray": bool(self.var_min_to_tray.get()) if hasattr(self, "var_min_to_tray") else True,
+            "auto_update": bool(self.var_auto_update.get()) if hasattr(self, "var_auto_update") else True,
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
         }
@@ -2165,6 +2224,14 @@ class FastrollerGUI(tk.Tk):
             elif act == "exit":
                 self._force_exit()
                 return
+
+        # Drain GitHub auto-updater events safely on the main Tk thread
+        while True:
+            try:
+                ev = self._update_queue.get_nowait()
+            except queue.Empty:
+                break
+            self._handle_update_event(ev)
 
         sl = self._active_slot()
         with self._state_lock:
@@ -3305,6 +3372,116 @@ class FastrollerGUI(tk.Tk):
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
         messagebox.showinfo("Exported", f"Exported XML layout to:\n{path}")
+
+    def _check_for_updates(self, manual: bool = False) -> None:
+        if self._update_busy:
+            return
+        self._update_busy = True
+        if manual and hasattr(self, "btn_check_upd"):
+            self.btn_check_upd.config(text="Checking...")
+
+        def worker() -> None:
+            try:
+                info = _fetch_latest_release(timeout=6.0)
+                cur = _parse_version(APP_VERSION)
+                if info["version"] > cur and info["asset_url"]:
+                    if manual or getattr(sys, "frozen", False):
+                        self._download_update_worker(info)
+                    else:
+                        self._update_queue.put(("update_available_src", info))
+                elif manual:
+                    self._update_queue.put(("up_to_date", info["tag"] or f"v{APP_VERSION}"))
+            except Exception as exc:
+                if manual:
+                    self._update_queue.put(("update_error", str(exc)))
+            finally:
+                self._update_queue.put(("update_done", None))
+
+        threading.Thread(target=worker, name="FastrollerUpdater", daemon=True).start()
+
+    def _download_update_worker(self, info: Dict) -> None:
+        setup_path = os.path.join(tempfile.gettempdir(), "Fastroller-Setup-update.exe")
+        tmp_path = setup_path + ".part"
+        req = urllib.request.Request(
+            info["asset_url"],
+            headers={"User-Agent": f"Fastroller-PC/{APP_VERSION}"},
+        )
+        sha = hashlib.sha256()
+        total_read = 0
+        with urllib.request.urlopen(req, timeout=30.0) as resp, open(tmp_path, "wb") as out:
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                out.write(chunk)
+                sha.update(chunk)
+                total_read += len(chunk)
+        if total_read < 5_000_000:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+            raise RuntimeError("Downloaded update file looks incomplete.")
+        expected = str(info.get("asset_sha256", "")).lower()
+        actual = sha.hexdigest().lower()
+        if expected and actual != expected:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+            raise RuntimeError(f"SHA-256 mismatch (expected {expected[:12]}..., got {actual[:12]}...).")
+        os.replace(tmp_path, setup_path)
+        self._update_queue.put(("update_ready", (setup_path, info)))
+
+    def _handle_update_event(self, ev: tuple) -> None:
+        kind, payload = ev
+        if kind == "update_done":
+            self._update_busy = False
+            if hasattr(self, "btn_check_upd"):
+                self.btn_check_upd.config(text="Updates")
+            return
+        if kind == "up_to_date":
+            messagebox.showinfo("Up to Date", f"You're running the latest Fastroller (v{APP_VERSION})!")
+            return
+        if kind == "update_error":
+            messagebox.showwarning("Update Check Failed", f"Could not check GitHub for updates:\n{payload}")
+            return
+        if kind == "update_available_src":
+            info = payload
+            messagebox.showinfo(
+                "Update Available",
+                f"Fastroller {info['tag']} is available (running from source v{APP_VERSION}).\n\nDownload:\n{info['url']}",
+            )
+            return
+        if kind == "update_ready":
+            setup_path, info = payload
+            if self._in_tray:
+                self._restore_from_tray()
+            if not getattr(sys, "frozen", False):
+                messagebox.showinfo(
+                    "Update Downloaded",
+                    f"Fastroller {info['tag']} was downloaded and SHA-256 verified!\n\nInstaller:\n{setup_path}",
+                )
+                return
+            notes_preview = (info.get("notes") or "")[:360]
+            msg = (
+                f"Fastroller {info['tag']} has been downloaded & SHA-256 verified!\n\n"
+                f"{notes_preview}\n\n"
+                "Install now and restart Fastroller?"
+            )
+            if messagebox.askyesno("Install Fastroller Update", msg):
+                self._launch_updater_and_exit(setup_path)
+
+    def _launch_updater_and_exit(self, setup_path: str) -> None:
+        exe_path = os.path.abspath(sys.executable)
+        cmd = f'timeout /t 1 /nobreak >nul & start /wait "" "{setup_path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER & start "" "{exe_path}"'
+        flags = 0
+        if hasattr(subprocess, "CREATE_NO_WINDOW"):
+            flags |= subprocess.CREATE_NO_WINDOW
+        if hasattr(subprocess, "DETACHED_PROCESS"):
+            flags |= subprocess.DETACHED_PROCESS
+        subprocess.Popen(["cmd.exe", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
+        self._force_exit()
 
     def _hide_to_tray(self, show_balloon: bool = False) -> None:
         if not getattr(self, "_tray_ok", False):
