@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
 
-APP_VERSION = "4.1.2"
+APP_VERSION = "4.1.3"
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
 
 
@@ -3476,13 +3476,33 @@ class FastrollerGUI(tk.Tk):
 
     def _launch_updater_and_exit(self, setup_path: str) -> None:
         exe_path = os.path.abspath(sys.executable)
+        exe_dir = os.path.dirname(exe_path) or tempfile.gettempdir()
         bat_path = os.path.join(tempfile.gettempdir(), "fastroller_apply_update.bat")
+        # Strip PyInstaller bootloader env vars so the relaunched --onefile exe
+        # does NOT try to load python315.dll from the deleted parent _MEI* folder!
+        clean_env = os.environ.copy()
+        for k in list(clean_env.keys()):
+            ku = k.upper()
+            if ku == "_MEIPASS2" or ku.startswith("_PYI_"):
+                clean_env.pop(k, None)
+        clean_env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass and "PATH" in clean_env:
+            mp_norm = os.path.normcase(os.path.normpath(meipass))
+            parts = [
+                p for p in clean_env["PATH"].split(os.pathsep)
+                if p and os.path.normcase(os.path.normpath(p)) != mp_norm
+            ]
+            clean_env["PATH"] = os.pathsep.join(parts)
         # Write a clean .bat script so Python's list2cmdline NEVER mangles quotes for cmd.exe!
         bat_lines = [
             "@echo off",
-            "ping 127.0.0.1 -n 2 >nul",
+            'set "_MEIPASS2="',
+            'set "PYINSTALLER_RESET_ENVIRONMENT=1"',
+            'for /f "delims==" %%V in (\'set _PYI_ 2^>nul\') do set "%%V="',
+            "ping 127.0.0.1 -n 3 >nul",
             f'start /wait "" "{setup_path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER',
-            f'start "" "{exe_path}"',
+            f'start "" /D "{exe_dir}" "{exe_path}"',
             'del "%~f0"',
         ]
         with open(bat_path, "w", encoding="utf-8") as bf:
@@ -3494,6 +3514,8 @@ class FastrollerGUI(tk.Tk):
             flags |= subprocess.DETACHED_PROCESS
         subprocess.Popen(
             ["cmd.exe", "/c", bat_path],
+            cwd=exe_dir,
+            env=clean_env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

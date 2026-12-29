@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2d. Fix PyInstaller `_MEIPASS2` DLL Error on Auto-Update Relaunch (v4.1.3)
+
+- **Fixed `Failed to load Python DLL '...\_MEI...\python315.dll'` after silent auto-update (`fastroller_gui.py`):**
+  - Previously, the detached updater `.bat` inherited the exiting PyInstaller `--onefile` process's `_MEIPASS2` / `_PYI_*` environment variables, so the newly installed `Fastroller.exe` tried to load `python315.dll` from the parent's deleted `_MEI*` temp directory.
+  - `_launch_updater_and_exit()` now strips `_MEIPASS2`, all `_PYI_*` env vars, and `sys._MEIPASS` from `PATH`, sets `PYINSTALLER_RESET_ENVIRONMENT=1` both in `Popen(..., env=clean_env, cwd=exe_dir)` and inside the `.bat` script, and launches `start "" /D "<exe_dir>" "<exe_path>"` after a 2-second wait (`ping 127.0.0.1 -n 3 >nul`).
+- **Verified live:** Launching `Fastroller.exe v4.1.3` through the exact batch script with poisoned `_MEIPASS2` / `_PYI_APPLICATION_HOME_DIR` / `_PYI_PARENT_PROCESS_LEVEL` opened the full GUI cleanly and self-deleted the `.bat`.
+- **PC Version Bump (`v4.1.3`):** Bumped `APP_VERSION` and `Fastroller-Setup.iss` to **`4.1.3`**.
+- **Release artifacts (`Fastroller/releases/v4.1.3/` & root):**
+  - `Fastroller.exe` (`15,721,856` bytes, SHA-256 `28B5F5B2ABAD8BF52D0651A70FD658DE66256BEDB118F8A157D2B6CA16C714D9`)
+  - `Fastroller-Setup.exe` (`22,107,649` bytes, SHA-256 `399DEE3EEFBE65F4C1EB2BC89D2311F707E7CBCD40B58D510583FC1FD4F3E8B4`)
+  - `Fastroller.apk` (unchanged `v4.1.2`, `988,837` bytes, SHA-256 `80F2D4B9B8A75BAD795DD440343263D4CB40908586326DDC5C89CA34966EF85E`)
+
 ## 2c. Show Current Version Near Updates Button (v4.1.2)
 
 - **PC UI (`fastroller_gui.py`):** Added a subtle **`v4.1.2`** label directly next to the top-bar **`Updates`** button (`[Updates] v4.1.2`) so the running version is always visible when checking or testing updates.
