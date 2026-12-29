@@ -3510,7 +3510,6 @@ class FastrollerGUI(tk.Tk):
     def _launch_updater_and_exit(self, setup_path: str) -> None:
         exe_path = os.path.abspath(sys.executable)
         exe_dir = os.path.dirname(exe_path) or tempfile.gettempdir()
-        bat_path = os.path.join(tempfile.gettempdir(), "fastroller_apply_update.bat")
         # Strip PyInstaller bootloader env vars so the relaunched --onefile exe
         # does NOT try to load python315.dll from the deleted parent _MEI* folder!
         clean_env = os.environ.copy()
@@ -3527,7 +3526,42 @@ class FastrollerGUI(tk.Tk):
                 if p and os.path.normcase(os.path.normpath(p)) != mp_norm
             ]
             clean_env["PATH"] = os.pathsep.join(parts)
-        # Write a clean .bat script so Python's list2cmdline NEVER mangles quotes for cmd.exe!
+
+        # Preferred: run a tiny VBScript via wscript.exe (pure GUI subsystem —
+        # NEVER flashes a console or Windows Terminal tab on Windows 11!).
+        wscript = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "wscript.exe")
+        if os.path.isfile(wscript):
+            vbs_path = os.path.join(tempfile.gettempdir(), "fastroller_apply_update.vbs")
+            vq = lambda s: s.replace('"', '""')
+            vbs_lines = [
+                "On Error Resume Next",
+                "WScript.Sleep 2000",
+                'Set sh = CreateObject("WScript.Shell")',
+                'Set penv = sh.Environment("PROCESS")',
+                'penv.Remove "_MEIPASS2"',
+                'penv("PYINSTALLER_RESET_ENVIRONMENT") = "1"',
+                f'sh.CurrentDirectory = "{vq(exe_dir)}"',
+                f'sh.Run """{vq(setup_path)}"" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER", 0, True',
+                f'sh.Run """{vq(exe_path)}""", 1, False',
+                'CreateObject("Scripting.FileSystemObject").DeleteFile WScript.ScriptFullName, True',
+            ]
+            with open(vbs_path, "w", encoding="utf-16") as vf:
+                vf.write("\r\n".join(vbs_lines) + "\r\n")
+            subprocess.Popen(
+                [wscript, "//B", "//NoLogo", vbs_path],
+                cwd=exe_dir,
+                env=clean_env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+            )
+            self._force_exit()
+            return
+
+        # Fallback: cmd.exe with CREATE_NO_WINDOW ONLY (NEVER combine with DETACHED_PROCESS,
+        # which makes Windows ignore CREATE_NO_WINDOW and allocate a visible terminal tab!).
+        bat_path = os.path.join(tempfile.gettempdir(), "fastroller_apply_update.bat")
         bat_lines = [
             "@echo off",
             'set "_MEIPASS2="',
@@ -3540,11 +3574,12 @@ class FastrollerGUI(tk.Tk):
         ]
         with open(bat_path, "w", encoding="utf-8") as bf:
             bf.write("\r\n".join(bat_lines) + "\r\n")
-        flags = 0
-        if hasattr(subprocess, "CREATE_NO_WINDOW"):
-            flags |= subprocess.CREATE_NO_WINDOW
-        if hasattr(subprocess, "DETACHED_PROCESS"):
-            flags |= subprocess.DETACHED_PROCESS
+        si = None
+        if hasattr(subprocess, "STARTUPINFO"):
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         subprocess.Popen(
             ["cmd.exe", "/c", bat_path],
             cwd=exe_dir,
@@ -3553,6 +3588,7 @@ class FastrollerGUI(tk.Tk):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             close_fds=True,
+            startupinfo=si,
             creationflags=flags,
         )
         self._force_exit()

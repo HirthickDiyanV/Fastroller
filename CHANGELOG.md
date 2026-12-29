@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2l. Silent Background PC Auto-Updater (No Terminal Flash) (v4.1.11)
+
+- **PC (`fastroller_gui.py`):**
+  - Fixed the visible `ping` / Windows Terminal tab that opened during PC auto-update (caused by combining `CREATE_NO_WINDOW | DETACHED_PROCESS`, which makes Windows ignore `CREATE_NO_WINDOW`).
+  - `_launch_updater_and_exit()` now writes a temporary UTF-16 VBScript (`%TEMP%\fastroller_apply_update.vbs`) executed by **`wscript.exe //B //NoLogo`** (pure GUI subsystem — zero console or Windows Terminal tab possible), waits 2 s via `WScript.Sleep 2000`, removes `_MEIPASS2`, sets `PYINSTALLER_RESET_ENVIRONMENT=1`, runs `Fastroller-Setup.exe /VERYSILENT ...` hidden, relaunches `Fastroller.exe`, and deletes itself.
+  - Fallback `cmd.exe` path fixed to use `CREATE_NO_WINDOW` **only** + `SW_HIDE` (never combined with `DETACHED_PROCESS`).
+- **Verified live:** UTF-16 `.vbs` relaunched `Fastroller.exe v4.1.11` cleanly under poisoned `_MEIPASS2` / `_PYI_*` env with zero console window and self-deleted.
+- **Version Bump (`v4.1.11`):** PC `4.1.11`, Android `versionCode=250` / `4.1.11-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.1.11/` & root):**
+  - `Fastroller.exe` (`15,607,984` bytes, SHA-256 `82C11C60024AA46B87F68576FC7BF5E31F7A0C853326401FA7E1AE48E8A5464A`)
+  - `Fastroller-Setup.exe` (`21,991,656` bytes, SHA-256 `7F4E1D90F1D61121455DDE07FA658EEAA4659E59D082F005E29C4BE611B4FDA5`)
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `8EC75945C2A161314B4588B1AD889DE7A8A3311BE93D8E1A6A7FAF0E975CB255`, `versionCode=250`, `4.1.11-fastroller`)
+
 ## 2k. Circular Joystick Rim = 100% Max (Outside = Runoff Area) (v4.1.10)
 
 - **Android (`Slider.java`):**
