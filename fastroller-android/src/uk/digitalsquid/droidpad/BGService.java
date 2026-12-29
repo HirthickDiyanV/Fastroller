@@ -535,6 +535,43 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     	sendBroadcast(intent);
     }
 
+    @Override
+    public void onLayoutSyncFile(String relPath, byte[] data) {
+    	if (relPath == null || data == null || data.length == 0) return;
+    	String norm = relPath.replace('\\', '/');
+    	while (norm.startsWith("/")) norm = norm.substring(1);
+    	if (norm.length() == 0 || norm.contains("..")) return;
+    	String low = norm.toLowerCase();
+    	if (!low.endsWith(".json") && !low.endsWith(".xml")) return;
+    	try {
+    		java.io.File base = getExternalFilesDir("Custom layouts");
+    		if (base == null) base = uk.digitalsquid.droidpad.layout.Scanner.getInternalLayoutDir(this);
+    		java.io.File out = new java.io.File(base, norm);
+    		java.io.File parent = out.getParentFile();
+    		if (parent != null && !parent.exists()) parent.mkdirs();
+    		if (out.exists() && out.length() == data.length) {
+    			// Quick byte check to avoid pointless flash writes if already identical
+    			java.io.FileInputStream fis = new java.io.FileInputStream(out);
+    			byte[] existing = new byte[data.length];
+    			int read = 0;
+    			while (read < data.length) {
+    				int r = fis.read(existing, read, data.length - read);
+    				if (r < 0) break;
+    				read += r;
+    			}
+    			fis.close();
+    			if (read == data.length && java.util.Arrays.equals(existing, data)) return;
+    		}
+    		java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+    		fos.write(data);
+    		fos.flush();
+    		fos.close();
+    		app.rescanFiles();
+    	} catch (Exception e) {
+    		Log.w(TAG, "Failed saving synced layout " + norm, e);
+    	}
+    }
+
     private void pulseHaptic(long durationMs, int amplitude) {
     	if (vibrator == null || amplitude < 8) return;
     	try {

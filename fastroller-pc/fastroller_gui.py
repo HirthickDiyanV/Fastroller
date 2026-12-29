@@ -77,14 +77,100 @@ def _fetch_latest_release(timeout: float = 6.0) -> Dict:
         "asset_sha256": asset_sha,
     }
 
-BG = "#0d0d0f"
-PANEL = "#17171a"
-CARD = "#222226"
-BORDER = "#2a2a30"
-FG = "#e4e4e7"
-MUTED = "#91919c"
-ACCENT = "#2c2c33"
-ACCENT_HOVER = "#3a3a44"
+THEMES: Dict[str, Dict[str, str]] = {
+    "soft_dark": {
+        "label": "Soft Dark",
+        "bg": "#0d0d0f", "panel": "#17171a", "card": "#222226", "border": "#2a2a30",
+        "border_hover": "#4a4a55", "fg": "#e4e4e7", "muted": "#91919c",
+        "accent": "#2c2c33", "accent_hover": "#3a3a44", "on_accent": "#e4e4e7",
+        "canvas": "#101013", "well_fill": "#141418", "well_rim": "#43434e",
+        "well_cross": "#232329", "well_dz": "#2a2a33",
+        "knob": "#d4d4d8", "knob_act": "#e8e8ee", "knob_rim": "#71717a",
+        "knob_rim_act": "#a1a1aa", "knob_dim": "#b4b4bc", "knob_dim_act": "#c4c4cc",
+        "btn_off": "#1a1a1f", "btn_off_rim": "#43434e", "bar_bg": "#141418",
+        "bar_rim": "#3f3f48", "bar_fill": "#b4b4bc", "hover_target": "#e4e4e7",
+        "is_light": "0",
+    },
+    "oled_black": {
+        "label": "OLED Black",
+        "bg": "#000000", "panel": "#0f0f11", "card": "#19191d", "border": "#27272e",
+        "border_hover": "#484854", "fg": "#e4e4e7", "muted": "#8b8b96",
+        "accent": "#2a2a32", "accent_hover": "#383842", "on_accent": "#e4e4e7",
+        "canvas": "#050507", "well_fill": "#0a0a0c", "well_rim": "#3a3a44",
+        "well_cross": "#1d1d22", "well_dz": "#27272e",
+        "knob": "#d4d4d8", "knob_act": "#f4f4f5", "knob_rim": "#71717a",
+        "knob_rim_act": "#a1a1aa", "knob_dim": "#b4b4bc", "knob_dim_act": "#d4d4d8",
+        "btn_off": "#121216", "btn_off_rim": "#3a3a44", "bar_bg": "#0a0a0c",
+        "bar_rim": "#36363f", "bar_fill": "#c4c4cc", "hover_target": "#e4e4e7",
+        "is_light": "0",
+    },
+    "soft_light": {
+        "label": "Soft Light",
+        "bg": "#f5f5f7", "panel": "#eaeaef", "card": "#dcdce3", "border": "#c8c8d2",
+        "border_hover": "#8b8b98", "fg": "#18181b", "muted": "#5c5c66",
+        "accent": "#27272a", "accent_hover": "#3f3f46", "on_accent": "#f4f4f5",
+        "canvas": "#eaeaef", "well_fill": "#f4f4f6", "well_rim": "#8c8c99",
+        "well_cross": "#d8d8e0", "well_dz": "#c8c8d2",
+        "knob": "#27272a", "knob_act": "#18181b", "knob_rim": "#52525b",
+        "knob_rim_act": "#09090b", "knob_dim": "#3f3f46", "knob_dim_act": "#27272a",
+        "btn_off": "#f4f4f6", "btn_off_rim": "#a1a1aa", "bar_bg": "#dcdce3",
+        "bar_rim": "#a1a1aa", "bar_fill": "#3f3f46", "hover_target": "#18181b",
+        "is_light": "1",
+    },
+    "slate_blue": {
+        "label": "Midnight Slate",
+        "bg": "#0b1018", "panel": "#131b27", "card": "#1c2738", "border": "#28364b",
+        "border_hover": "#4a658c", "fg": "#e2e8f0", "muted": "#8fa0b5",
+        "accent": "#2563eb", "accent_hover": "#3b82f6", "on_accent": "#f8fafc",
+        "canvas": "#0e1520", "well_fill": "#111926", "well_rim": "#3c4f6b",
+        "well_cross": "#1e2a3c", "well_dz": "#2b3c54",
+        "knob": "#cbd5e1", "knob_act": "#f1f5f9", "knob_rim": "#60a5fa",
+        "knob_rim_act": "#93c5fd", "knob_dim": "#94a3b8", "knob_dim_act": "#cbd5e1",
+        "btn_off": "#151f2e", "btn_off_rim": "#384b66", "bar_bg": "#101722",
+        "bar_rim": "#334763", "bar_fill": "#60a5fa", "hover_target": "#e2e8f0",
+        "is_light": "0",
+    },
+    "carbon_red": {
+        "label": "Racing Carbon",
+        "bg": "#0f0e10", "panel": "#19171b", "card": "#242026", "border": "#332d35",
+        "border_hover": "#6b4752", "fg": "#ede9eb", "muted": "#9a8f96",
+        "accent": "#b91c1c", "accent_hover": "#dc2626", "on_accent": "#faf5f5",
+        "canvas": "#121014", "well_fill": "#161318", "well_rim": "#4a3d45",
+        "well_cross": "#262128", "well_dz": "#3b2c32",
+        "knob": "#e2dce0", "knob_act": "#faf5f5", "knob_rim": "#ef4444",
+        "knob_rim_act": "#f87171", "knob_dim": "#b8afb4", "knob_dim_act": "#d9d0d5",
+        "btn_off": "#1a171c", "btn_off_rim": "#4a3d45", "bar_bg": "#141216",
+        "bar_rim": "#463a42", "bar_fill": "#ef4444", "hover_target": "#faf5f5",
+        "is_light": "0",
+    },
+    "nord_frost": {
+        "label": "Nord Frost",
+        "bg": "#242933", "panel": "#2e3440", "card": "#3b4252", "border": "#4c566a",
+        "border_hover": "#81a1c1", "fg": "#eceff4", "muted": "#a3b1c6",
+        "accent": "#5e81ac", "accent_hover": "#81a1c1", "on_accent": "#eceff4",
+        "canvas": "#272d38", "well_fill": "#2b303b", "well_rim": "#5a6780",
+        "well_cross": "#384050", "well_dz": "#465066",
+        "knob": "#e5e9f0", "knob_act": "#eceff4", "knob_rim": "#88c0d0",
+        "knob_rim_act": "#8fbcbb", "knob_dim": "#cbd5e1", "knob_dim_act": "#d8dee9",
+        "btn_off": "#323846", "btn_off_rim": "#55627a", "bar_bg": "#282e38",
+        "bar_rim": "#4c566a", "bar_fill": "#88c0d0", "hover_target": "#eceff4",
+        "is_light": "0",
+    },
+}
+THEME_ORDER = ["soft_dark", "oled_black", "soft_light", "slate_blue", "carbon_red", "nord_frost"]
+THEME_LABELS = [THEMES[k]["label"] for k in THEME_ORDER]
+THEME_LABEL_TO_ID = {THEMES[k]["label"]: k for k in THEME_ORDER}
+_ACTIVE_THEME_ID = "soft_dark"
+_THEME = dict(THEMES[_ACTIVE_THEME_ID])
+
+BG = _THEME["bg"]
+PANEL = _THEME["panel"]
+CARD = _THEME["card"]
+BORDER = _THEME["border"]
+FG = _THEME["fg"]
+MUTED = _THEME["muted"]
+ACCENT = _THEME["accent"]
+ACCENT_HOVER = _THEME["accent_hover"]
 GREEN = "#2ea86f"
 AMBER = "#c48b2d"
 RED = "#c94a4a"
@@ -136,13 +222,14 @@ def _cov(dist: float) -> float:
     return max(0.0, min(1.0, 0.5 - dist / 1.15))
 
 
-def _render_aa_stick_well(r: int) -> bytes:
+def _render_aa_stick_well(r: int, th: Optional[Dict[str, str]] = None) -> bytes:
+    t = th or _THEME
     size = r * 2 + 6
     cx = cy = (size - 1) * 0.5
-    fill = _hex_to_rgb("#141418")
-    rim = _hex_to_rgb("#43434e")
-    cross = _hex_to_rgb("#232329")
-    dz_col = _hex_to_rgb("#2a2a33")
+    fill = _hex_to_rgb(t["well_fill"])
+    rim = _hex_to_rgb(t["well_rim"])
+    cross = _hex_to_rgb(t["well_cross"])
+    dz_col = _hex_to_rgb(t["well_dz"])
     dz_r = max(6.0, r * 0.16)
     buf = bytearray(size * size * 4)
     idx = 0
@@ -181,12 +268,13 @@ def _render_aa_stick_well(r: int) -> bytes:
     return _encode_rgba_png(size, size, buf)
 
 
-def _render_aa_knob(r: int, active: bool) -> bytes:
+def _render_aa_knob(r: int, active: bool, th: Optional[Dict[str, str]] = None) -> bytes:
+    t = th or _THEME
     size = r * 2 + 6
     cx = cy = (size - 1) * 0.5
-    fill = _hex_to_rgb("#e8e8ee" if active else "#d4d4d8")
-    rim = _hex_to_rgb("#a1a1aa" if active else "#71717a")
-    dimple = _hex_to_rgb("#c4c4cc" if active else "#b4b4bc")
+    fill = _hex_to_rgb(t["knob_act"] if active else t["knob"])
+    rim = _hex_to_rgb(t["knob_rim_act"] if active else t["knob_rim"])
+    dimple = _hex_to_rgb(t["knob_dim_act"] if active else t["knob_dim"])
     dim_r = max(3.5, r * 0.42)
     buf = bytearray(size * size * 4)
     idx = 0
@@ -1161,6 +1249,8 @@ class FastrollerGUI(tk.Tk):
         self._lm_phone_files: List[str] = []
         self._known_adb_serials: List[str] = []
         self._adb_connected_map: Dict[str, str] = {}
+        self._syncing_serials = set()
+        self._last_sync_ts: Dict[str, float] = {}
         self._phone_list_dirty = False
         self._save_needed = False
         self._tel_connected_since: Optional[float] = None
@@ -1169,6 +1259,12 @@ class FastrollerGUI(tk.Tk):
         os.makedirs(os.path.join(LAYOUTS_ROOT, "default"), exist_ok=True)
 
         self._aa_sprites: Dict[tuple, tk.PhotoImage] = {}
+        saved_theme = str(self._saved.get("theme", "soft_dark") or "soft_dark")
+        if saved_theme not in THEMES:
+            saved_theme = "soft_dark"
+        self._theme_id = saved_theme
+        self._set_theme_globals(saved_theme)
+        self.var_theme_label = tk.StringVar(value=THEMES[saved_theme]["label"])
         self._configure_styles()
         self._build_ui()
         self._install_hover_polish(self)
@@ -1207,15 +1303,109 @@ class FastrollerGUI(tk.Tk):
         if bool(self._saved.get("auto_update", True)):
             self.after(2500, lambda: self._check_for_updates(manual=False))
 
+    def _set_theme_globals(self, theme_id: str) -> Dict[str, str]:
+        global _ACTIVE_THEME_ID, _THEME, BG, PANEL, CARD, BORDER, FG, MUTED, ACCENT, ACCENT_HOVER
+        tid = theme_id if theme_id in THEMES else "soft_dark"
+        t = dict(THEMES[tid])
+        _ACTIVE_THEME_ID = tid
+        _THEME = t
+        BG = t["bg"]
+        PANEL = t["panel"]
+        CARD = t["card"]
+        BORDER = t["border"]
+        FG = t["fg"]
+        MUTED = t["muted"]
+        ACCENT = t["accent"]
+        ACCENT_HOVER = t["accent_hover"]
+        return t
+
+    def _apply_theme(self, theme_id: str, save: bool = True) -> None:
+        tid = theme_id if theme_id in THEMES else "soft_dark"
+        old = dict(_THEME)
+        new = self._set_theme_globals(tid)
+        self._theme_id = tid
+        if hasattr(self, "var_theme_label"):
+            self.var_theme_label.set(new["label"])
+        self._aa_sprites.clear()
+        self.configure(bg=BG)
+        self._configure_styles()
+
+        # Build exact color remap table (leaves semantic green/red/amber/teal/purple untouched!)
+        cmap: Dict[str, str] = {}
+        for k in ("bg", "panel", "card", "border", "border_hover", "fg", "muted",
+                  "accent", "accent_hover", "on_accent", "canvas", "bar_bg", "bar_rim"):
+            cmap[old[k].lower()] = new[k]
+        # Catch common neutral shades hardcoded on a few labels
+        if old.get("is_light") == "0":
+            for extra in ("#d4d4d8", "#cbd5e1", "#e4e4e7"):
+                cmap.setdefault(extra, new["fg"])
+            for extra in ("#94a3b8", "#91919c"):
+                cmap.setdefault(extra, new["muted"])
+        else:
+            cmap.setdefault("#18181b", new["fg"])
+            cmap.setdefault("#5c5c66", new["muted"])
+
+        def remap_color(val: object) -> Optional[str]:
+            if not isinstance(val, str):
+                return None
+            return cmap.get(val.strip().lower())
+
+        def recolor_tree(w: tk.Widget) -> None:
+            for opt in ("bg", "fg", "highlightbackground", "highlightcolor",
+                        "selectcolor", "activebackground", "activeforeground",
+                        "insertbackground", "troughcolor"):
+                try:
+                    cur = str(w.cget(opt))
+                except Exception:
+                    continue
+                nxt = remap_color(cur)
+                if nxt and nxt.lower() != cur.lower():
+                    try:
+                        w.config(**{opt: nxt})
+                    except Exception:
+                        pass
+            if isinstance(w, tk.Button) and hasattr(w, "_hover_base"):
+                hb = remap_color(getattr(w, "_hover_base", ""))
+                if hb:
+                    w._hover_base = hb  # type: ignore[attr-defined]
+            for child in w.winfo_children():
+                recolor_tree(child)
+
+        recolor_tree(self)
+        if hasattr(self, "viz_canvas"):
+            self.viz_canvas.config(bg=new["canvas"])
+        if hasattr(self, "lbl_brand"):
+            self.lbl_brand.config(bg=BG, fg=FG)
+        if hasattr(self, "btn_check_upd"):
+            self.btn_check_upd.config(bg=PANEL, fg=FG)
+            self.btn_check_upd._hover_base = PANEL  # type: ignore[attr-defined]
+        if hasattr(self, "lbl_version"):
+            self.lbl_version.config(bg=BG, fg=MUTED)
+        self._update_player_bar()
+        if hasattr(self, "lm_canvas"):
+            try:
+                self._lm_redraw()
+            except Exception:
+                pass
+        if save:
+            self._schedule_save()
+
+    def _on_theme_selected(self, _e=None) -> None:
+        lbl = self.var_theme_label.get()
+        tid = THEME_LABEL_TO_ID.get(lbl, "soft_dark")
+        if tid != self._theme_id:
+            self._apply_theme(tid, save=True)
+
     def _configure_styles(self) -> None:
         style = ttk.Style(self)
         style.theme_use("clam")
+        on_acc = _THEME.get("on_accent", FG)
         style.configure(".", background=BG, foreground=FG, font=("Segoe UI", 10))
         style.configure("TFrame", background=BG)
         style.configure("Panel.TFrame", background=PANEL)
         style.configure("TNotebook", background=BG, borderwidth=0)
         style.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(16, 8), font=("Segoe UI", 10, "bold"))
-        style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", FG)])
+        style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", on_acc)])
         style.configure("TLabel", background=PANEL, foreground=FG)
         style.configure("Muted.TLabel", background=PANEL, foreground=MUTED, font=("Segoe UI", 9))
         style.configure("Header.TLabel", background=BG, foreground=FG, font=("Segoe UI", 15, "bold"))
@@ -1226,10 +1416,10 @@ class FastrollerGUI(tk.Tk):
             fieldbackground=BG,
             background=CARD,
             foreground=FG,
-            arrowcolor="#e4e4e7",
+            arrowcolor=FG,
             bordercolor=BORDER,
             selectbackground=ACCENT,
-            selectforeground=FG,
+            selectforeground=on_acc,
         )
         style.map(
             "Dark.TCombobox",
@@ -1240,32 +1430,38 @@ class FastrollerGUI(tk.Tk):
         self.option_add("*TCombobox*Listbox.background", BG)
         self.option_add("*TCombobox*Listbox.foreground", FG)
         self.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
-        self.option_add("*TCombobox*Listbox.selectForeground", FG)
+        self.option_add("*TCombobox*Listbox.selectForeground", on_acc)
 
     def _build_ui(self) -> None:
         # Top banner
         top = tk.Frame(self, bg=BG, padx=16, pady=10)
         top.pack(fill="x")
-        tk.Label(top, text="FASTROLLER", bg=BG, fg="#e4e4e7", font=("Segoe UI", 16, "bold")).pack(side="left")
+        self.lbl_brand = tk.Label(top, text="FASTROLLER", bg=BG, fg=FG, font=("Segoe UI", 16, "bold"))
+        self.lbl_brand.pack(side="left")
         tk.Label(top, text="  ViGEmBus Receiver", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", pady=(4, 0))
         self.lbl_status_pill = tk.Label(top, text="DISCONNECTED", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold"), padx=12, pady=4)
         self.lbl_status_pill.pack(side="right")
-        btn_tray = tk.Button(top, text="Hide to Tray", bg=PANEL, fg="#cbd5e1", relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._hide_to_tray(show_balloon=True))
+        btn_tray = tk.Button(top, text="Hide to Tray", bg=PANEL, fg=FG, relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._hide_to_tray(show_balloon=True))
         btn_tray.pack(side="right", padx=(0, 6))
         add_tip(btn_tray, "Hides Fastroller to the Windows System Tray. Controllers, F1 25 telemetry, rumble, and Slideshow Laser keep running in the background!")
         self.var_min_to_tray = tk.BooleanVar(value=bool(self._saved.get("minimize_to_tray", True)))
         cb_tray = tk.Checkbutton(top, text="Run in background", variable=self.var_min_to_tray, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
         cb_tray.pack(side="right", padx=(0, 8))
         add_tip(cb_tray, "When ON, clicking X hides Fastroller to the system tray instead of exiting. Right-click the tray icon -> Exit Fastroller to quit.")
-        self.lbl_version = tk.Label(top, text=f"v{APP_VERSION}", bg=BG, fg="#94a3b8", font=("Segoe UI", 8))
+        self.lbl_version = tk.Label(top, text=f"v{APP_VERSION}", bg=BG, fg=MUTED, font=("Segoe UI", 8))
         self.lbl_version.pack(side="right", padx=(0, 8), pady=(1, 0))
-        self.btn_check_upd = tk.Button(top, text="Updates", bg=PANEL, fg="#d4d4d8", relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._check_for_updates(manual=True))
+        self.btn_check_upd = tk.Button(top, text="Updates", bg=PANEL, fg=FG, relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._check_for_updates(manual=True))
         self.btn_check_upd.pack(side="right", padx=(0, 4))
         add_tip(self.btn_check_upd, f"Check GitHub Releases for updates (current: v{APP_VERSION}).")
         self.var_auto_update = tk.BooleanVar(value=bool(self._saved.get("auto_update", True)))
         cb_upd = tk.Checkbutton(top, text="Auto-update", variable=self.var_auto_update, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
         cb_upd.pack(side="right", padx=(0, 6))
         add_tip(cb_upd, "Automatically checks GitHub Releases on launch, downloads & verifies SHA-256, and prompts to install & restart. Turn OFF to stay 100% offline.")
+        self.theme_combo = ttk.Combobox(top, textvariable=self.var_theme_label, values=THEME_LABELS, state="readonly", width=13, style="Dark.TCombobox")
+        self.theme_combo.pack(side="right", padx=(0, 8))
+        self.theme_combo.bind("<<ComboboxSelected>>", self._on_theme_selected)
+        add_tip(self.theme_combo, "Switch Fastroller PC color theme instantly (saved automatically). Same 6 themes are available on Android Settings → Theme!")
+        tk.Label(top, text="Theme:", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="right", padx=(0, 4))
 
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
@@ -1516,7 +1712,7 @@ class FastrollerGUI(tk.Tk):
         viz_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=10)
         viz_card.pack(fill="both", expand=True)
         tk.Label(viz_card, text="Live Virtual Xbox 360 Controller (ViGEmBus)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=4, pady=(0, 6))
-        self.viz_canvas = tk.Canvas(viz_card, bg="#101013", highlightthickness=0, height=260)
+        self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=260)
         self.viz_canvas.pack(fill="both", expand=True)
 
         # Compact Slideshow Laser Pointer card (always 100% visible below visualizer!)
@@ -2328,6 +2524,7 @@ class FastrollerGUI(tk.Tk):
             "telemetry_haptics": bool(p1.live_cfg.telemetry_haptics),
             "minimize_to_tray": bool(self.var_min_to_tray.get()) if hasattr(self, "var_min_to_tray") else True,
             "auto_update": bool(self.var_auto_update.get()) if hasattr(self, "var_auto_update") else True,
+            "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
         }
@@ -2620,12 +2817,45 @@ class FastrollerGUI(tk.Tk):
                 self._adb_status_text = txt
                 self._adb_status_color = col
                 if self.adb_path:
+                    prev_map = dict(self._adb_connected_map)
                     self._adb_connected_map = dict(devs)
                     new_serials = [s for s, _st in devs]
                     if new_serials != self._known_adb_serials:
                         self._known_adb_serials = new_serials
                         self._phone_list_dirty = True
+                    newly_ready = [s for s, st in devs if st == "device" and prev_map.get(s) != "device"]
+                else:
+                    newly_ready = []
+            for s in newly_ready:
+                self._schedule_auto_adb_sync(s, force=True)
             time.sleep(2.0)
+
+    def _schedule_auto_adb_sync(self, serial: str, force: bool = False) -> None:
+        if not self.adb_path or not serial or serial == "default":
+            return
+        now_t = time.time()
+        with self._state_lock:
+            if serial in self._syncing_serials:
+                return
+            if not force and (now_t - self._last_sync_ts.get(serial, 0.0)) < 10.0:
+                return
+            self._syncing_serials.add(serial)
+
+        def _bg() -> None:
+            try:
+                local_dir = self._lm_phone_dir(serial)
+                pushed, pulled, _msg = fp.sync_layouts_with_adb(self.adb_path, serial, local_dir, PHONE_REMOTE_LAYOUT_DIR)
+                with self._state_lock:
+                    self._last_sync_ts[serial] = time.time()
+                    if pulled > 0:
+                        self._phone_list_dirty = True
+                    if pushed > 0 or pulled > 0:
+                        self._adb_status_text = f"USB ADB: {self._phone_label(serial)} (synced +{pushed}/-{pulled} layouts)"
+            finally:
+                with self._state_lock:
+                    self._syncing_serials.discard(serial)
+
+        threading.Thread(target=_bg, daemon=True).start()
 
     def _start_connection(self, slot_id: Optional[int] = None) -> None:
         sid = self.active_slot_id if slot_id is None else slot_id
@@ -2698,8 +2928,10 @@ class FastrollerGUI(tk.Tk):
                         self._set_slot_status(sid, wait_msg, AMBER)
                         sl.stop_event.wait(1.2)
                         continue
+                    self._schedule_auto_adb_sync(serial, force=True)
                     target = "127.0.0.1"
                 try:
+                    sync_dir = self._lm_phone_dir(self._lm_phone_var.get() or "default")
                     fp.run_session(
                         target,
                         connect_port,
@@ -2708,6 +2940,7 @@ class FastrollerGUI(tk.Tk):
                         live_cfg=sl.live_cfg,
                         on_state=on_state,
                         telemetry_listener=self.telemetry_listener,
+                        sync_layouts_dir=sync_dir,
                     )
                 except Exception as exc:
                     if not sl.stop_event.is_set():
@@ -2980,9 +3213,9 @@ class FastrollerGUI(tk.Tk):
         lt = max(0.0, min(1.0, (axes[4] + 1.0) * 0.5))
         rt = max(0.0, min(1.0, (axes[5] + 1.0) * 0.5))
 
-        # Triggers (soft neutral bars — easy on the eyes)
-        self._draw_bar(c, 40, 26, 130, 14, lt, "LT", "#b4b4bc")
-        self._draw_bar(c, w - 170, 26, 130, 14, rt, "RT", "#b4b4bc")
+        # Triggers (theme-matched neutral bars)
+        self._draw_bar(c, 40, 26, 130, 14, lt, "LT", _THEME["bar_fill"])
+        self._draw_bar(c, w - 170, 26, 130, 14, rt, "RT", _THEME["bar_fill"])
 
         # Sticks
         r = min(56, int(min(w, h) * 0.16))
@@ -3009,26 +3242,26 @@ class FastrollerGUI(tk.Tk):
         for i, lbl in enumerate(labels):
             active = i < len(btns) and btns[i]
             x0 = sx + i * (bw + gap)
-            fcol = colors[i] if active else "#1a1a1f"
-            ocol = colors[i] if active else "#43434e"
+            fcol = colors[i] if active else _THEME["btn_off"]
+            ocol = colors[i] if active else _THEME["btn_off_rim"]
             spr = self._get_aa_btn_sprite(bw, fcol, ocol)
             c.create_image(x0 + bw / 2, sy + bw / 2, image=spr)
-            c.create_text(x0 + bw / 2, sy + bw / 2, text=lbl, fill="#101013" if active else MUTED, font=("Segoe UI", 8, "bold"))
+            c.create_text(x0 + bw / 2, sy + bw / 2, text=lbl, fill=_THEME["canvas"] if active else MUTED, font=("Segoe UI", 8, "bold"))
 
     def _get_aa_well_sprite(self, r: int) -> tk.PhotoImage:
-        key = ("well", int(r))
+        key = ("well", int(r), self._theme_id)
         img = self._aa_sprites.get(key)
         if img is None:
-            png = _render_aa_stick_well(int(r))
+            png = _render_aa_stick_well(int(r), _THEME)
             img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
             self._aa_sprites[key] = img
         return img
 
     def _get_aa_knob_sprite(self, r: int, active: bool) -> tk.PhotoImage:
-        key = ("knob", int(r), bool(active))
+        key = ("knob", int(r), bool(active), self._theme_id)
         img = self._aa_sprites.get(key)
         if img is None:
-            png = _render_aa_knob(int(r), bool(active))
+            png = _render_aa_knob(int(r), bool(active), _THEME)
             img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
             self._aa_sprites[key] = img
         return img
@@ -3071,7 +3304,7 @@ class FastrollerGUI(tk.Tk):
                     if nxt_t <= 0.001:
                         btn.config(bg=base)
                     else:
-                        btn.config(bg=_blend_hex(base, "#e4e4e7", 0.14 * nxt_t))
+                        btn.config(bg=_blend_hex(base, _THEME["hover_target"], 0.14 * nxt_t))
                 except tk.TclError:
                     return
                 if abs(target_t - nxt_t) > 0.001:
@@ -3099,7 +3332,7 @@ class FastrollerGUI(tk.Tk):
         if getattr(card, "_card_hover_bound", False):
             return
         card._card_hover_bound = True  # type: ignore[attr-defined]
-        card.bind("<Enter>", lambda _e: card.config(highlightbackground="#4a4a55"), add="+")
+        card.bind("<Enter>", lambda _e: card.config(highlightbackground=_THEME["border_hover"]), add="+")
         card.bind("<Leave>", lambda _e: card.config(highlightbackground=BORDER), add="+")
 
     def _install_hover_polish(self, widget: tk.Widget) -> None:
@@ -3119,7 +3352,7 @@ class FastrollerGUI(tk.Tk):
         c.create_text(cx, cy + r + 18, text=f"{label}  ({vx:+.2f}, {vy:+.2f})", fill=MUTED, font=("Consolas", 8))
 
     def _draw_bar(self, c: tk.Canvas, x: int, y: int, w: int, h: int, val: float, label: str, color: str) -> None:
-        c.create_rectangle(x, y, x + w, y + h, fill="#141418", outline="#3f3f48")
+        c.create_rectangle(x, y, x + w, y + h, fill=_THEME["bar_bg"], outline=_THEME["bar_rim"])
         c.create_rectangle(x, y, x + int(w * val), y + h, fill=color, outline="")
         c.create_text(x + w / 2, y - 10, text=f"{label}: {int(val * 100)}%", fill=MUTED, font=("Consolas", 8))
 
@@ -3526,6 +3759,8 @@ class FastrollerGUI(tk.Tk):
             json.dump(self._lm_build_payload(), f, indent=2)
         self._lm_current_file = out_path
         self._lm_refresh_phone_layouts()
+        if dev != "default" and self._adb_connected_map.get(dev) == "device":
+            self._schedule_auto_adb_sync(dev, force=True)
         return out_path
 
     def _lm_remote_dir_for_file(self, path: str) -> str:

@@ -196,7 +196,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			String appVer = AppUpdater.getCurrentVersionName(app);
 			if (appVer == null || appVer.length() == 0) appVer = "0.0.0";
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN>%s\n",
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s\n",
 					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
@@ -306,6 +306,20 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 									dataInput.skipBytes(msgLen);
 								}
 								info.callbacks.onVersionWarning(severity, msg);
+							} else if (cmd == 6) {
+								int pathLen = dataInput.readUnsignedShort();
+								int dataLen = dataInput.readInt();
+								if (pathLen > 0 && pathLen <= 256 && dataLen > 0 && dataLen <= 262144) {
+									byte[] pBuf = new byte[pathLen];
+									dataInput.readFully(pBuf);
+									byte[] dBuf = new byte[dataLen];
+									dataInput.readFully(dBuf);
+									String relPath = new String(pBuf, "UTF-8");
+									info.callbacks.onLayoutSyncFile(relPath, dBuf);
+								} else {
+									if (pathLen > 0) dataInput.skipBytes(pathLen);
+									if (dataLen > 0 && dataLen <= 4 * 1024 * 1024) dataInput.skipBytes(dataLen);
+								}
 							}
 						}
 					} else if (b == '<') {

@@ -43,20 +43,21 @@ public class SettingsMenu extends PreferenceActivity {
 
         final Preference themePref = findPreference("pref_theme_toggle");
         if (themePref != null) {
-            themePref.setSummary(
-                    white ? "Current: White (Light) — tap to switch" : "Current: Black (Dark) — tap to switch");
+            final String curId = AppTheme.getThemeId(this);
+            themePref.setTitle("Theme");
+            themePref.setSummary("Current: " + AppTheme.getThemeLabel(curId) + " — tap to switch");
             themePref.setOnPreferenceClickListener(new OnPreferenceClickListener() {
                 @Override
                 public boolean onPreferenceClick(Preference p) {
-                    boolean curWhite = AppTheme.isWhite(SettingsMenu.this);
-                    String[] opts = { "Black (Pure Dark)", "White (Light)" };
+                    int curIdx = AppTheme.getThemeIndex(SettingsMenu.this);
                     new AlertDialog.Builder(SettingsMenu.this)
                             .setTitle("Choose Theme")
-                            .setSingleChoiceItems(opts, curWhite ? 1 : 0, new DialogInterface.OnClickListener() {
+                            .setSingleChoiceItems(AppTheme.THEME_LABELS, curIdx, new DialogInterface.OnClickListener() {
                                 @Override
                                 public void onClick(DialogInterface dialog, int which) {
-                                    AppTheme.setTheme(SettingsMenu.this,
-                                            which == 1 ? AppTheme.THEME_WHITE : AppTheme.THEME_BLACK);
+                                    if (which >= 0 && which < AppTheme.THEME_IDS.length) {
+                                        AppTheme.setTheme(SettingsMenu.this, AppTheme.THEME_IDS[which]);
+                                    }
                                     dialog.dismiss();
                                     if (Build.VERSION.SDK_INT >= 11) {
                                         recreate();

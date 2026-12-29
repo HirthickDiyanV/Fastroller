@@ -47,6 +47,7 @@ public interface ConnectionCallbacks {
 	void onTelemetry(int speed, int gear, int rpmPct, int ersPct, int ersMode, int flags, int rpmBits, int suggestedGear);
 	void onHapticConfig(int upshiftPct, int curbPct, int offtrackPct);
 	void onVersionWarning(int severity, String message);
+	void onLayoutSyncFile(String relPath, byte[] data);
 	
 	public Application getApplication();
 }

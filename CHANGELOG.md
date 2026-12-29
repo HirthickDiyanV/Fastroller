@@ -59,6 +59,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2u. 6 Matching Themes, Auto Layout Sync & PowerPoint-Style Swipe (v4.4.0)
+
+- **6 Matching Themes + Instant PC Theme Switcher (`fastroller_gui.py`, `AppTheme.java`, `SettingsMenu.java`):**
+  - Added **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** across both PC and Android (backward-compatible with legacy `"black"` / `"white"` preferences).
+  - PC top bar now includes a live **Theme** dropdown that hot-swaps colors, `ttk` styles, and SDF anti-aliased joystick/button sprites instantly with no restart (saved in `settings.json`).
+  - Android **Settings → Theme** now offers all 6 themes and refreshes `DroidPad` automatically on return.
+- **Automatic Layout Sync on Connect (`fastroller_pc.py`, `fastroller_gui.py`, `Connection.java`, `BGService.java`, `Scanner.java`):**
+  - **USB ADB:** One-shot 2-way newest-wins sync between `layouts/<serial>/` and `/sdcard/Android/data/uk.digitalsquid.fastroller/files/Custom layouts` runs automatically on plug-in, on connect, and after saving a layout on PC (skips unchanged files via size + mtime).
+  - **Wi-Fi:** Added `CMD_LAYOUT_SYNC_FILE` (`DCMD cmd=6`, gated by `<SYNC>`) to push layouts in a background daemon thread once on connect (0% gameplay lag, `<= 256 KB`/file, max 64 files).
+  - Added deduplication by relative filename in `Scanner.java` so synced layouts never appear twice.
+- **PowerPoint-Style Horizontal Tab Swipe Transition (`DroidPad.java`):**
+  - Replaced instant tab switching with real-time finger-tracking drag + synchronized side-by-side **Push** slide transition (`260ms` cubic ease-out via `DecelerateInterpolator(2.3f)`) across **`JOYSTICK` ↔ `MOUSE` ↔ `SLIDESHOW` ↔ `COMMUNITY`** using a lightweight 1-frame outgoing snapshot overlay (plus smooth slide on tab-header taps and elastic snap-back on short swipes).
+- **Version Bump (`v4.4.0`):** PC `4.4.0`, Android `versionCode=259` / `4.4.0-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.4.0/` & root):**
+  - `Fastroller.exe` (`15,787,530` bytes, SHA-256 `1C032FED18AB32781AE4DDC5C8896EAAA14B25D4FF197255090DD79A6F55A782`)
+  - `Fastroller-Setup.exe` (`22,187,469` bytes, SHA-256 `E6853A938BDDAD54E49910F273083B84A1243D930F47FC45DFFA7A11DCAFC192`)
+  - `Fastroller.apk` (`1,005,221` bytes, SHA-256 `F2E0CC0425A8E54EA602035781DC6A6F337ED0D50CB6522508BCCC2B65EF4BF8`, `versionCode=259`, `4.4.0-fastroller`)
+
 ## 2t. Soft Dark Android Theme & Horizontal Tab Swipe (v4.3.5)
 
 - **Android Soft Dark & Soft Light theme (`AppTheme.java`, `CommunityActivity.java`):**

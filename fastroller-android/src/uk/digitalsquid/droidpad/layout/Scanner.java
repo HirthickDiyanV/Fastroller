@@ -57,6 +57,8 @@ public class Scanner implements LogTag {
 		scanFolder(folder, "");
 	}
 
+	private final java.util.Set<String> seenLayoutKeys = new java.util.HashSet<String>();
+
 	private void scanFolder(File folder, String folderLabel) {
 		if(folder == null) return;
 		if(!folder.exists()) folder.mkdirs();
@@ -69,8 +71,11 @@ public class Scanner implements LogTag {
 				continue;
 			}
 			if(!layout.isFile()) continue;
+			String dedupKey = ((folderLabel.length() == 0 ? "" : folderLabel + "/") + layout.getName()).toLowerCase();
+			if(seenLayoutKeys.contains(dedupKey)) continue;
 			try {
 				ModeSpec spec = decodeLayout(layout);
+				seenLayoutKeys.add(dedupKey);
 				if (spec.getLayout() != null) {
 					spec.getLayout().setSourceFilePath(layout.getAbsolutePath());
 					if (spec.getLayout().getFolder().length() == 0 && folderLabel.length() > 0) {
@@ -99,6 +104,7 @@ public class Scanner implements LogTag {
 		jsModes = new ArrayList<Layout>();
 		mouseModes = new ArrayList<Layout>();
 		slideshowModes = new ArrayList<Layout>();
+		seenLayoutKeys.clear();
 
 		// Always scan internal storage (Android 15 friendly, no permissions needed)
 		scanFolder(getInternalLayoutDir(context));

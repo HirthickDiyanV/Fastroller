@@ -82,12 +82,14 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	
 	TabHost tabHost;
 	private boolean appliedWhiteTheme = false;
+	private String appliedThemeId = AppTheme.THEME_SOFT_DARK;
 	
 	// Global state, for getting layouts. In the future, these could also be user defined.
 	App app;
 
 	@Override
 	public void onCreate(Bundle savedInstanceState) {
+		appliedThemeId = AppTheme.getThemeId(this);
 		appliedWhiteTheme = AppTheme.isWhite(this);
 		if (Build.VERSION.SDK_INT >= 11) {
 			setTheme(appliedWhiteTheme ? android.R.style.Theme_Holo_Light : android.R.style.Theme_Holo);
@@ -153,6 +155,26 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			public void onTabChanged(String tabId) {
 				if (!"communityTab".equals(tabId)) {
 					rescanAndRefreshLists();
+				}
+				if (!suppressAutoTabAnim && tabHost != null && Build.VERSION.SDK_INT >= 12) {
+					int newIdx = tabHost.getCurrentTab();
+					int dir = newIdx >= lastTabIndex ? 1 : -1;
+					lastTabIndex = newIdx;
+					View nv = tabHost.getCurrentView();
+					int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
+							? tabHost.getTabContentView().getWidth()
+							: getResources().getDisplayMetrics().widthPixels;
+					if (nv != null && w > 0) {
+						nv.animate().cancel();
+						nv.setTranslationX(dir * w * 0.28f);
+						nv.setAlpha(0.65f);
+						nv.animate()
+								.translationX(0f)
+								.alpha(1f)
+								.setDuration(240L)
+								.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+								.start();
+					}
 				}
 			}
 		});
@@ -285,44 +307,198 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 	
-	private GestureDetector tabSwipeDetector;
+	private int lastTabIndex = 0;
+	private boolean suppressAutoTabAnim = false;
 
 	private void setupTabSwipeGesture() {
+		final android.view.ViewConfiguration vc = android.view.ViewConfiguration.get(this);
+		swipeTouchSlop = vc.getScaledTouchSlop();
 		final float density = getResources().getDisplayMetrics().density;
-		final float minDistPx = 75f * density;
-		final float minVelPx = 220f * density;
+		swipeMinVelPx = 220f * density;
+		lastTabIndex = tabHost != null ? tabHost.getCurrentTab() : 0;
 		tabSwipeDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
 			@Override
 			public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
 				if (e1 == null || e2 == null || tabHost == null) return false;
 				float dx = e2.getX() - e1.getX();
 				float dy = e2.getY() - e1.getY();
-				if (Math.abs(dx) < minDistPx || Math.abs(velocityX) < minVelPx) return false;
-				// Require clearly horizontal swipe so vertical scrolling never triggers a tab switch
-				if (Math.abs(dx) <= Math.abs(dy) * 1.75f) return false;
-				int cur = tabHost.getCurrentTab();
-				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
-				if (dx < 0 && cur < count - 1) {
-					tabHost.setCurrentTab(cur + 1);
-					return true;
-				} else if (dx > 0 && cur > 0) {
-					tabHost.setCurrentTab(cur - 1);
-					return true;
-				}
-				return false;
+				if (Math.abs(velocityX) < swipeMinVelPx) return false;
+				if (Math.abs(dx) <= Math.abs(dy) * 1.45f) return false;
+				lastFlingVelX = velocityX;
+				return false; // Let ACTION_UP run the synchronized Push slide animation
 			}
 		});
 	}
 
+	private GestureDetector tabSwipeDetector;
+	private float swipeDownX = 0f, swipeDownY = 0f, swipeLastDx = 0f, lastFlingVelX = 0f;
+	private float swipeTouchSlop = 16f, swipeMinVelPx = 600f;
+	private boolean swipeDragging = false;
+	private boolean swipeTracking = false;
+	private boolean swipeAnimating = false;
+
+	private void switchTabWithPush(final int targetIdx, final float startOffsetPx) {
+		if (tabHost == null || swipeAnimating) return;
+		final int curIdx = tabHost.getCurrentTab();
+		final int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
+		if (targetIdx < 0 || targetIdx >= count || targetIdx == curIdx) return;
+
+		final android.widget.FrameLayout container = tabHost.getTabContentView();
+		final View oldView = tabHost.getCurrentView();
+		final int w = (container != null && container.getWidth() > 0)
+				? container.getWidth()
+				: getResources().getDisplayMetrics().widthPixels;
+		final int dir = targetIdx > curIdx ? 1 : -1; // +1 = slide left (next), -1 = slide right (prev)
+
+		// Capture lightweight 1-frame snapshot of outgoing tab for a true side-by-side PowerPoint Push
+		android.graphics.Bitmap snap = null;
+		if (container != null && oldView != null && Build.VERSION.SDK_INT >= 12 && w > 0 && oldView.getHeight() > 0) {
+			try {
+				snap = android.graphics.Bitmap.createBitmap(
+						oldView.getWidth() > 0 ? oldView.getWidth() : w,
+						oldView.getHeight(),
+						android.graphics.Bitmap.Config.RGB_565);
+				android.graphics.Canvas cv = new android.graphics.Canvas(snap);
+				cv.drawColor(AppTheme.bg(appliedWhiteTheme));
+				oldView.draw(cv);
+			} catch (Throwable ignored) {
+				snap = null;
+			}
+		}
+
+		// Reset drag offset on container before switching
+		if (oldView != null && Build.VERSION.SDK_INT >= 12) {
+			oldView.setTranslationX(0f);
+		}
+		suppressAutoTabAnim = true;
+		tabHost.setCurrentTab(targetIdx);
+		suppressAutoTabAnim = false;
+		lastTabIndex = targetIdx;
+
+		final View newView = tabHost.getCurrentView();
+		if (container == null || newView == null || Build.VERSION.SDK_INT < 12) return;
+
+		final android.graphics.Bitmap outBmp = snap;
+		final android.widget.ImageView outOverlay;
+		if (outBmp != null) {
+			outOverlay = new android.widget.ImageView(this);
+			outOverlay.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+			outOverlay.setImageBitmap(outBmp);
+			outOverlay.setTranslationX(startOffsetPx);
+			outOverlay.setAlpha(1f);
+			container.addView(outOverlay, new android.widget.FrameLayout.LayoutParams(
+					ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+		} else {
+			outOverlay = null;
+		}
+
+		float inStart = startOffsetPx + dir * w;
+		if (Math.abs(startOffsetPx) < 1f) inStart = dir * w;
+		newView.setTranslationX(inStart);
+		newView.setAlpha(0.94f);
+		swipeAnimating = true;
+
+		final long durMs = 260L;
+		final android.view.animation.DecelerateInterpolator interp = new android.view.animation.DecelerateInterpolator(2.3f);
+
+		if (outOverlay != null) {
+			outOverlay.animate()
+					.translationX(-dir * w)
+					.alpha(0.86f)
+					.setDuration(durMs)
+					.setInterpolator(interp)
+					.start();
+		}
+
+		newView.animate()
+				.translationX(0f)
+				.alpha(1f)
+				.setDuration(durMs)
+				.setInterpolator(interp)
+				.setListener(new android.animation.AnimatorListenerAdapter() {
+					@Override
+					public void onAnimationEnd(android.animation.Animator animation) {
+						newView.animate().setListener(null);
+						newView.setTranslationX(0f);
+						newView.setAlpha(1f);
+						if (outOverlay != null) {
+							try { container.removeView(outOverlay); } catch (Exception ignored) { }
+						}
+						if (outBmp != null && !outBmp.isRecycled()) {
+							try { outBmp.recycle(); } catch (Exception ignored) { }
+						}
+						swipeAnimating = false;
+					}
+				})
+				.start();
+	}
+
 	@Override
 	public boolean dispatchTouchEvent(MotionEvent ev) {
+		if (tabHost == null || swipeAnimating) {
+			return super.dispatchTouchEvent(ev);
+		}
 		if (tabSwipeDetector != null) {
-			if (tabSwipeDetector.onTouchEvent(ev)) {
-				// Cancel any in-progress child tap/long-press after a completed tab swipe
-				MotionEvent cancel = MotionEvent.obtain(ev);
-				cancel.setAction(MotionEvent.ACTION_CANCEL);
-				super.dispatchTouchEvent(cancel);
-				cancel.recycle();
+			tabSwipeDetector.onTouchEvent(ev);
+		}
+		int action = ev.getActionMasked();
+		if (action == MotionEvent.ACTION_DOWN) {
+			swipeDownX = ev.getX();
+			swipeDownY = ev.getY();
+			swipeLastDx = 0f;
+			lastFlingVelX = 0f;
+			swipeDragging = false;
+			swipeTracking = true;
+		} else if (action == MotionEvent.ACTION_MOVE && swipeTracking) {
+			float dx = ev.getX() - swipeDownX;
+			float dy = ev.getY() - swipeDownY;
+			if (!swipeDragging) {
+				if (Math.abs(dx) > swipeTouchSlop && Math.abs(dx) > Math.abs(dy) * 1.45f) {
+					swipeDragging = true;
+					MotionEvent cancel = MotionEvent.obtain(ev);
+					cancel.setAction(MotionEvent.ACTION_CANCEL);
+					super.dispatchTouchEvent(cancel);
+					cancel.recycle();
+				} else if (Math.abs(dy) > swipeTouchSlop && Math.abs(dy) > Math.abs(dx)) {
+					swipeTracking = false;
+				}
+			}
+			if (swipeDragging) {
+				swipeLastDx = dx;
+				View curV = tabHost.getCurrentView();
+				int cur = tabHost.getCurrentTab();
+				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
+				boolean atEdge = (dx > 0 && cur == 0) || (dx < 0 && cur >= count - 1);
+				if (curV != null && Build.VERSION.SDK_INT >= 12) {
+					curV.setTranslationX(atEdge ? dx * 0.22f : dx);
+				}
+				return true;
+			}
+		} else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && swipeTracking) {
+			swipeTracking = false;
+			if (swipeDragging) {
+				swipeDragging = false;
+				View curV = tabHost.getCurrentView();
+				int cur = tabHost.getCurrentTab();
+				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
+				int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
+						? tabHost.getTabContentView().getWidth()
+						: getResources().getDisplayMetrics().widthPixels;
+				float thresh = w * 0.22f;
+				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeTouchSlop)) && cur < count - 1;
+				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeTouchSlop)) && cur > 0;
+				if (goNext) {
+					switchTabWithPush(cur + 1, swipeLastDx);
+				} else if (goPrev) {
+					switchTabWithPush(cur - 1, swipeLastDx);
+				} else if (curV != null && Build.VERSION.SDK_INT >= 12) {
+					// Smooth elastic snap back if swipe wasn't far enough
+					curV.animate()
+							.translationX(0f)
+							.setDuration(200L)
+							.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f))
+							.start();
+				}
 				return true;
 			}
 		}
@@ -370,7 +546,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	@Override
 	protected void onResume() {
 		super.onResume();
-		if (AppTheme.isWhite(this) != appliedWhiteTheme) {
+		if (!AppTheme.getThemeId(this).equals(appliedThemeId)) {
 			if (Build.VERSION.SDK_INT >= 11) {
 				recreate();
 			} else {

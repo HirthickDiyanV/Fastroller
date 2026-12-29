@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.3.5"
+APP_VERSION = "4.4.0"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -47,10 +47,12 @@ CMD_RUMBLE = 2
 CMD_TELEMETRY = 3
 CMD_HAPTIC_CFG = 4
 CMD_VERSION_WARN = 5
+CMD_LAYOUT_SYNC_FILE = 6
 RUMBLE_STRUCT = struct.Struct(">4sIBB")
 TELEMETRY_STRUCT = struct.Struct(">4sIHbBBBBHb")  # 18 bytes: sig, cmd, speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear
 HAPTIC_CFG_STRUCT = struct.Struct(">4sIBBB")      # 11 bytes: sig, cmd, upshiftPct, curbPct, offtrackPct
 VERSION_WARN_HEAD = struct.Struct(">4sIBH")       # 11 bytes: sig, cmd, severity, utf8_len
+LAYOUT_SYNC_HEAD = struct.Struct(">4sIHI")        # 14 bytes: sig, cmd, path_len, data_len
 
 # F1 25 UDP Telemetry constants
 F1_HEADER_STRUCT = struct.Struct("<HBBBBBQfIIBB")  # 29 bytes
@@ -740,6 +742,17 @@ def pack_version_warn(severity: int, message: str) -> bytes:
     return VERSION_WARN_HEAD.pack(b"DCMD", CMD_VERSION_WARN, 1 if severity else 0, len(msg_bytes)) + msg_bytes
 
 
+def pack_layout_sync_file(rel_path: str, data: bytes) -> Optional[bytes]:
+    """Pack CMD_LAYOUT_SYNC_FILE (DCMD cmd=6) for phones advertising <SYNC>."""
+    norm = str(rel_path or "").replace("\\", "/").lstrip("/")
+    if not norm or ".." in norm.split("/") or len(data) > 262144:
+        return None
+    pb = norm.encode("utf-8", errors="replace")
+    if len(pb) > 256:
+        return None
+    return LAYOUT_SYNC_HEAD.pack(b"DCMD", CMD_LAYOUT_SYNC_FILE, len(pb), len(data)) + pb + data
+
+
 def decode_text_line(line: str, tilt_angle: float, gamma_norm: float, deadzone: float) -> FrameData:
     frame = FrameData()
     if "<STOP>" in line:
@@ -1332,6 +1345,124 @@ def push_file_to_device(adb_path: Optional[str], serial: str, local_path: str, r
         return False, f"ADB push error:\n{exc}"
 
 
+def sync_layouts_with_adb(
+    adb_path: Optional[str],
+    serial: str,
+    local_dir: str,
+    remote_dir: str,
+) -> Tuple[int, int, str]:
+    """Two-way newest-wins sync of .json/.xml layouts between PC and USB ADB phone.
+
+    Runs strictly off the gameplay hot path (0% runtime lag). Skips unchanged files.
+    """
+    if not adb_path or not serial or serial == "default":
+        return 0, 0, "skipped"
+    kwargs = {"capture_output": True, "text": True, "timeout": 12}
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+    os.makedirs(local_dir, exist_ok=True)
+    remote_base = remote_dir.rstrip("/")
+    try:
+        subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{remote_base}"'], **kwargs)
+    except Exception:
+        return 0, 0, "adb mkdir failed"
+
+    # 1. Scan remote files in ONE adb shell call (size, mtime, path)
+    remote_files: Dict[str, Tuple[int, float]] = {}
+    try:
+        cmd_sh = (
+            f'find "{remote_base}" -type f '
+            r'\( -name "*.json" -o -name "*.xml" \) '
+            f'-exec stat -c "%s %Y %n" {{}} +'
+        )
+        res = subprocess.run([adb_path, "-s", serial, "shell", cmd_sh], **kwargs)
+        for line in (res.stdout or "").splitlines():
+            parts = line.strip().split(" ", 2)
+            if len(parts) != 3:
+                continue
+            try:
+                sz = int(parts[0])
+                mt = float(parts[1])
+            except ValueError:
+                continue
+            full_p = parts[2].strip()
+            if not full_p.startswith(remote_base + "/"):
+                continue
+            rel = full_p[len(remote_base) + 1 :].replace("\\", "/")
+            if not rel or ".." in rel.split("/"):
+                continue
+            remote_files[rel] = (sz, mt)
+    except Exception:
+        pass
+
+    # 2. Scan local files
+    local_files: Dict[str, Tuple[int, float]] = {}
+    for root, _dirs, files in os.walk(local_dir):
+        for fn in files:
+            low = fn.lower()
+            if not (low.endswith(".json") or low.endswith(".xml")):
+                continue
+            lp = os.path.join(root, fn)
+            rel = os.path.relpath(lp, local_dir).replace("\\", "/")
+            try:
+                st = os.stat(lp)
+                local_files[rel] = (int(st.st_size), float(st.st_mtime))
+            except OSError:
+                continue
+
+    pushed = 0
+    pulled = 0
+    all_rels = sorted(set(local_files.keys()) | set(remote_files.keys()))
+    for rel in all_rels:
+        l_info = local_files.get(rel)
+        r_info = remote_files.get(rel)
+        l_path = os.path.join(local_dir, *rel.split("/"))
+        r_path = f"{remote_base}/{rel}"
+        r_parent = os.path.dirname(r_path).replace("\\", "/")
+
+        if l_info and r_info:
+            lsz, lmt = l_info
+            rsz, rmt = r_info
+            if lsz == rsz and abs(lmt - rmt) <= 2.0:
+                continue
+            if lmt > rmt + 2.0:
+                try:
+                    if r_parent != remote_base:
+                        subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{r_parent}"'], **kwargs)
+                    pr = subprocess.run([adb_path, "-s", serial, "push", l_path, r_path], **kwargs)
+                    if pr.returncode == 0:
+                        pushed += 1
+                except Exception:
+                    pass
+            elif rmt > lmt + 2.0:
+                try:
+                    os.makedirs(os.path.dirname(l_path), exist_ok=True)
+                    pr = subprocess.run([adb_path, "-s", serial, "pull", r_path, l_path], **kwargs)
+                    if pr.returncode == 0:
+                        pulled += 1
+                except Exception:
+                    pass
+        elif l_info and not r_info:
+            try:
+                if r_parent != remote_base:
+                    subprocess.run([adb_path, "-s", serial, "shell", f'mkdir -p "{r_parent}"'], **kwargs)
+                pr = subprocess.run([adb_path, "-s", serial, "push", l_path, r_path], **kwargs)
+                if pr.returncode == 0:
+                    pushed += 1
+            except Exception:
+                pass
+        elif r_info and not l_info:
+            try:
+                os.makedirs(os.path.dirname(l_path), exist_ok=True)
+                pr = subprocess.run([adb_path, "-s", serial, "pull", r_path, l_path], **kwargs)
+                if pr.returncode == 0:
+                    pulled += 1
+            except Exception:
+                pass
+
+    return pushed, pulled, f"Synced (pushed {pushed}, pulled {pulled})"
+
+
 def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3141, serial: Optional[str] = None) -> Optional[str]:
     devices = [s for s, state in list_adb_devices(adb_path) if state == "device"]
     if not devices:
@@ -1494,6 +1625,7 @@ def run_session(
     live_cfg: Optional[LiveConfig] = None,
     on_state=None,
     telemetry_listener: Optional[F1TelemetryListener] = None,
+    sync_layouts_dir: Optional[str] = None,
 ) -> None:
     sock = socket.create_connection((host, port), timeout=5.0)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -1544,6 +1676,7 @@ def run_session(
         raise RuntimeError(notice)
     wants_ds4 = "<DS4>" in mode_line
     supports_udp = "<UDP>" in mode_line
+    supports_sync = "<SYNC>" in mode_line
     is_usb = host in ("127.0.0.1", "localhost", "::1")
     _set_low_delay_tos(sock)
 
@@ -1594,6 +1727,40 @@ def run_session(
             pass
     _set_win_low_latency(True)
 
+    # One-shot background layout sync over Wi-Fi (USB uses 2-way ADB sync off-socket).
+    # Zero runtime lag during play: runs once on connect in a daemon thread.
+    def _send_wifi_layout_sync() -> None:
+        if not sync_layouts_dir or not os.path.isdir(sync_layouts_dir):
+            return
+        sent = 0
+        for root, _dirs, files in os.walk(sync_layouts_dir):
+            for fn in sorted(files):
+                if sent >= 64 or (stop_event and stop_event.is_set()):
+                    return
+                low = fn.lower()
+                if not (low.endswith(".json") or low.endswith(".xml")):
+                    continue
+                lp = os.path.join(root, fn)
+                try:
+                    if os.path.getsize(lp) > 262144:
+                        continue
+                    with open(lp, "rb") as fh:
+                        blob = fh.read()
+                except OSError:
+                    continue
+                rel = os.path.relpath(lp, sync_layouts_dir).replace("\\", "/")
+                pkt = pack_layout_sync_file(rel, blob)
+                if not pkt:
+                    continue
+                with send_lock:
+                    try:
+                        sock.sendall(pkt)
+                        sent += 1
+                    except OSError:
+                        return
+        if sent > 0:
+            print(f"[Sync] Pushed {sent} layout(s) to phone over Wi-Fi.")
+
     mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
     mode_label = mode_names.get(mode_type, str(mode_type))
     print(f"[Connected] {host}:{port} | {cfg.active_transport} | Mode: {mode_label} | axes={num_axes}, buttons={num_buttons}")
@@ -1604,6 +1771,9 @@ def run_session(
     last_rumble_sent = (0, 0)
     last_rumble_time = 0.0
     send_lock = __import__("threading").Lock()
+
+    if (not is_usb) and supports_sync and sync_layouts_dir and os.path.isdir(sync_layouts_dir):
+        __import__("threading").Thread(target=_send_wifi_layout_sync, daemon=True).start()
 
     def send_rumble_packet(large: int, small: int, force: bool = False) -> None:
         nonlocal last_rumble_sent, last_rumble_time
