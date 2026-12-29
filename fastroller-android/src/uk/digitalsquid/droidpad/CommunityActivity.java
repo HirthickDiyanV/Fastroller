@@ -57,18 +57,45 @@ public class CommunityActivity extends Activity {
     private boolean firstLoadDone = false;
 
     /**
-     * Compact anti-aliased monochrome layout thumbnail matching PC & Web Hub previews.
+     * Full-width live miniature rendering of the actual layout with button labels,
+     * pedal tracks, joystick crosshairs, trackpads, and HUD widgets.
      */
     private static class LayoutPreviewView extends View {
         private final JSONObject payload;
         private final boolean white;
+        private final float density;
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint textPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.RectF rect = new android.graphics.RectF();
 
         LayoutPreviewView(android.content.Context ctx, JSONObject payload, boolean white) {
             super(ctx);
             this.payload = payload;
             this.white = white;
+            this.density = ctx.getResources().getDisplayMetrics().density;
+            textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+            textPaint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        }
+
+        private void drawCenteredLabel(android.graphics.Canvas c, String label, float cx, float cy, float maxW, float maxH, int color) {
+            if (label == null) return;
+            String s = label.trim();
+            if (s.length() == 0) return;
+            float baseSize = Math.max(6.5f * density, Math.min(11.5f * density, maxH * 0.44f));
+            textPaint.setTextSize(baseSize);
+            float avail = Math.max(6f, maxW - 3f * density);
+            float tw = textPaint.measureText(s);
+            if (tw > avail && tw > 0f) {
+                float scaled = baseSize * (avail / tw);
+                textPaint.setTextSize(Math.max(5.5f * density, scaled));
+            }
+            if (textPaint.measureText(s) > avail * 1.15f && s.length() > 4) {
+                s = s.substring(0, 4);
+            }
+            textPaint.setColor(color);
+            android.graphics.Paint.FontMetrics fm = textPaint.getFontMetrics();
+            float ty = cy - (fm.ascent + fm.descent) * 0.5f;
+            c.drawText(s, cx, ty, textPaint);
         }
 
         @Override
@@ -76,22 +103,24 @@ public class CommunityActivity extends Activity {
             super.onDraw(canvas);
             float vw = getWidth();
             float vh = getHeight();
-            if (vw <= 4f || vh <= 4f) return;
+            if (vw <= 8f || vh <= 8f) return;
 
-            int bgCol = AppTheme.inputBg(white);
+            int frameBg = AppTheme.inputBg(white);
             int screenFill = AppTheme.bg(white);
+            int itemFill = AppTheme.card(white);
             int borderSoft = AppTheme.borderSoft(white);
+            int borderStrong = AppTheme.border(white);
             int strokeMuted = AppTheme.textMuted(white);
             int strokeStrong = AppTheme.text(white);
 
             // Outer container
             paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setColor(bgCol);
+            paint.setColor(frameBg);
             rect.set(0f, 0f, vw, vh);
-            canvas.drawRoundRect(rect, 6f, 6f, paint);
+            canvas.drawRoundRect(rect, 8f * density, 8f * density, paint);
 
             boolean horiz = payload == null || payload.optBoolean("horizontal", true);
-            float pad = 4f;
+            float pad = 6f * density;
             float maxW = vw - pad * 2f;
             float maxH = vh - pad * 2f;
             float targetRatio = horiz ? (16f / 9f) : (9f / 16f);
@@ -110,11 +139,11 @@ public class CommunityActivity extends Activity {
             rect.set(ox, oy, ox + sw, oy + sh);
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setColor(screenFill);
-            canvas.drawRoundRect(rect, 4f, 4f, paint);
+            canvas.drawRoundRect(rect, 6f * density, 6f * density, paint);
             paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeWidth(1.2f);
-            paint.setColor(borderSoft);
-            canvas.drawRoundRect(rect, 4f, 4f, paint);
+            paint.setStrokeWidth(1.2f * density);
+            paint.setColor(borderStrong);
+            canvas.drawRoundRect(rect, 6f * density, 6f * density, paint);
 
             if (payload == null) return;
             org.json.JSONArray items = payload.optJSONArray("items");
@@ -125,48 +154,97 @@ public class CommunityActivity extends Activity {
                 if (it == null) continue;
                 float x = ox + (float) it.optDouble("x", 0.0) * sw;
                 float y = oy + (float) it.optDouble("y", 0.0) * sh;
-                float iw = Math.max(3f, (float) it.optDouble("width", 0.1) * sw);
-                float ih = Math.max(3f, (float) it.optDouble("height", 0.12) * sh);
+                float iw = Math.max(4f * density, (float) it.optDouble("width", 0.1) * sw);
+                float ih = Math.max(4f * density, (float) it.optDouble("height", 0.12) * sh);
                 String type = it.optString("type", "");
                 boolean pedal = it.optBoolean("pedal", false);
                 String ori = it.optString("orientation", "both");
+                String label = it.optString("text", "");
+                if (label.length() == 0) {
+                    label = it.optString("xbox", "");
+                }
 
                 if ("slider".equals(type) && !pedal && "both".equals(ori)) {
                     float cx = x + iw * 0.5f;
                     float cy = y + ih * 0.5f;
                     float r = Math.min(iw, ih) * 0.45f;
                     paint.setStyle(android.graphics.Paint.Style.FILL);
-                    paint.setColor(bgCol);
+                    paint.setColor(itemFill);
                     canvas.drawCircle(cx, cy, r, paint);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(1.2f);
+                    paint.setStrokeWidth(1.0f * density);
+                    paint.setColor(borderSoft);
+                    canvas.drawLine(cx - r * 0.72f, cy, cx + r * 0.72f, cy, paint);
+                    canvas.drawLine(cx, cy - r * 0.72f, cx, cy + r * 0.72f, paint);
+                    paint.setStrokeWidth(1.3f * density);
                     paint.setColor(strokeStrong);
                     canvas.drawCircle(cx, cy, r, paint);
                     paint.setStyle(android.graphics.Paint.Style.FILL);
                     paint.setColor(strokeMuted);
-                    canvas.drawCircle(cx, cy, Math.max(1.5f, r * 0.28f), paint);
+                    canvas.drawCircle(cx, cy, Math.max(2.5f * density, r * 0.30f), paint);
+                    String ax = it.optString("axisX", "").toUpperCase();
+                    if (ax.equals("LX")) drawCenteredLabel(canvas, "LS", cx, cy, r * 1.4f, r * 0.9f, screenFill);
+                    else if (ax.equals("RX")) drawCenteredLabel(canvas, "RS", cx, cy, r * 1.4f, r * 0.9f, screenFill);
+                } else if ("panel".equals(type)) {
+                    rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(itemFill);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.2f * density);
+                    paint.setColor(strokeStrong);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    drawCenteredLabel(canvas, label.length() > 0 ? label : "TOUCHPAD", x + iw * 0.5f, y + ih * 0.5f, iw, ih, strokeMuted);
+                } else if ("hud_rpm".equals(type)) {
+                    rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(itemFill);
+                    canvas.drawRoundRect(rect, 2f * density, 2f * density, paint);
+                    int dots = 10;
+                    float gap = iw / (dots * 1.0f);
+                    float dr = Math.max(1.2f * density, Math.min(ih * 0.36f, gap * 0.32f));
+                    for (int k = 0; k < dots; k++) {
+                        paint.setColor(k < 4 ? Color.parseColor("#2ea86f") : (k < 8 ? Color.parseColor("#c94a4a") : strokeStrong));
+                        canvas.drawCircle(x + gap * (k + 0.5f), y + ih * 0.5f, dr, paint);
+                    }
                 } else if (type.startsWith("hud_")) {
                     rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(itemFill);
+                    canvas.drawRoundRect(rect, 3f * density, 3f * density, paint);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(1f);
+                    paint.setStrokeWidth(1.0f * density);
                     paint.setColor(strokeMuted);
-                    canvas.drawRoundRect(rect, 2f, 2f, paint);
+                    canvas.drawRoundRect(rect, 3f * density, 3f * density, paint);
+                    drawCenteredLabel(canvas, label.length() > 0 ? label : "HUD", x + iw * 0.5f, y + ih * 0.5f, iw, ih, strokeMuted);
+                } else if (pedal) {
+                    rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(itemFill);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.3f * density);
+                    paint.setColor(strokeStrong);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    // Inner track bar showing pedal travel
+                    float midX = x + iw * 0.5f;
+                    float trackTop = y + ih * 0.16f;
+                    float trackBot = y + ih * 0.86f;
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(borderStrong);
+                    rect.set(midX - 2.2f * density, trackTop, midX + 2.2f * density, trackBot);
+                    canvas.drawRoundRect(rect, 2f * density, 2f * density, paint);
+                    drawCenteredLabel(canvas, label.length() > 0 ? label : "PEDAL", midX, y + ih * 0.5f, iw, ih * 0.36f, strokeStrong);
                 } else {
                     rect.set(x, y, x + iw, y + ih);
                     paint.setStyle(android.graphics.Paint.Style.FILL);
-                    paint.setColor(bgCol);
-                    canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                    paint.setColor(itemFill);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
                     paint.setStyle(android.graphics.Paint.Style.STROKE);
-                    paint.setStrokeWidth(pedal ? 1.4f : 1.0f);
-                    paint.setColor(pedal ? strokeStrong : strokeMuted);
-                    canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
-                    if (pedal && ih > 8f) {
-                        paint.setStyle(android.graphics.Paint.Style.FILL);
-                        paint.setColor(strokeStrong);
-                        float midX = x + iw * 0.5f;
-                        rect.set(midX - 1.5f, y + ih * 0.25f, midX + 1.5f, y + ih - 2f);
-                        canvas.drawRoundRect(rect, 1f, 1f, paint);
-                    }
+                    paint.setStrokeWidth("toggle".equals(type) ? 1.4f * density : 1.0f * density);
+                    paint.setColor("toggle".equals(type) ? strokeStrong : strokeMuted);
+                    canvas.drawRoundRect(rect, 4f * density, 4f * density, paint);
+                    drawCenteredLabel(canvas, label, x + iw * 0.5f, y + ih * 0.5f, iw, ih, strokeStrong);
                 }
             }
         }
@@ -373,25 +451,12 @@ public class CommunityActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             clp.bottomMargin = dp(8);
 
-            LinearLayout topRow = new LinearLayout(this);
-            topRow.setOrientation(LinearLayout.HORIZONTAL);
-            topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-
-            JSONObject payloadObj = row.optJSONObject("payload");
-            LayoutPreviewView preview = new LayoutPreviewView(this, payloadObj, whiteTheme);
-            LinearLayout.LayoutParams pvp = new LinearLayout.LayoutParams(dp(112), dp(66));
-            pvp.rightMargin = dp(10);
-            topRow.addView(preview, pvp);
-
-            LinearLayout infoCol = new LinearLayout(this);
-            infoCol.setOrientation(LinearLayout.VERTICAL);
-
             TextView name = new TextView(this);
             name.setText(row.optString("name", "Untitled"));
             name.setTextColor(fg);
             name.setTextSize(15f);
             name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
-            infoCol.addView(name);
+            card.addView(name);
 
             TextView meta = new TextView(this);
             meta.setText(row.optString("game_tag", "Other")
@@ -401,7 +466,7 @@ public class CommunityActivity extends Activity {
                     + " ↓ " + row.optInt("downloads", 0));
             meta.setTextColor(muted);
             meta.setTextSize(11f);
-            infoCol.addView(meta);
+            card.addView(meta);
 
             String d = row.optString("description", "").trim();
             if (d.length() > 0) {
@@ -410,14 +475,16 @@ public class CommunityActivity extends Activity {
                 desc.setTextColor(fg);
                 desc.setTextSize(12f);
                 desc.setPadding(0, dp(3), 0, 0);
-                infoCol.addView(desc);
+                card.addView(desc);
             }
 
-            topRow.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            trp.bottomMargin = dp(8);
-            card.addView(topRow, trp);
+            JSONObject payloadObj = row.optJSONObject("payload");
+            LayoutPreviewView preview = new LayoutPreviewView(this, payloadObj, whiteTheme);
+            LinearLayout.LayoutParams pvp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(164));
+            pvp.topMargin = dp(8);
+            pvp.bottomMargin = dp(8);
+            card.addView(preview, pvp);
 
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);
