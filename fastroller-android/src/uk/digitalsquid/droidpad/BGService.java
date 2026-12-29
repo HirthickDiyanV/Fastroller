@@ -321,8 +321,8 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	public synchronized void onConnectionFinished() {
 		Log.i(TAG, "Connection finishing");
 		// Kill off any remaining threads first.
-		if(connection != null) connection.cancel(true);
-		if(secureConnection != null) secureConnection.cancel(true);
+		if(connection != null) connection.forceClose();
+		if(secureConnection != null) secureConnection.forceClose();
 		connection = null; secureConnection = null;
 		if(app.isServiceRequired()) {
 			// Launch again with old spec
@@ -342,12 +342,24 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		sm.unregisterListener(sensorEvents);
 	}
 	
+	public synchronized void disconnectAndStop() {
+		if (connection != null) { connection.forceClose(); connection = null; }
+		if (secureConnection != null) { secureConnection.forceClose(); secureConnection = null; }
+		activeConnectionInfo = null;
+		if (locksLocked) {
+			try { wifiLock.release(); } catch (Exception ignored) { }
+			try { multicastLock.release(); } catch (Exception ignored) { }
+			locksLocked = false;
+		}
+		stopSelf();
+	}
+
 	@Override
 	public void onDestroy() {
 		super.onDestroy();
 		app.setServiceRequired(false);
-		if(connection != null) connection.cancel(true);
-		if(secureConnection != null) secureConnection.cancel(true);
+		if(connection != null) connection.forceClose();
+		if(secureConnection != null) secureConnection.forceClose();
 		if (vibrator != null) vibrator.cancel();
 		mdns.stopRunning();
 		Log.i(TAG, "Service stopped");

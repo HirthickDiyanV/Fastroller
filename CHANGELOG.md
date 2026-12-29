@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 980,645 bytes | `3354A48C07BA6D0DDA977C1BD5C31B1DECD84A8BEBB5E14009F569EA97E43AB3` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 980,645 bytes | `E70F42214D199CA9E1C90FB6623E6D3C744FC9EF4764643853821D4D4E546204` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=232`, `versionName=3.3.1-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=233`, `versionName=3.3.2-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,15 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0t. Clean Controller Disconnect on Exit (v3.3.2)
+
+- **Phone Back / Exit Disconnect** (`Buttons.java`, `BGService.java`): exiting a layout screen (`isFinishing()`) now calls `disconnectAndStop()` to immediately close active client/server sockets and stop `BGService` so Fastroller PC unplugs the virtual PS4/Xbox controller right away.
+- **PC Window Close Unplug** (`fastroller_gui.py`): `_on_close()` now waits up to `1.5s` for active worker threads to finish `finally:` → `ds4.close()` / `xbox.close()` before calling `self.destroy()`, ensuring ViGEmBus never leaves a zombie controller behind.
+- **Release artifacts (`Fastroller/releases/v3.3.2/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `E70F42214D199CA9E1C90FB6623E6D3C744FC9EF4764643853821D4D4E546204`) — `versionCode=233`, `3.3.2-fastroller`.
+  - `Fastroller.exe` (`15,666,533` bytes, SHA-256 `280345C8F3AEAAE9F369354116732819B287D9A53BA7DDB209D8641415775004`).
+  - `Fastroller-Setup.exe` (`22,043,342` bytes, SHA-256 `5922BE91BD6E1E2B5DA4B818F6952FCB6F6E07F80782399A91A57C41354FD111`).
 
 ## 0s. Landscape Trackpad/AbsMouse, Single-Controller DS4 Unplug & Dual PS5/Xbox Labels (v3.3.1)
 

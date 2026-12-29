@@ -385,6 +385,10 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     @Override
     public void onDestroy() {
     	app.setServiceRequired(false);
+		if (isFinishing()) {
+			if (boundService != null) boundService.disconnectAndStop();
+			try { stopService(serviceIntent); } catch (Exception ignored) { }
+		}
     	Log.d(TAG, "Broadcasting that service can be shut down");
     	super.onDestroy();
     }

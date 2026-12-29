@@ -835,7 +835,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.3.1", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.3.2", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -2468,6 +2468,11 @@ class FastrollerGUI(tk.Tk):
         self._closing = True
         for sl in self.players.values():
             sl.stop_event.set()
+        # Wait briefly so worker threads run finally: -> xbox.close()/ds4.close() and unplug ViGEmBus cleanly!
+        for sl in self.players.values():
+            t = sl.worker_thread
+            if t is not None and t.is_alive():
+                t.join(timeout=1.5)
         self.telemetry_listener.stop()
         self.destroy()
 
