@@ -11,7 +11,7 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.4.3)
+## Key Features (v4.4.4)
 
 - **6 Matching Themes + Instant PC Theme Switcher (`v4.3.3–v4.4.0`)**
   - Choose between **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** on both **PC** (live **Theme** dropdown in the top bar — zero restart!) and **Android** (**Settings → Theme**).
@@ -25,9 +25,9 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
   - **USB ADB:** automatic 2-way newest-wins sync on plug-in, connect, save, folder create, duplicate, move, delete, and Community install. Android stores layouts in the ADB-visible `Custom layouts` directory and automatically migrates legacy internal files once.
   - **Wi-Fi:** one-shot background sync (`DCMD cmd=6` / `<SYNC>`) pushes layouts right after connect without touching the live input loop.
   - A gentle 4-second live sync poll runs **only** while the **Custom Layout Maker** tab is open — **0% lag while playing games** or minimized to tray.
-- **Community Layouts with Live Previews (`v4.2.0–v4.4.3`)**
+- **Community Layouts with Full-Width Labeled Previews (`v4.2.0–v4.4.4`)**
   - First-class **`Community`** tab on **both** PC and Android (right alongside **Joystick**, **Mouse**, and **Slideshow**) plus the live **[Fastroller Layout Hub](https://hirthickdiyanv.github.io/Fastroller/)**.
-  - **Compact monochrome canvas previews** inside every card on **Android, PC, and Web Hub** so you can inspect a layout before tapping **Install**.
+  - **Full-width labeled layout previews** inside every card on **Android, PC, and Web Hub** showing real button names, joystick crosshairs (`LS`/`RS`), pedal tracks, `TOUCHPAD`, `RPM` LED dots, and `HUD` widgets before tapping **Install**.
   - **In-app Google Sign-In (OAuth 2.0 + PKCE)** on PC (loopback + **Windows DPAPI**) and Android (`fastroller://auth` deep-link — zero Google SDK bloat, APK stays ~1 MB).
   - **Long-press any custom layout on Android → `Share to Community`** to publish directly from the app — no manual JSON uploading.
   - Browse, search, filter by game, sort, like, report, delete your own, and 1-tap **Install** straight into your layouts.
@@ -49,7 +49,7 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **Background Mode & Native Windows System Tray** — zero-dependency tray icon; closing Fastroller keeps controllers, F1 25 telemetry, rumble, and the Slideshow Laser running at ~0% CPU. Launch with `--tray` to start minimized.
 - **Multi-Controller Support (`P1–P4`)** — connect up to 4 phones simultaneously over USB (ADB) or Wi-Fi with zero extra overhead in single-player mode.
 - **Xbox 360 & PlayStation DualShock 4 (`ViGEmBus`)** — instant `<DS4>` handshake with zero Xbox flash on PS5 DualSense layouts, pixel-exact 2-finger absolute touchpad (`0..1919 × 0..941`) + click, optional Windows cursor control, and dual Xbox/PS5 button labels.
-- **Slideshow Laser Pointer & Pointing Mouse** — landscape **`Slideshow + Laser`** remote with hold-to-shine **LASER**, **Lock** toggle, **Center** reset, customizable **Color** and **`Laser Radius (4–30 px)`**, orthogonal 2-corner **`Calibrate Pointer`**, and shared **`Pointer Stability %`** (1-Euro filter).
+- **Slideshow Laser Pointer & Pointing Mouse** — landscape **`Slideshow + Laser`** remote with hold-to-shine **LASER**, **Lock** toggle, **Center** reset, customizable **Color** and **`Laser Radius (4–30 px)`**, orthogonal 2-corner **`Calibrate Pointer`** (shows true DPI-accurate physical monitor resolution), and shared **`Pointer Stability %`** (1-Euro filter).
 - **Custom Layout Maker (Android & PC)** — drag-and-drop editor, multi-input **Combo / Chord** buttons, spring-return pedals, dual-axis Joystick `Axis X`/`Axis Y`, physical Volume key mapping, live PC Test Mode, per-phone isolated panels & friendly phone naming.
 - **F1 25 UDP Telemetry & Haptics** — 15-LED RPM lights, Gear/Speed/DRS/PIT/ERS HUD widgets, per-event **Upshift / Curb / Off-Track %** vibration sliders, and Xbox 360 force-feedback rumble.
 
