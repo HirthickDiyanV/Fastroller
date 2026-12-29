@@ -1130,12 +1130,14 @@ class FastrollerGUI(tk.Tk):
         self.entry_port.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
         self.entry_port.pack(side="left", padx=6, ipady=3)
         add_tip(self.entry_port, "PC local TCP port for this slot (defaults: P1=3141, P2=3142, P3=3143, P4=3144). USB forwards each phone's port 3141 here cleanly.")
-        tk.Label(ip_row, text="Proto:", bg=PANEL, fg=MUTED).pack(side="left", padx=(6, 2))
+        self.transport_frame = tk.Frame(ip_row, bg=PANEL)
+        tk.Label(self.transport_frame, text="Proto:", bg=PANEL, fg=MUTED).pack(side="left", padx=(0, 2))
         self.var_transport = tk.StringVar(value=p1.live_cfg.transport_mode.upper())
-        self.transport_combo = ttk.Combobox(ip_row, textvariable=self.var_transport, values=("UDP", "TCP"), state="readonly", style="Dark.TCombobox", width=5)
+        self.transport_combo = ttk.Combobox(self.transport_frame, textvariable=self.var_transport, values=("UDP", "TCP"), state="readonly", style="Dark.TCombobox", width=5)
         self.transport_combo.pack(side="left")
         self.transport_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
-        add_tip(self.transport_combo, "UDP (default): lowest jitter on Wi-Fi, zero head-of-line blocking (drops stale packets cleanly). USB ADB is TCP-only so Fastroller auto-uses low-latency TCP over USB cable.")
+        add_tip(self.transport_combo, "UDP (default): lowest jitter on Wi-Fi, zero head-of-line blocking (drops stale packets cleanly).")
+        self._update_transport_visibility()
 
         btn_row = tk.Frame(conn_card, bg=PANEL)
         btn_row.pack(fill="x", pady=(6, 4))
@@ -1415,7 +1417,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.7.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.7.1", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1618,6 +1620,7 @@ class FastrollerGUI(tk.Tk):
                 self.var_ptr_stab.set(float(sl.live_cfg.pointer_smoothing) * 100.0)
             if hasattr(self, "var_transport"):
                 self.var_transport.set(sl.live_cfg.transport_mode.upper())
+            self._update_transport_visibility()
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1625,11 +1628,21 @@ class FastrollerGUI(tk.Tk):
             self._ui_ready = prev_ready
         self._update_player_bar()
 
+    def _update_transport_visibility(self) -> None:
+        if not hasattr(self, "transport_frame"):
+            return
+        if self.conn_mode.get() == "wifi":
+            if not self.transport_frame.winfo_ismapped():
+                self.transport_frame.pack(side="left", padx=(6, 0))
+        else:
+            self.transport_frame.pack_forget()
+
     def _sync_slot_conn_fields(self) -> None:
         if not self._ui_ready:
             return
         sl = self._active_slot()
         sl.conn_mode = self.conn_mode.get()
+        self._update_transport_visibility()
         sl.ip = self.entry_ip.get().strip()
         try:
             sl.local_port = max(1024, min(65535, int(self.entry_port.get().strip())))
@@ -2195,11 +2208,13 @@ class FastrollerGUI(tk.Tk):
             if net == "UDP":
                 self.lbl_net_badge.config(text="UDP", fg="#34d399")
             elif net == "TCP (USB)":
-                self.lbl_net_badge.config(text="TCP (USB)", fg="#38bdf8")
+                self.lbl_net_badge.config(text="USB", fg="#38bdf8")
             elif net == "TCP":
                 self.lbl_net_badge.config(text="TCP", fg=AMBER)
-            else:
+            elif sl.conn_mode == "wifi":
                 self.lbl_net_badge.config(text=f"{sl.live_cfg.transport_mode.upper()}: --", fg=MUTED)
+            else:
+                self.lbl_net_badge.config(text="USB: --", fg=MUTED)
         if hz > 0.1:
             jit = sl.live_cfg.jitter_ms
             self.lbl_hz.config(text=f"{hz:5.1f} Hz ({1000.0 / hz:4.1f} ms ±{jit:3.1f})")

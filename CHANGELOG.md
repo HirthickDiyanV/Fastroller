@@ -59,6 +59,14 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1c. Contextual UDP/TCP Selector (Wi-Fi Only) (v3.7.1)
+
+- **UI Polish (`fastroller_gui.py`):** Show **`Proto: [UDP ▼]`** **only** when **Wi-Fi IP** is selected (completely hidden on **USB (ADB)**), and display the live badge cleanly as **`USB`** / **`USB: --`** on USB instead of `TCP (USB)`.
+- **Release artifacts (`Fastroller/releases/v3.7.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,712,444` bytes, SHA-256 `7534D05A9B0E9A5069E688835708EAD02CBC138536AA05CF3C248261E5AA57B5`)
+  - `Fastroller-Setup.exe` (`22,092,816` bytes, SHA-256 `5D1A3F4E4FF424FC50CA3203745EDFD64F9C24917F4B4C28D6C2C1E5E291D0A9`)
+  - `Fastroller.apk` (unchanged from `v3.7.0`, `984,741` bytes, SHA-256 `0C08A9B1F1729521A3880C89F152F13A8FB9C83D3D317EB44F8189DA7600D87D`)
+
 ## 1b. Ultra-Low-Latency Engine & UDP/TCP Transport (Default UDP) (v3.7.0)
 
 - **Default `UDP` Transport + `TCP` Switch (`Connection.java`, `BinarySerialiser.java`, `fastroller_pc.py`, `fastroller_gui.py`):**
