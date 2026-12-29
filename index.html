@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fastroller Community Layouts</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">F</div>
+      <div>
+        <h1>FASTROLLER <span>HUB</span></h1>
+        <p class="subtitle">Community Controller Layouts</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="btnUploadOpen" class="btn primary" disabled>+ Share Layout</button>
+      <button id="btnAuth" class="btn">Sign in with Google</button>
+      <div id="userChip" class="user-chip hidden">
+        <img id="userAvatar" alt="" />
+        <span id="userName"></span>
+        <button id="btnSignOut" class="btn ghost small">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="setupBanner" class="banner hidden">
+      <strong>Backend not configured yet.</strong>
+      Add your Supabase URL and public anon key in <code>community/hub/config.js</code> (see <code>community/SETUP.md</code>).
+    </div>
+
+    <section class="filters">
+      <input id="searchInput" type="search" placeholder="Search layouts (e.g. F1 25, Fighting, DualSense)..." />
+      <select id="gameFilter">
+        <option value="All">All Games</option>
+        <option value="F1 25">F1 25</option>
+        <option value="Racing">Racing</option>
+        <option value="Fighting">Fighting</option>
+        <option value="FPS">FPS</option>
+        <option value="Trackpad">Trackpad</option>
+        <option value="Slideshow">Slideshow</option>
+        <option value="Other">Other</option>
+      </select>
+      <select id="sortSelect">
+        <option value="newest">Newest</option>
+        <option value="likes">Most Liked</option>
+        <option value="downloads">Most Downloaded</option>
+      </select>
+      <button id="btnRefresh" class="btn">Refresh</button>
+    </section>
+
+    <div id="statusLine" class="status-line"></div>
+    <section id="grid" class="grid"></section>
+  </main>
+
+  <!-- Upload Modal -->
+  <div id="uploadModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Share a Fastroller Layout</h2>
+        <button id="btnUploadClose" class="btn ghost small">✕</button>
+      </div>
+      <form id="uploadForm">
+        <label>Layout JSON file (max 32 KB)
+          <input id="fileInput" type="file" accept=".json,application/json" required />
+        </label>
+        <div id="uploadPreviewWrap" class="preview-box hidden"></div>
+        <label>Layout Name
+          <input id="inName" type="text" minlength="2" maxlength="60" required placeholder="e.g. F1 25 Pro Wheel + DRS" />
+        </label>
+        <div class="row2">
+          <label>Game / Category
+            <select id="inGame">
+              <option>F1 25</option>
+              <option>Racing</option>
+              <option>Fighting</option>
+              <option>FPS</option>
+              <option>Trackpad</option>
+              <option>Slideshow</option>
+              <option>Other</option>
+            </select>
+          </label>
+          <label>Orientation
+            <select id="inOrient">
+              <option value="true">Landscape</option>
+              <option value="false">Portrait</option>
+            </select>
+          </label>
+        </div>
+        <label>Short Description
+          <textarea id="inDesc" maxlength="400" rows="3" placeholder="Explain button layout, steering mode, or tips..."></textarea>
+        </label>
+        <div id="uploadError" class="error-text"></div>
+        <div class="modal-actions">
+          <button type="button" id="btnUploadCancel" class="btn">Cancel</button>
+          <button type="submit" id="btnUploadSubmit" class="btn primary">Publish Layout</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span>Fastroller Layout Hub · Data-only JSON · OAuth 2.0 + PKCE</span>
+    <a id="githubLink" href="https://github.com/HirthickDiyanV/Fastroller" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
