@@ -37,8 +37,9 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	private final android.graphics.RectF tmpRect = new android.graphics.RectF();
 	private float lastBgW = -1, lastBgH = -1;
 	private ScreenInfo tmpScreenInfo = new ScreenInfo();
-	/** Captured pedal sliders indexed by pointerId so sliding above 100% keeps full throttle locked! */
+	/** Captured pedals (and joysticks when drag-lock is ON) indexed by pointerId so sliding outside keeps tracking until release! */
 	private final Item[] capturedPedals = new Item[16];
+	private boolean joystickDragLock = true;
 
 	public ButtonView(Context context, AttributeSet attrib) {
 		super(context, attrib);
@@ -59,6 +60,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		}
 		// Fixed inverted boolean: pref "axesfloat" = true means "Return axes to center" -> axesFloat (sticky) = false
 		boolean returnToCenter = PreferenceManager.getDefaultSharedPreferences(getContext()).getBoolean("axesfloat", true);
+		joystickDragLock = PreferenceManager.getDefaultSharedPreferences(getContext()).getBoolean("joystick_drag_lock", true);
 		
 		this.parent = parent;
 		layout = mode.getLayout();
@@ -186,7 +188,9 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				float dy = event.getY(actionIndex) / scale;
 				capturedPedals[downPid] = null;
 				for (Item item : layout) {
-					if (item instanceof Slider && ((Slider) item).isPedal() && item.pointIsInArea(tmpScreenInfo, dx, dy)) {
+					if (item instanceof Slider
+							&& (((Slider) item).isPedal() || joystickDragLock)
+							&& item.pointIsInArea(tmpScreenInfo, dx, dy)) {
 						capturedPedals[downPid] = item;
 						break;
 					}

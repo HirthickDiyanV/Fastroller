@@ -53,6 +53,12 @@
             android:title="@string/axesfloatTitle"
             android:summaryOn="@string/axesfloatOn"
             android:summaryOff="@string/axesfloatOff" />
+        <CheckBoxPreference
+            android:key="joystick_drag_lock"
+            android:defaultValue="true"
+            android:title="Joystick drag lock (outside bounds)"
+            android:summaryOn="ON: Keep controlling joystick if thumb slides outside until lifted"
+            android:summaryOff="OFF: Release joystick when thumb leaves its boundary" />
         <Preference
             android:key="pref_haptic_strengths"
             android:title="Haptic Rumble Strength (F1 25)"

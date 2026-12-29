@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2j. Toggleable Joystick Drag Lock Outside Bounds (v4.1.9)
+
+- **Android (`ButtonView.java`, `settingsmenu.xml`):**
+  - Extended per-pointer `capturedPedals` capture to **joysticks / sliders** when **`Joystick drag lock (outside bounds)`** is ON (default ON, `SharedPreferences` key `joystick_drag_lock`).
+  - Touching inside a joystick captures that thumb's pointer ID so sliding outside its boundary keeps steering smoothly (clamped to full deflection `[-1, +1]`) and never accidentally presses buttons dragged over — snapping back cleanly to center only when lifted!
+  - Toggleable anytime under **Settings → Controls → Joystick drag lock (outside bounds)**.
+- **Version Bump (`v4.1.9`):** Android `versionCode=248` / `4.1.9-fastroller`, PC `4.1.9`.
+- **Release artifacts (`Fastroller/releases/v4.1.9/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `48F42A7AF132E1D6B3E2FDDBFCB8735658BA3DF4C868BF370345250100BA3867`, `versionCode=248`, `4.1.9-fastroller`)
+  - `Fastroller.exe` (`15,609,685` bytes, SHA-256 `F51E03B5CB756E5FA9048514F0277DBB594B8380B7F1A4BB7B259E3BC94BFEF4`)
+  - `Fastroller-Setup.exe` (`21,993,023` bytes, SHA-256 `E39DB1F0F9932450D5EECD6D2AD4979F18109427421C2DC91C60DF8FF33FD4C0`)
+
 ## 2i. Remove Monect `.mlo` Support (v4.1.8)
 
 - **PC (`fastroller_pc.py`, `fastroller_gui.py`):**
