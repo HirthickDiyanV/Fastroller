@@ -141,6 +141,20 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		slideList.setOnItemClickListener(this);
 		slideList.setOnItemLongClickListener(this);
 
+		spec = tabHost.newTabSpec("communityTab");
+		spec.setIndicator("Community", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setContent(new Intent(this, CommunityActivity.class));
+		tabHost.addTab(spec);
+
+		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
+			@Override
+			public void onTabChanged(String tabId) {
+				if (!"communityTab".equals(tabId)) {
+					rescanAndRefreshLists();
+				}
+			}
+		});
+
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
 		if (layoutMakerBtn != null) {
 			layoutMakerBtn.setOnClickListener(this);
@@ -153,11 +167,14 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		// Auto-check GitHub Releases once per launch (works over Wi-Fi/mobile data, no ADB needed!)
 		AppUpdater.check(this, false);
 		
+		// Handle Google Sign-In OAuth 2.0 PKCE redirect (fastroller://auth?code=...)
+		handleAuthIntent(getIntent());
+
 		if(getIntent().getData() != null) {
 			Uri uri = getIntent().getData();
 			Log.i(TAG, "Received data with URI:");
 			Log.i(TAG, "Host="+uri.getHost());
-			if(uri.getHost().equals("droidpad-pair.digitalsquid.co.uk")) {
+			if("droidpad-pair.digitalsquid.co.uk".equals(uri.getHost())) {
 				// Correct URI, so add new pairing
 				try {
 					String computerId = uri.getQueryParameter("computerId");
@@ -248,7 +265,45 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 	
-		@Override
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		setIntent(intent);
+		handleAuthIntent(intent);
+	}
+
+	private void handleAuthIntent(Intent intent) {
+		if (intent == null) return;
+		Uri uri = intent.getData();
+		if (!CommunityClient.isAuthRedirect(uri)) return;
+		if (tabHost != null) {
+			tabHost.setCurrentTabByTag("communityTab");
+		}
+		CommunityClient.finishGoogleSignIn(this, uri, new CommunityClient.AuthCallback() {
+			@Override
+			public void onResult(boolean ok, String message) {
+				Toast.makeText(DroidPad.this, message, Toast.LENGTH_LONG).show();
+				if (CommunityActivity.activeInstance != null) {
+					CommunityActivity.activeInstance.updateAuthUi();
+					CommunityActivity.activeInstance.loadFeed();
+				}
+			}
+		});
+	}
+
+	private void rescanAndRefreshLists() {
+		if (app != null && jsList != null) {
+			app.rescanFiles();
+			jsModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_JS));
+			jsList.setAdapter(jsModes);
+			mouseModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_MOUSE));
+			mouseList.setAdapter(mouseModes);
+			slideModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_SLIDE));
+			slideList.setAdapter(slideModes);
+		}
+	}
+
+	@Override
 	protected void onResume() {
 		super.onResume();
 		if (AppTheme.isWhite(this) != appliedWhiteTheme) {
@@ -261,15 +316,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 			return;
 		}
-		if (app != null && jsList != null) {
-			app.rescanFiles();
-			jsModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_JS));
-			jsList.setAdapter(jsModes);
-			mouseModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_MOUSE));
-			mouseList.setAdapter(mouseModes);
-			slideModes = new ModeListAdapter(app.getLayouts(ModeSpec.LAYOUTS_SLIDE));
-			slideList.setAdapter(slideModes);
-		}
+		rescanAndRefreshLists();
 	}
 
 	private ModeListAdapter jsModes, mouseModes, slideModes;
@@ -541,15 +588,17 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if (path != null) {
 			new Builder(this)
 				.setTitle(layout.getTitle())
-				.setItems(new String[] { "Edit Layout", "Move to Folder...", "Delete Layout" }, new DialogInterface.OnClickListener() {
+				.setItems(new String[] { "Edit Layout", "Share to Community", "Move to Folder...", "Delete Layout" }, new DialogInterface.OnClickListener() {
 					@Override public void onClick(DialogInterface dialog, int which) {
 						if (which == 0) {
 							Intent ed = new Intent(DroidPad.this, LayoutEditorActivity.class);
 							ed.putExtra(LayoutEditorActivity.EXTRA_EDIT_FILE, path);
 							startActivity(ed);
 						} else if (which == 1) {
-							showMoveToFolderDialog(layout, path);
+							CommunityClient.showShareDialog(DroidPad.this, layout, path);
 						} else if (which == 2) {
+							showMoveToFolderDialog(layout, path);
+						} else if (which == 3) {
 							new java.io.File(path).delete();
 							onResume();
 							Toast.makeText(DroidPad.this, "Deleted " + layout.getTitle(), Toast.LENGTH_SHORT).show();

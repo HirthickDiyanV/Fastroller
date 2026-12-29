@@ -2,16 +2,10 @@
 
 package uk.digitalsquid.droidpad;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -20,14 +14,8 @@ import uk.digitalsquid.droidpad.layout.Scanner;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
-import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Color;
-import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.preference.PreferenceManager;
 import android.view.Gravity;
 import android.view.View;
 import android.view.View.OnClickListener;
@@ -43,11 +31,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Lightweight, zero-SDK, lazy-loaded Community Layouts browser.
- * - Zero startup cost and zero controller lag (only fetches when opened).
- * - Uses Supabase public anon key (protected by Row-Level Security).
- * - Sign-In & Uploading open the Fastroller Layout Hub in the phone browser
- *   so this APK stays tiny without Google Sign-In / AndroidX bloat.
+ * Embedded main-screen Community tab (zero Google SDK bloat, 100% lazy-loaded!).
+ * Supports in-app Google Sign-In (OAuth 2.0 + PKCE via fastroller://auth),
+ * browsing/filtering/liking/reporting/deleting, and 1-tap Install straight into Custom layouts/.
  */
 public class CommunityActivity extends Activity {
 
@@ -55,45 +41,20 @@ public class CommunityActivity extends Activity {
     public static final String PREF_SUPABASE_KEY = "comm_supabase_anon_key";
     public static final String PREF_HUB_URL = "comm_hub_url";
 
-    // Built-in public defaults (safe sb_publishable_ key protected by Supabase RLS; overridable in Setup)
-    private static final String DEFAULT_SUPABASE_URL = "https://xtwzujpnkgbzzvaydiaq.supabase.co";
-    private static final String DEFAULT_SUPABASE_KEY = "sb_publishable_dEpFZC0Z7ODYXg4PS_hxyw_MsHWhaIY";
-    private static final String DEFAULT_HUB_URL = "https://hirthickdiyanv.github.io/Fastroller/";
+    public static CommunityActivity activeInstance = null;
 
-    private static final int MAX_LAYOUT_BYTES = 32768;
-    private static final String[] GAME_TAGS = {
-        "All", "F1 25", "Racing", "Fighting", "FPS", "Trackpad", "Slideshow", "Other"
-    };
+    private static final String[] SORT_LABELS = { "Newest", "Most Liked", "Most Downloaded" };
+    private static final String[] SORT_KEYS = { "newest", "likes", "downloads" };
 
-    private final Handler main = new Handler(Looper.getMainLooper());
+    private TextView userLabel;
+    private Button btnAuth;
     private TextView statusText;
     private LinearLayout listContainer;
     private Spinner gameSpinner;
+    private Spinner sortSpinner;
     private EditText searchInput;
     private boolean whiteTheme;
-
-    private String getSupabaseUrl() {
-        String s = PreferenceManager.getDefaultSharedPreferences(this).getString(PREF_SUPABASE_URL, DEFAULT_SUPABASE_URL);
-        if (s == null) return "";
-        s = s.trim();
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        return s;
-    }
-
-    private String getSupabaseKey() {
-        String s = PreferenceManager.getDefaultSharedPreferences(this).getString(PREF_SUPABASE_KEY, DEFAULT_SUPABASE_KEY);
-        return s != null ? s.trim() : "";
-    }
-
-    private String getHubUrl() {
-        String s = PreferenceManager.getDefaultSharedPreferences(this).getString(PREF_HUB_URL, DEFAULT_HUB_URL);
-        s = s != null ? s.trim() : "";
-        return s.length() > 0 ? s : DEFAULT_HUB_URL;
-    }
-
-    private boolean isConfigured() {
-        return getSupabaseUrl().startsWith("https://") && getSupabaseKey().length() > 20;
-    }
+    private boolean firstLoadDone = false;
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -102,91 +63,96 @@ public class CommunityActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        activeInstance = this;
         whiteTheme = AppTheme.isWhite(this);
         int bg = AppTheme.bg(whiteTheme);
         int fg = AppTheme.text(whiteTheme);
         int muted = AppTheme.textMuted(whiteTheme);
-        int cardBg = whiteTheme ? Color.parseColor("#f4f4f5") : Color.parseColor("#141414");
+        int cardBg = whiteTheme ? Color.parseColor("#f2f2f2") : Color.parseColor("#141414");
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg);
-        root.setPadding(dp(12), dp(12), dp(12), dp(12));
+        root.setPadding(dp(10), dp(10), dp(10), dp(6));
 
-        // Top bar
+        // Top auth bar
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText("Community Layouts");
-        title.setTextColor(fg);
-        title.setTextSize(18f);
-        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        top.addView(title, tlp);
+        userLabel = new TextView(this);
+        userLabel.setTextColor(muted);
+        userLabel.setTextSize(12f);
+        top.addView(userLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button btnSetup = makeButton("Setup", cardBg, fg);
-        btnSetup.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) { showSetupDialog(); }
-        });
-        top.addView(btnSetup);
-
-        Button btnHub = makeButton("Upload", fg, bg);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.leftMargin = dp(6);
-        btnHub.setOnClickListener(new OnClickListener() {
+        btnAuth = makeButton("Sign in with Google", fg, bg);
+        btnAuth.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getHubUrl())));
-                } catch (Exception e) {
-                    Toast.makeText(CommunityActivity.this, "Could not open browser.", Toast.LENGTH_SHORT).show();
+                if (CommunityClient.isSignedIn(CommunityActivity.this)) {
+                    CommunityClient.signOut(CommunityActivity.this);
+                    updateAuthUi();
+                    loadFeed();
+                } else {
+                    CommunityClient.startGoogleSignIn(CommunityActivity.this);
                 }
             }
         });
-        top.addView(btnHub, hlp);
+        top.addView(btnAuth);
         root.addView(top);
 
-        // Filter row
-        LinearLayout flt = new LinearLayout(this);
-        flt.setOrientation(LinearLayout.HORIZONTAL);
-        flt.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.topMargin = dp(8);
+        // Search row
+        LinearLayout srow = new LinearLayout(this);
+        srow.setOrientation(LinearLayout.HORIZONTAL);
+        srow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(6);
         searchInput = new EditText(this);
         searchInput.setHint("Search layouts...");
         searchInput.setTextColor(fg);
         searchInput.setHintTextColor(muted);
         searchInput.setSingleLine(true);
-        flt.addView(searchInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        srow.addView(searchInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button btnRefresh = makeButton("Refresh", cardBg, fg);
+        btnRefresh.setOnClickListener(new OnClickListener() {
+            @Override public void onClick(View v) { loadFeed(); }
+        });
+        srow.addView(btnRefresh);
+        root.addView(srow, slp);
 
+        // Game + Sort row
+        LinearLayout frow = new LinearLayout(this);
+        frow.setOrientation(LinearLayout.HORIZONTAL);
+        frow.setGravity(Gravity.CENTER_VERTICAL);
         gameSpinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, GAME_TAGS);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        gameSpinner.setAdapter(adapter);
+        ArrayAdapter<String> ga = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, CommunityClient.GAME_TAGS);
+        ga.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        gameSpinner.setAdapter(ga);
         gameSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (isConfigured()) loadFeed();
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (firstLoadDone) loadFeed();
             }
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) { }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
         });
-        flt.addView(gameSpinner);
+        frow.addView(gameSpinner, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button btnGo = makeButton("Go", cardBg, fg);
-        btnGo.setOnClickListener(new OnClickListener() {
-            @Override
-            public void onClick(View v) { loadFeed(); }
+        sortSpinner = new Spinner(this);
+        ArrayAdapter<String> sa = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, SORT_LABELS);
+        sa.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sortSpinner.setAdapter(sa);
+        sortSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (firstLoadDone) loadFeed();
+            }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
         });
-        flt.addView(btnGo);
-        root.addView(flt, flp);
+        frow.addView(sortSpinner, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(frow);
 
         statusText = new TextView(this);
         statusText.setTextColor(muted);
-        statusText.setTextSize(12f);
-        statusText.setPadding(dp(2), dp(6), dp(2), dp(6));
+        statusText.setTextSize(11f);
+        statusText.setPadding(dp(2), dp(4), dp(2), dp(6));
         root.addView(statusText);
 
         ScrollView sv = new ScrollView(this);
@@ -196,7 +162,33 @@ public class CommunityActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        updateAuthUi();
+        firstLoadDone = true;
         loadFeed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        activeInstance = this;
+        updateAuthUi();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (activeInstance == this) activeInstance = null;
+        super.onDestroy();
+    }
+
+    public void updateAuthUi() {
+        if (userLabel == null || btnAuth == null) return;
+        if (CommunityClient.isSignedIn(this)) {
+            userLabel.setText("Signed in: " + CommunityClient.getDisplayName(this));
+            btnAuth.setText("Sign Out");
+        } else {
+            userLabel.setText("Long-press any layout to share");
+            btnAuth.setText("Sign in with Google");
+        }
     }
 
     private Button makeButton(String text, int bg, int fg) {
@@ -205,145 +197,54 @@ public class CommunityActivity extends Activity {
         b.setBackgroundColor(bg);
         b.setTextColor(fg);
         b.setTextSize(12f);
-        b.setPadding(dp(12), dp(6), dp(12), dp(6));
+        b.setPadding(dp(10), dp(5), dp(10), dp(5));
         return b;
     }
 
-    private void showSetupDialog() {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(16), dp(8), dp(16), dp(4));
-
-        final EditText inUrl = new EditText(this);
-        inUrl.setHint("Supabase URL (https://xxx.supabase.co)");
-        inUrl.setText(getSupabaseUrl());
-        inUrl.setSingleLine(true);
-        form.addView(inUrl);
-
-        final EditText inKey = new EditText(this);
-        inKey.setHint("Public anon key (never service_role!)");
-        inKey.setText(getSupabaseKey());
-        inKey.setSingleLine(true);
-        form.addView(inKey);
-
-        final EditText inHub = new EditText(this);
-        inHub.setHint("Web Hub URL (optional, for Google Sign-In)");
-        inHub.setText(getHubUrl());
-        inHub.setSingleLine(true);
-        form.addView(inHub);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Community Backend Setup")
-                .setView(form)
-                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        SharedPreferences.Editor ed = PreferenceManager.getDefaultSharedPreferences(CommunityActivity.this).edit();
-                        ed.putString(PREF_SUPABASE_URL, inUrl.getText().toString().trim());
-                        ed.putString(PREF_SUPABASE_KEY, inKey.getText().toString().trim());
-                        ed.putString(PREF_HUB_URL, inHub.getText().toString().trim());
-                        ed.commit();
-                        loadFeed();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void loadFeed() {
-        listContainer.removeAllViews();
-        if (!isConfigured()) {
-            statusText.setText("Backend not configured yet. Tap 'Setup' (see community/SETUP.md).");
-            TextView tv = new TextView(this);
-            tv.setTextColor(AppTheme.textMuted(whiteTheme));
-            tv.setTextSize(13f);
-            tv.setPadding(dp(8), dp(16), dp(8), dp(16));
-            tv.setText("1. Create a free Supabase project and run community/schema.sql\n"
-                    + "2. Enable Google Sign-In in Supabase Auth\n"
-                    + "3. Tap 'Setup' above and enter your Supabase URL + public anon key.\n\n"
-                    + "No requests ever run until you open this screen.");
-            listContainer.addView(tv);
-            return;
-        }
-
-        final String urlBase = getSupabaseUrl();
-        final String apiKey = getSupabaseKey();
-        final String game = GAME_TAGS[Math.max(0, gameSpinner.getSelectedItemPosition())];
-        final String q = searchInput.getText().toString().trim().toLowerCase(Locale.US);
-        statusText.setText("Loading layouts...");
-
-        new Thread(new Runnable() {
+    public void loadFeed() {
+        if (statusText == null || listContainer == null) return;
+        statusText.setText("Loading community layouts...");
+        String game = CommunityClient.GAME_TAGS[Math.max(0, gameSpinner.getSelectedItemPosition())];
+        String sort = SORT_KEYS[Math.max(0, sortSpinner.getSelectedItemPosition())];
+        String search = searchInput.getText().toString();
+        CommunityClient.fetchFeed(this, game, sort, search, new CommunityClient.FeedCallback() {
             @Override
-            public void run() {
-                HttpURLConnection conn = null;
-                try {
-                    String path = "/rest/v1/layouts_feed?order=created_at.desc&limit=50";
-                    if (!"All".equals(game)) {
-                        path += "&game_tag=eq." + URLEncoder.encode(game, "UTF-8");
-                    }
-                    conn = (HttpURLConnection) new URL(urlBase + path).openConnection();
-                    conn.setConnectTimeout(8000);
-                    conn.setReadTimeout(10000);
-                    conn.setRequestProperty("apikey", apiKey);
-                    conn.setRequestProperty("Accept", "application/json");
-                    int code = conn.getResponseCode();
-                    if (code != 200) throw new RuntimeException("HTTP " + code);
-                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-
-                    JSONArray arr = new JSONArray(sb.toString());
-                    final List<JSONObject> rows = new ArrayList<JSONObject>();
-                    for (int i = 0; i < arr.length(); i++) {
-                        JSONObject r = arr.getJSONObject(i);
-                        if (q.length() > 0) {
-                            String hay = (r.optString("name", "") + " " + r.optString("description", "")
-                                    + " " + r.optString("author_name", "") + " " + r.optString("game_tag", ""))
-                                    .toLowerCase(Locale.US);
-                            if (!hay.contains(q)) continue;
-                        }
-                        rows.add(r);
-                    }
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (isFinishing()) return;
-                            renderRows(rows);
-                        }
-                    });
-                } catch (final Exception e) {
-                    main.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (!isFinishing()) statusText.setText("Error: " + e.getMessage());
-                        }
-                    });
-                } finally {
-                    if (conn != null) conn.disconnect();
+            public void onResult(List<JSONObject> rows, Set<String> myLikes, String error) {
+                if (isFinishing()) return;
+                if (error != null) {
+                    statusText.setText("Error: " + error);
+                    return;
                 }
+                renderRows(rows, myLikes);
             }
-        }).start();
+        });
     }
 
-    private void renderRows(List<JSONObject> rows) {
+    private void renderRows(List<JSONObject> rows, final Set<String> myLikes) {
         listContainer.removeAllViews();
-        statusText.setText(rows.size() + " layout" + (rows.size() == 1 ? "" : "s") + " found");
+        statusText.setText(rows.size() + " layout" + (rows.size() == 1 ? "" : "s") + " found · Long-press any local layout to share");
+        int fg = AppTheme.text(whiteTheme);
+        int bg = AppTheme.bg(whiteTheme);
+        int muted = AppTheme.textMuted(whiteTheme);
+        int cardBg = whiteTheme ? Color.parseColor("#f2f2f2") : Color.parseColor("#141414");
+
         if (rows.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("No layouts found yet. Tap 'Upload' to share yours!");
-            empty.setTextColor(AppTheme.textMuted(whiteTheme));
+            empty.setText("No community layouts yet!\n\nGo to Joystick / Mouse / Slideshow and long-press a custom layout -> 'Share to Community'.");
+            empty.setTextColor(muted);
             empty.setPadding(dp(8), dp(20), dp(8), dp(20));
             listContainer.addView(empty);
             return;
         }
-        int fg = AppTheme.text(whiteTheme);
-        int bg = AppTheme.bg(whiteTheme);
-        int muted = AppTheme.textMuted(whiteTheme);
-        int cardBg = whiteTheme ? Color.parseColor("#f4f4f5") : Color.parseColor("#141414");
+
+        final String myUid = CommunityClient.getUserId(this);
+        final boolean signedIn = CommunityClient.isSignedIn(this);
 
         for (final JSONObject row : rows) {
+            final String lid = row.optString("id", "");
+            final boolean isMine = signedIn && myUid.equals(row.optString("author_id", ""));
+            final boolean liked = myLikes.contains(lid);
+
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackgroundColor(cardBg);
@@ -379,12 +280,87 @@ public class CommunityActivity extends Activity {
                 card.addView(desc);
             }
 
-            Button btnInst = makeButton("Install to My Layouts", fg, bg);
+            LinearLayout acts = new LinearLayout(this);
+            acts.setOrientation(LinearLayout.HORIZONTAL);
+            Button btnInst = makeButton("Install", fg, bg);
             btnInst.setOnClickListener(new OnClickListener() {
-                @Override
-                public void onClick(View v) { installLayout(row); }
+                @Override public void onClick(View v) { installLayout(row); }
             });
-            card.addView(btnInst);
+            acts.addView(btnInst, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+
+            Button btnLike = makeButton(liked ? "♥ Liked" : "♡ Like", bg, fg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.leftMargin = dp(6);
+            btnLike.setOnClickListener(new OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (!signedIn) {
+                        Toast.makeText(CommunityActivity.this, "Sign in with Google to like layouts.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    CommunityClient.toggleLike(CommunityActivity.this, lid, liked, new CommunityClient.SimpleCallback() {
+                        @Override public void onResult(boolean ok, String msg) {
+                            if (ok) loadFeed();
+                            else Toast.makeText(CommunityActivity.this, msg, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
+            acts.addView(btnLike, lp);
+
+            if (isMine) {
+                Button btnDel = makeButton("Delete", bg, Color.parseColor("#f87171"));
+                LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
+                dpLp.leftMargin = dp(6);
+                btnDel.setOnClickListener(new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        new AlertDialog.Builder(CommunityActivity.this)
+                                .setTitle("Delete Layout")
+                                .setMessage("Delete '" + row.optString("name") + "' from Community?")
+                                .setPositiveButton("Delete", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface dialog, int which) {
+                                        CommunityClient.deleteLayout(CommunityActivity.this, lid, new CommunityClient.SimpleCallback() {
+                                            @Override public void onResult(boolean ok, String msg) {
+                                                if (ok) loadFeed();
+                                                else Toast.makeText(CommunityActivity.this, msg, Toast.LENGTH_SHORT).show();
+                                            }
+                                        });
+                                    }
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    }
+                });
+                acts.addView(btnDel, dpLp);
+            } else if (signedIn) {
+                Button btnRep = makeButton("Report", bg, muted);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
+                rp.leftMargin = dp(6);
+                btnRep.setOnClickListener(new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        final EditText in = new EditText(CommunityActivity.this);
+                        in.setHint("Reason...");
+                        new AlertDialog.Builder(CommunityActivity.this)
+                                .setTitle("Report Layout")
+                                .setView(in)
+                                .setPositiveButton("Submit", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface dialog, int which) {
+                                        String r = in.getText().toString().trim();
+                                        if (r.length() < 3) return;
+                                        CommunityClient.reportLayout(CommunityActivity.this, lid, r, new CommunityClient.SimpleCallback() {
+                                            @Override public void onResult(boolean ok, String msg) {
+                                                Toast.makeText(CommunityActivity.this, msg, Toast.LENGTH_SHORT).show();
+                                            }
+                                        });
+                                    }
+                                })
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                    }
+                });
+                acts.addView(btnRep, rp);
+            }
+
+            card.addView(acts);
             listContainer.addView(card, clp);
         }
     }
@@ -397,9 +373,8 @@ public class CommunityActivity extends Activity {
             if (items == null || items.length() < 1 || items.length() > 80) {
                 throw new RuntimeException("Invalid layout item count");
             }
-            String json = payload.toString(2);
-            byte[] bytes = json.getBytes("UTF-8");
-            if (bytes.length > MAX_LAYOUT_BYTES) {
+            byte[] bytes = payload.toString(2).getBytes("UTF-8");
+            if (bytes.length > CommunityClient.MAX_LAYOUT_BYTES) {
                 throw new RuntimeException("Layout exceeds 32 KB limit");
             }
             String rawName = row.optString("name", "community_layout").replaceAll("[^a-zA-Z0-9_-]+", "_");
@@ -412,28 +387,9 @@ public class CommunityActivity extends Activity {
             fos.flush();
             fos.close();
 
-            final String lid = row.optString("id", "");
-            if (lid.length() > 0) {
-                final String urlBase = getSupabaseUrl();
-                final String apiKey = getSupabaseKey();
-                new Thread(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            HttpURLConnection c = (HttpURLConnection) new URL(urlBase + "/rest/v1/rpc/increment_downloads").openConnection();
-                            c.setRequestMethod("POST");
-                            c.setDoOutput(true);
-                            c.setRequestProperty("apikey", apiKey);
-                            c.setRequestProperty("Content-Type", "application/json");
-                            c.getOutputStream().write(("{\"target_layout_id\":\"" + lid + "\"}").getBytes("UTF-8"));
-                            c.getResponseCode();
-                            c.disconnect();
-                        } catch (Exception ignored) { }
-                    }
-                }).start();
-            }
-
-            Toast.makeText(this, "Installed '" + row.optString("name") + "'! Open Custom Layouts to use it.", Toast.LENGTH_LONG).show();
+            String lid = row.optString("id", "");
+            if (lid.length() > 0) CommunityClient.incrementDownloadsAsync(this, lid);
+            Toast.makeText(this, "Installed '" + row.optString("name") + "'! Check your Joystick/Mouse/Slideshow tab.", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Install failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }

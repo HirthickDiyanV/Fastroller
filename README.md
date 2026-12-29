@@ -11,12 +11,14 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.2.0)
+## Key Features (v4.3.0)
 
-- **Community Layouts (`v4.2.0` — Lazy-Loaded, 0 ms Controller Lag)**
-  - Browse, search, filter, preview, like, download, and share Fastroller `.json` layouts across PC (`Community Layouts` tab), Android (**Settings → Community Layouts**, only **+4 KB**!), and the static **Fastroller Layout Hub** web app (`community/hub/`).
-  - Secured with **Google Sign-In (OAuth 2.0 + PKCE)** via Supabase + **Row-Level Security (RLS)**; PC keeps users signed in using **Windows DPAPI** encrypted refresh tokens (zero passwords ever seen, zero admin keys shipped).
-  - Setup takes ~5 minutes — see [`community/SETUP.md`](community/SETUP.md).
+- **Community Layouts (`v4.2.0–v4.3.0` — Live, Lazy-Loaded, 0 ms Controller Lag)**
+  - First-class **`Community`** tab on **both** PC and Android (right alongside **Joystick**, **Mouse**, and **Slideshow**!) plus the live **[Fastroller Layout Hub](https://hirthickdiyanv.github.io/Fastroller/)**.
+  - **In-app Google Sign-In (OAuth 2.0 + PKCE)** on PC (loopback + **Windows DPAPI**) and Android (`fastroller://auth` deep-link — zero Google SDK bloat, APK stays ~1 MB!).
+  - **Long-press any custom layout on Android → `Share to Community`** to publish directly from the app — no manual JSON uploading!
+  - Browse, search, filter by game, sort, like, report, delete your own, and 1-tap **Install** straight into your layouts.
+  - Backed by Supabase + strict Row-Level Security (public `sb_publishable_` key only, no emails exposed, data-only JSON ≤ 32 KB).
 
 - **Auto-Updater on Both PC & Android (`v4.0.0–v4.1.6`)**
   - Both Windows and Android check GitHub Releases automatically on launch, verify **SHA-256**, download, and install cleanly with **zero ADB dependency**. Toggle off anytime (**`Auto-update`** on PC, **Settings → Updates** on Android) or check manually!

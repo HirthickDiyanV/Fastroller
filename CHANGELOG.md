@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2o. Top-Level Android Community Tab + Direct In-App Google Sign-In & Share (v4.3.0)
+
+- **Android (`CommunityClient.java`, `CommunityActivity.java`, `DroidPad.java`, `AndroidManifest.xml`):**
+  - Moved **Community** out of Settings onto the main tab bar right alongside **Joystick**, **Mouse**, and **Slideshow** (still 100% lazy-loaded — zero startup or controller lag!).
+  - Added **in-app Google Sign-In (OAuth 2.0 + PKCE)** using the **`fastroller://auth`** deep-link redirect (`launchMode="singleTop"` + `onNewIntent`) — zero Google SDK / AndroidX bloat, persistent refresh token in private `SharedPreferences`.
+  - Added **`Share to Community`** directly to the **long-press menu** on any custom layout (`Edit Layout`, **`Share to Community`**, `Move to Folder...`, `Delete Layout`) — uploads JSON straight from the app without opening a browser!
+  - Full in-app actions inside the **Community** tab: Search, Game filter, Sort (`Newest`, `Most Liked`, `Most Downloaded`), **Install** (auto-rescans tabs when switching back!), **Like**, **Delete** own layouts, and **Report**.
+  - Removed the clunky `Community Layouts` row from `settingsmenu.xml` / `SettingsMenu.java`.
+- **Version Bump (`v4.3.0`):** Android `versionCode=253` / `4.3.0-fastroller` (**1,001,125 B**), PC `4.3.0`.
+- **Release artifacts (`Fastroller/releases/v4.3.0/` & root):**
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `88E010B6FB6292D3BDE39366D8A569495D3658DC2C5B0A9AD7755A3C5B1BBA4D`, `versionCode=253`, `4.3.0-fastroller`)
+  - `Fastroller.exe` (`15,770,188` bytes, SHA-256 `B3C9B690DA54C48045D2D28CAA2B84336EDD02EF4F0EA4E7C626B5A9084A4E25`)
+  - `Fastroller-Setup.exe` (`22,168,597` bytes, SHA-256 `EDAF543159D4876A2F35E016A75569A0C2A311EBF9AF24E6552192FCFFB9A977`)
+
 ## 2n. Connect Live Supabase Backend & GitHub Pages Hub (v4.2.1)
 
 - **Baked in public Supabase credentials** (`https://xtwzujpnkgbzzvaydiaq.supabase.co` + safe **`sb_publishable_...`** key protected by Row-Level Security) into PC (`community_client.py`), Android (`CommunityActivity.java`), and Web Hub (`community/hub/config.js`) — **Community Layouts now works out of the box for every user!**

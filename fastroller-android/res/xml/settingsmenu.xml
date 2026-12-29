@@ -15,10 +15,6 @@
             android:title="Open Custom Layout Maker"
             android:summary="Design buttons, pedals, joysticks, Volume paddles, and F1 25 HUD" />
         <Preference
-            android:key="guide_community_layouts"
-            android:title="Community Layouts"
-            android:summary="Browse &amp; install shared layouts (lazy-loaded, zero lag)" />
-        <Preference
             android:key="guide_custom_layout"
             android:title="Custom Layout Guide"
             android:summary="How to edit, map Xbox buttons, Axis X/Y, STEER, Vol Keys &amp; HUD" />
