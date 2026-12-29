@@ -106,6 +106,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		String text;
 		float x, y, w, h;   // normalized 0..1
 		boolean pedal;
+		float topHoldPct;   // 0 .. 45 empty space above 100% inside pedal card
 		boolean autoReset;
 		float autoResetPos; // -1.00 .. +1.00
 		int rotation;       // 0 .. 360
@@ -131,6 +132,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			this.w = w;
 			this.h = h;
 			this.pedal = pedal;
+			this.topHoldPct = 16f;
 			this.autoReset = true;
 			this.autoResetPos = pedal ? -1.0f : 0.0f;
 			this.rotation = pedal ? 270 : 0;
@@ -806,6 +808,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			rstCard.addView(makeFloatSliderRow("Reset Value", it.autoResetPos, -1.0f, 1.0f, new FloatCallback() {
 				@Override public void onChange(float v) { it.autoResetPos = v; }
 			}));
+			rstCard.addView(makeFloatSliderRow("Top Space %", it.topHoldPct, 0f, 45f, new FloatCallback() {
+				@Override public void onChange(float v) {
+					it.topHoldPct = Math.round(v);
+					canvasView.invalidate();
+				}
+			}));
 			body.addView(rstCard);
 
 			// Rotation card (matching Ref SS/update 2 screenshot 3)
@@ -969,14 +977,14 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		posCard.addView(makeFloatSliderRow("Left", it.x, 0f, 0.95f, new FloatCallback() {
 			@Override public void onChange(float v) { it.x = Math.min(v, 1f - it.w); canvasView.invalidate(); }
 		}));
-		posCard.addView(makeFloatSliderRow("Top", it.y, 0f, 0.95f, new FloatCallback() {
-			@Override public void onChange(float v) { it.y = Math.min(v, 1f - it.h); canvasView.invalidate(); }
+		posCard.addView(makeFloatSliderRow("Top", it.y, 0f, 0.90f, new FloatCallback() {
+			@Override public void onChange(float v) { it.y = Math.max(0f, Math.min(0.88f, v)); canvasView.invalidate(); }
 		}));
 		posCard.addView(makeFloatSliderRow("Width", it.w, 0.05f, 1.0f, new FloatCallback() {
 			@Override public void onChange(float v) { it.w = v; if (it.x + it.w > 1f) it.x = 1f - it.w; canvasView.invalidate(); }
 		}));
-		posCard.addView(makeFloatSliderRow("Height", it.h, 0.02f, 1.0f, new FloatCallback() {
-			@Override public void onChange(float v) { it.h = v; if (it.y + it.h > 1f) it.y = 1f - it.h; canvasView.invalidate(); }
+		posCard.addView(makeFloatSliderRow("Height", it.h, 0.02f, 1.5f, new FloatCallback() {
+			@Override public void onChange(float v) { it.h = v; canvasView.invalidate(); }
 		}));
 		body.addView(posCard);
 
@@ -1185,6 +1193,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			o.put("textSize", 18);
 			o.put("orientation", it.orientation);
 			o.put("pedal", it.pedal);
+			o.put("topHoldPct", Math.round(it.topHoldPct));
 			o.put("autoReset", it.autoReset);
 			o.put("autoResetPos", it.autoResetPos);
 			o.put("rotation", it.rotation);
@@ -1311,6 +1320,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					o.optBoolean("reset", false)
 				);
 				ei.autoReset = o.optBoolean("autoReset", true);
+				ei.topHoldPct = (float) Math.max(0.0, Math.min(45.0, o.optDouble("topHoldPct", 16.0)));
 				ei.autoResetPos = (float) o.optDouble("autoResetPos", isPedal ? -1.0 : 0.0);
 				ei.rotation = o.optInt("rotation", isPedal ? 270 : 0);
 				ei.axis = o.optString("axis", "");
@@ -1414,8 +1424,11 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawRoundRect(r, rad, rad, pCard);
 				c.drawRoundRect(r, rad, rad, pBorder);
 
-				float top = r.top + 24f;
+				float rawTop = r.top + 24f;
 				float bot = r.bottom - 24f;
+				float fullH = Math.max(10f, bot - rawTop);
+				// Match live mode 1-to-1: shortened pedal track with empty top rest space inside the card
+				float top = rawTop + fullH * (Math.max(0f, Math.min(45f, it.topHoldPct)) / 100f);
 				float tw = Math.max(10f, Math.min(22f, r.width() * 0.14f));
 				float val = testMode ? it.testVal : (it.autoReset ? Math.max(0f, Math.min(1f, (it.autoResetPos + 1f) * 0.5f)) : 0f);
 				float posY = bot - val * (bot - top);
@@ -1425,6 +1438,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				}
 				float hw = Math.max(tw * 1.4f, Math.min(r.width() * 0.28f, 36f));
 				c.drawRoundRect(new RectF(cx - hw, posY - 4f, cx + hw, posY + 4f), 4f, 4f, pGlow);
+				c.drawCircle(cx, top + tw * 0.45f, 3f, pBorder);
 				if (it.text.length() > 0) {
 					pText.setTextSize(15f);
 					String aTag = (it.axis != null && it.axis.length() > 0) ? (" [" + it.axis.toUpperCase(Locale.US) + "]") : "";
@@ -1544,11 +1558,11 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 							rect.set(it.x * w, it.y * h, (it.x + it.w) * w, (it.y + it.h) * h);
 							if (rect.contains(x, y)) {
 								if (it.type.equals("slider") && it.pedal && it.orientation.equals("y")) {
-									float norm = ((rect.bottom - 24f) - y) / Math.max(1f, rect.height() - 48f);
-									it.testVal = Math.max(0f, Math.min(1f, norm));
+									float raw = ((rect.bottom - 24f) - y) / Math.max(1f, rect.height() - 48f);
+									it.testVal = uk.digitalsquid.droidpad.buttons.Slider.mapPedalRawToValue(raw, it.topHoldPct / 100f);
 								} else if (it.type.equals("slider") && it.pedal && it.orientation.equals("x")) {
-									float norm = (x - (rect.left + 24f)) / Math.max(1f, rect.width() - 48f);
-									it.testVal = Math.max(0f, Math.min(1f, norm));
+									float raw = (x - (rect.left + 24f)) / Math.max(1f, rect.width() - 48f);
+									it.testVal = uk.digitalsquid.droidpad.buttons.Slider.mapPedalRawToValue(raw, it.topHoldPct / 100f);
 								} else if (it.type.equals("slider") && it.orientation.equals("both")) {
 									it.testValX = Math.max(-1f, Math.min(1f, (x - rect.centerX()) / Math.max(1f, rect.width() * 0.4f)));
 									it.testVal = Math.max(-1f, Math.min(1f, (y - rect.centerY()) / Math.max(1f, rect.height() * 0.4f)));
@@ -1591,7 +1605,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				}
 			} else if (action == MotionEvent.ACTION_MOVE && dragItem != null) {
 				dragItem.x = Math.max(0f, Math.min(1f - dragItem.w, px / w - dragOffX));
-				dragItem.y = Math.max(0f, Math.min(1f - dragItem.h, py / h - dragOffY));
+				// Allow sliding bottom of tall controls/pedals below the screen edge (keep top grip reachable!)
+				dragItem.y = Math.max(0f, Math.min(0.88f, py / h - dragOffY));
 				invalidate();
 			} else if (action == MotionEvent.ACTION_UP) {
 				dragItem = null;

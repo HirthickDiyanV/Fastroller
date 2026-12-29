@@ -1421,7 +1421,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.7.3", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.9.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -2623,6 +2623,7 @@ class FastrollerGUI(tk.Tk):
                     "text": it["text"], "textSize": 18,
                     "orientation": it["orientation"],
                     "pedal": bool(it.get("pedal", False)),
+                    "topHoldPct": int(max(0, min(45, round(float(it.get("topHoldPct", 16)))))),
                     "autoReset": bool(it.get("autoReset", True)),
                     "autoResetPos": round(float(it.get("autoResetPos", -1.0 if it.get("pedal") else 0.0)), 3),
                     "axis": str(it.get("axis", "")),
@@ -2663,6 +2664,7 @@ class FastrollerGUI(tk.Tk):
                 "width": max(0.05, float(o.get("width", 1)) / (gx if snap else 1.0)),
                 "height": max(0.02, float(o.get("height", 1)) / (gy if snap else 1.0)),
                 "pedal": bool(o.get("pedal", False)),
+                "topHoldPct": int(max(0, min(45, round(float(o.get("topHoldPct", 16)))))),
                 "autoReset": bool(o.get("autoReset", True)),
                 "autoResetPos": float(o.get("autoResetPos", -1.0 if o.get("pedal", False) else 0.0)),
                 "axis": str(o.get("axis", "")),
@@ -2947,8 +2949,14 @@ class FastrollerGUI(tk.Tk):
             if t == "slider" and it.get("pedal") and it["orientation"] == "y":
                 c.create_rectangle(x0 + 4, y0 + 4, x1 - 4, y1 - 4, fill="#0b1822", outline="#0e7490", width=2)
                 tw = max(8, min(18, (x1 - x0) * 0.15))
-                c.create_rectangle(cx - tw / 2, y0 + 18, cx + tw / 2, y1 - 22, fill="#0f4c5c", outline="")
-                c.create_rectangle(cx - 26, y1 - 28, cx + 26, y1 - 20, fill="#06b6d4", outline="")
+                raw_top = y0 + 18
+                bot = y1 - 22
+                full_h = max(10, bot - raw_top)
+                top_pct = max(0.0, min(0.45, float(it.get("topHoldPct", 16)) / 100.0))
+                t_top = raw_top + full_h * top_pct
+                c.create_rectangle(cx - tw / 2, t_top, cx + tw / 2, bot, fill="#0f4c5c", outline="")
+                c.create_rectangle(cx - 26, bot - 6, cx + 26, bot + 2, fill="#06b6d4", outline="")
+                c.create_oval(cx - 3, t_top + 2, cx + 3, t_top + 8, fill="#0e7490", outline="")
                 a_tag = f" [{it.get('axis', '').upper()}]" if it.get("axis") else ""
                 c.create_text(cx, y1 - 10, text=f"{it['text']}{a_tag} (0->100%)", fill="#e2e8f0", font=("Segoe UI", 8, "bold"))
             elif t == "slider" and it["orientation"] == "both":
@@ -3031,7 +3039,8 @@ class FastrollerGUI(tk.Tk):
         w = max(1, self.lm_canvas.winfo_width())
         h = max(1, self.lm_canvas.winfo_height())
         it["x"] = max(0.0, min(1.0 - it["width"], event.x / w - self._lm_drag_off[0]))
-        it["y"] = max(0.0, min(1.0 - it["height"], event.y / h - self._lm_drag_off[1]))
+        # Allow dragging bottom of tall controls/pedals below the screen edge (keep top grip reachable!)
+        it["y"] = max(0.0, min(0.88, event.y / h - self._lm_drag_off[1]))
         self._draw_layout_canvas()
 
     def _lm_release(self, _event: tk.Event) -> None:
@@ -3048,6 +3057,7 @@ class FastrollerGUI(tk.Tk):
         v_w = tk.IntVar(value=max(5, int(round(it["width"] * 100))))
         v_h = tk.IntVar(value=max(2 if it["type"].startswith("hud_") else 6, int(round(it["height"] * 100))))
         v_pedal = tk.BooleanVar(value=bool(it.get("pedal", False)))
+        v_top_pad = tk.IntVar(value=int(max(0, min(45, round(float(it.get("topHoldPct", 16)))))))
         v_rst = tk.BooleanVar(value=bool(it.get("reset", False)))
         v_always = tk.BooleanVar(value=bool(it.get("alwaysShow", False)))
         v_hud_lbl = tk.StringVar(value=HUD_LABEL_BY_KEY.get(it["type"], HUD_TYPE_OPTIONS[1][0]))
@@ -3117,6 +3127,9 @@ class FastrollerGUI(tk.Tk):
                 r += 1
                 tk.Checkbutton(dlg, text="Pedal mode (0->100%, springs back to 0 on release)", variable=v_pedal, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).grid(row=r, column=0, columnspan=2, padx=12, pady=4, sticky="w")
                 r += 1
+                tk.Label(dlg, text="Top Rest Space % (above 100%):", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=r, column=0, padx=12, pady=4, sticky="w")
+                tk.Spinbox(dlg, from_=0, to=45, increment=2, textvariable=v_top_pad, bg=BG, fg=FG, buttonbackground=CARD, relief="flat", width=8).grid(row=r, column=1, padx=12, pady=4, sticky="w")
+                r += 1
 
         if it["type"] in ("button", "toggle"):
             tk.Label(dlg, text="Xbox 360 Button / Combo:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
@@ -3185,12 +3198,12 @@ class FastrollerGUI(tk.Tk):
             it["text"] = v_txt.get().strip()
             it["width"] = max(0.05, min(1.00, v_w.get() / 100.0))
             min_h = 0.02 if it["type"].startswith("hud_") else 0.06
-            it["height"] = max(min_h, min(0.90, v_h.get() / 100.0))
+            it["height"] = max(min_h, min(1.50, v_h.get() / 100.0))
             if it["x"] + it["width"] > 1.0:
                 it["x"] = 1.0 - it["width"]
-            if it["y"] + it["height"] > 1.0:
-                it["y"] = 1.0 - it["height"]
+            it["y"] = max(0.0, min(0.88, it["y"]))
             it["pedal"] = bool(v_pedal.get())
+            it["topHoldPct"] = int(max(0, min(45, v_top_pad.get())))
             it["reset"] = bool(v_rst.get())
             it["alwaysShow"] = bool(v_always.get())
             if it["type"].startswith("hud_"):

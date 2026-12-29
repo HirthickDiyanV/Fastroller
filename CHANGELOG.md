@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1h. Editor Pedal Preview, Customizable Top Rest Space & Below-Screen Drag (v3.9.0)
+
+- **Customizable Empty Top Space (`topHoldPct`, `0–45%`, default `16%`):**
+  - Added per-pedal `topHoldPct` across `Slider.java`, `JsonDecoder.java`, Android `LayoutEditorActivity.java`, and PC `fastroller_gui.py`.
+  - Both the **Android & PC Custom Layout Makers** now render pedal tracks **1-to-1 with live mode** (shortened track + clean empty resting space above `100%`).
+  - Edit **`Top Space %`** (Android) / **`Top Rest Space % (above 100%)`** (PC) directly inside any pedal/slider's settings dialog — live preview updates immediately and persists in layout JSON.
+- **Drag Controls Below Screen Edge (Android & PC):**
+  - Relaxed vertical clamping (`y` up to `0.88`, `height` up to `1.50`) so you can slide the unused lower end of tall pedals cleanly below the bottom edge of the screen while keeping the top grip & settings gear icon reachable!
+- **Release artifacts (`Fastroller/releases/v3.9.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`984,741` bytes, SHA-256 `D5420F8A662ABB3D4CD49A2AD7CEDD07C4D729C1592FA8FD46BBE2AFD332DD77`, `uk.digitalsquid.fastroller`, `versionCode=239`, `3.9.0-fastroller`)
+  - `Fastroller.exe` (`15,715,593` bytes, SHA-256 `6CAD569170611DFB2B8CA9291DBBC55D212E81F1B864A2559AC3BC1C898AD671`)
+  - `Fastroller-Setup.exe` (`22,095,573` bytes, SHA-256 `AE7348129DBC10E9D355A791402E21AF9CBC24E96F542D7841AA8F506E1A1B52`)
+
 ## 1g. Minimalist Pedal Track With Clean Empty Top Rest Space (v3.8.1)
 
 - **Pedal Visual Polish (`Slider.java`):** Removed the `MAX` / `100%` text label and horizontal threshold line. The visible slider track now simply ends early inside the broader pedal rectangle, leaving clean empty thumb-resting space above `100%` (vertical) / past `100%` (horizontal) while keeping pointer capture and the `16%` top hold / `6%` bottom rest zones active.

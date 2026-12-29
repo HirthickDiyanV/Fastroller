@@ -122,6 +122,7 @@ public class JsonDecoder implements LogTag {
 				component = tb;
 			} else if(type.equals("slider")) {
 				boolean isPedal = item.optBoolean("pedal", false);
+				float topHoldPct = (float) Math.max(0.0, Math.min(45.0, item.optDouble("topHoldPct", 16.0))) / 100f;
 				boolean autoReset = item.optBoolean("autoReset", true);
 				float autoResetPos = (float) item.optDouble("autoResetPos", isPedal ? -1.0 : 0.0);
 				int rotation = item.optInt("rotation", 0);
@@ -130,6 +131,7 @@ public class JsonDecoder implements LogTag {
 				String axisYTarget = item.optString("axisY", "");
 				component = new Slider(x, y, width, height, !gridSnap, orientation)
 						.setPedal(isPedal)
+						.setTopHoldPct(topHoldPct)
 						.setAutoReset(autoReset, autoResetPos)
 						.setRotation(rotation)
 						.setAxisTarget(axisTarget)

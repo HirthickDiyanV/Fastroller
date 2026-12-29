@@ -14,14 +14,20 @@ public class Slider extends Item {
 	public static final int SLIDER_CUTOFF = 700;
 	/** Bottom rest cushion (0% locked cleanly without lifting off the screen). */
 	public static final float PEDAL_BOTTOM_DEAD = 0.06f;
-	/** Top full-throttle hold cushion (rest thumb comfortably here and still hold 100%). */
+	/** Default top full-throttle hold cushion (empty space above 100% inside the pedal card). */
 	public static final float PEDAL_TOP_HOLD = 0.16f;
 
-	/** Maps raw pedal track ratio [0..1] to output [0..1] with bottom 0% rest and top 100% hold zones. */
-	public static float mapPedalRawToValue(float raw) {
+	/** Maps raw pedal track ratio [0..1] to output [0..1] with bottom 0% rest and configurable top 100% hold zone. */
+	public static float mapPedalRawToValue(float raw, float topHold) {
+		float th = Math.max(0f, Math.min(0.45f, topHold));
 		if (raw <= PEDAL_BOTTOM_DEAD) return 0f;
-		if (raw >= 1f - PEDAL_TOP_HOLD) return 1f;
-		return (raw - PEDAL_BOTTOM_DEAD) / (1f - PEDAL_BOTTOM_DEAD - PEDAL_TOP_HOLD);
+		if (raw >= 1f - th) return 1f;
+		float span = Math.max(0.05f, 1f - PEDAL_BOTTOM_DEAD - th);
+		return (raw - PEDAL_BOTTOM_DEAD) / span;
+	}
+
+	public static float mapPedalRawToValue(float raw) {
+		return mapPedalRawToValue(raw, PEDAL_TOP_HOLD);
 	}
 	
 	public static final int SLIDER_GAP = 14;
@@ -34,6 +40,7 @@ public class Slider extends Item {
 	
 	private float tmpAx, tmpAy;
 	private boolean pedal = false;
+	private float topHoldPct = PEDAL_TOP_HOLD; // 0.00 .. 0.45 empty space above 100%
 	private boolean axesFloat = false;
 	private boolean autoReset = true;
 	private float autoResetPos = -1.0f; // -1.00 (bottom/0%) .. 0.00 (center) .. +1.00 (top/100%)
@@ -55,6 +62,15 @@ public class Slider extends Item {
 
 	public boolean isPedal() {
 		return pedal;
+	}
+
+	public float getTopHoldPct() {
+		return topHoldPct;
+	}
+
+	public Slider setTopHoldPct(float topHoldPct) {
+		this.topHoldPct = Math.max(0f, Math.min(0.45f, topHoldPct));
+		return this;
 	}
 
 	/**
@@ -170,7 +186,7 @@ public class Slider extends Item {
 			float bot = area.bottom - SLIDER_GAP;
 			float fullH = Math.max(10f, bot - rawTop);
 			// End visible track early, leaving clean empty resting space above 100% inside the card
-			float top = rawTop + fullH * PEDAL_TOP_HOLD;
+			float top = rawTop + fullH * topHoldPct;
 			float trackH = Math.max(10f, bot - top);
 			float trackW = Math.max(10f, Math.min(20f, area.width() * 0.14f));
 			float norm = Math.max(0f, Math.min(1f, (float) ay / (float) SLIDER_TOT));
@@ -203,7 +219,7 @@ public class Slider extends Item {
 			float rawRight = area.right - SLIDER_GAP;
 			float fullW = Math.max(10f, rawRight - left);
 			// End visible horizontal track early, leaving clean empty resting space past 100%
-			float right = rawRight - fullW * PEDAL_TOP_HOLD;
+			float right = rawRight - fullW * topHoldPct;
 			float trackW = Math.max(10f, right - left);
 			float trackH = Math.max(10f, Math.min(20f, area.height() * 0.22f));
 			float norm = Math.max(0f, Math.min(1f, (float) ax / (float) SLIDER_TOT));
@@ -285,13 +301,13 @@ public class Slider extends Item {
 		if (pedal) {
 			if (type == Orientation.X) {
 				float raw = (x - (area.left + SLIDER_GAP)) / tempXw;
-				float norm = mapPedalRawToValue(raw);
+				float norm = mapPedalRawToValue(raw, topHoldPct);
 				tmpAx = norm * SLIDER_TOT;
 				ax = (int) tmpAx;
 			}
 			if (type == Orientation.Y) {
 				float raw = ((area.bottom - SLIDER_GAP) - y) / tempYw;
-				float norm = mapPedalRawToValue(raw);
+				float norm = mapPedalRawToValue(raw, topHoldPct);
 				tmpAy = norm * SLIDER_TOT;
 				ay = (int) tmpAy;
 			}
