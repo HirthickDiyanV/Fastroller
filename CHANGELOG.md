@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2a. Standalone Android In-App GitHub Auto-Updater (No ADB Needed) (v4.1.0)
+
+- **Android In-App Auto-Updater (`AppUpdater.java` & `UpdateFileProvider.java`):**
+  - Checks `https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest` directly from the phone over Wi-Fi or mobile data (**zero ADB dependency!**).
+  - Zero-dependency `UpdateFileProvider` (`content://uk.digitalsquid.fastroller.updates/Fastroller-update.apk`) shares the downloaded APK safely on **Android 7.0 – 15** without `FileUriExposedException` or AndroidX bloat.
+  - Verifies **GitHub's SHA-256 `digest`** while streaming to cache, deletes on mismatch, handles Android 8+ **`REQUEST_INSTALL_PACKAGES`** permission cleanly, and launches Android's native package installer.
+  - **Settings → Updates:** Added **`Auto-check for updates`** toggle (default ON, checked once per launch in `DroidPad.onCreate`) and **`Check for updates now`** manual button. Also dynamically updates the `About Fastroller` version summary.
+- **PC Version Bump (`v4.1.0`):** Bumped `APP_VERSION` and `Fastroller-Setup.iss` to **`4.1.0`**. *(Note: left `C:\Users\hirth\AppData\Local\Programs\Fastroller\Fastroller.exe` untouched at `v4.0.0` per user request so the live PC auto-updater can be tested!)*
+- **Release artifacts (`Fastroller/releases/v4.1.0/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `70F7C879345D1EAAB8B3663A3ED2590817C54DF5221AB63BB3FE73FE9ADC32B5`, `uk.digitalsquid.fastroller`, `versionCode=241`, `4.1.0-fastroller`)
+  - `Fastroller.exe` (`15,720,570` bytes, SHA-256 `26363C3B7C99E0081B10C4DEAC03420A916C04CA83A77B1B65971F26AAC3049A`)
+  - `Fastroller-Setup.exe` (`22,106,441` bytes, SHA-256 `94C7A23C58E40538917C94263F680FCF11BFB1942E7CFED9C0713698A4C37696`)
+
 ## 2. GitHub Auto-Updater With Toggle & SHA-256 Verification (v4.0.0)
 
 - **Zero-Dependency GitHub Auto-Updater (`fastroller_gui.py`):**

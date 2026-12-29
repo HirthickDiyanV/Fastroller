@@ -149,6 +149,9 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				((TextView) layoutMakerBtn).setTextColor(AppTheme.onAccent(appliedWhiteTheme));
 			}
 		}
+
+		// Auto-check GitHub Releases once per launch (works over Wi-Fi/mobile data, no ADB needed!)
+		AppUpdater.check(this, false);
 		
 		if(getIntent().getData() != null) {
 			Uri uri = getIntent().getData();

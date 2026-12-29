@@ -75,6 +75,18 @@
             android:summaryOff="@string/orientationOff" />
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="Updates">
+        <CheckBoxPreference
+            android:key="auto_update_enabled"
+            android:defaultValue="true"
+            android:title="Auto-check for updates"
+            android:summary="Check GitHub Releases automatically on launch (no ADB needed)" />
+        <Preference
+            android:key="pref_check_updates"
+            android:title="Check for updates now"
+            android:summary="Download &amp; install the latest Fastroller APK directly" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="Connection (Advanced)">
         <EditTextPreference
             android:key="portnumber"

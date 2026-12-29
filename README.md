@@ -11,9 +11,9 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.0.0)
+## Key Features (v4.1.0)
 
-- **GitHub Auto-Updater (`v4.0.0`)** — checks GitHub Releases automatically on launch, verifies SHA-256, downloads `Fastroller-Setup.exe`, and installs & relaunches cleanly with 1 click. Toggle anytime with **`Auto-update`** or check manually with **`Updates`**.
+- **Auto-Updater on Both PC & Android (`v4.0.0–v4.1.0`)** — both Windows and Android check GitHub Releases automatically on launch, verify **SHA-256**, download, and install cleanly with **zero ADB dependency**. Toggle off anytime (**`Auto-update`** on PC, **Settings → Updates** on Android) or check manually!
 - **Single-Instance Guard & System Tray** — launching `Fastroller.exe` when already running restores the existing window from the tray.
 - **Pedal 100% Hold Cushion & Draggable Layout Editor (`v3.8–v3.9.1`)** — shortened pedal track with customizable **`Top Space %` (`0–45%`)** resting cushion above `100%`, multi-touch pointer capture, dragging tall pedals below the bottom screen edge, and a draggable/auto-docking settings panel on Android.
 

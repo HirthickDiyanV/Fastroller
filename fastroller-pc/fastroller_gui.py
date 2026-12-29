@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
 
-APP_VERSION = "4.0.0"
+APP_VERSION = "4.1.0"
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
 
 

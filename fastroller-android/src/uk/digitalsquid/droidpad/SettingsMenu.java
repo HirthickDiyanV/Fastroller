@@ -82,6 +82,18 @@ public class SettingsMenu extends PreferenceActivity {
             }
         });
 
+        Preference aboutPref = findPreference("guide_about");
+        if (aboutPref != null) {
+            aboutPref.setSummary("Version " + AppUpdater.getCurrentVersionName(this) + " · Credits · Contact · License");
+        }
+        bindClick("pref_check_updates", new OnPreferenceClickListener() {
+            @Override
+            public boolean onPreferenceClick(Preference p) {
+                AppUpdater.check(SettingsMenu.this, true);
+                return true;
+            }
+        });
+
         bindClick("guide_open_editor", new OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
