@@ -236,19 +236,34 @@ public class Slider extends Item {
 			return;
 		}
 
-		// Centered slider / mini joystick
-		float tempXw = Math.max(10f, area.width() - (2 * SLIDER_GAP));
-		float tempYw = Math.max(10f, area.height() - (2 * SLIDER_GAP));
-		float posOnScreenX = ((float) ax / (float) SLIDER_TOT * tempXw / 2f) + centre.x;
-		float posOnScreenY = ((float) ay / (float) SLIDER_TOT * tempYw / 2f) + centre.y;
-
-		if (type == Orientation.X) {
-			c.drawLine(area.left + SLIDER_GAP, centre.y, area.right - SLIDER_GAP, centre.y, pTealTrack);
-		}
-		if (type == Orientation.Y) {
-			c.drawLine(centre.x, area.top + SLIDER_GAP, centre.x, area.bottom - SLIDER_GAP, pTealTrack);
-		}
+		// Centered slider / circular 360-degree joystick
 		float knobR = Math.max(10f, Math.min(SLIDER_SIZE, Math.min(area.width(), area.height()) * 0.22f));
+		float posOnScreenX;
+		float posOnScreenY;
+		if (type == Orientation.Both) {
+			float rad = Math.min(area.width(), area.height()) * 0.46f;
+			float maxR = Math.max(8f, rad - knobR * 0.7f);
+			float nx = (float) ax / (float) SLIDER_TOT;
+			float ny = (float) ay / (float) SLIDER_TOT;
+			float len = (float) Math.sqrt(nx * nx + ny * ny);
+			if (len > 1f) {
+				nx /= len;
+				ny /= len;
+			}
+			posOnScreenX = centre.x + nx * maxR;
+			posOnScreenY = centre.y + ny * maxR;
+		} else {
+			float tempXw = Math.max(10f, area.width() - (2 * SLIDER_GAP));
+			float tempYw = Math.max(10f, area.height() - (2 * SLIDER_GAP));
+			posOnScreenX = ((float) ax / (float) SLIDER_TOT * tempXw / 2f) + centre.x;
+			posOnScreenY = ((float) ay / (float) SLIDER_TOT * tempYw / 2f) + centre.y;
+			if (type == Orientation.X) {
+				c.drawLine(area.left + SLIDER_GAP, centre.y, area.right - SLIDER_GAP, centre.y, pTealTrack);
+			}
+			if (type == Orientation.Y) {
+				c.drawLine(centre.x, area.top + SLIDER_GAP, centre.x, area.bottom - SLIDER_GAP, pTealTrack);
+			}
+		}
 		c.drawCircle(posOnScreenX, posOnScreenY, knobR, pCyanGlow);
 	}
 
@@ -314,13 +329,36 @@ public class Slider extends Item {
 			return;
 		}
 
-		if (type == Orientation.X || type == Orientation.Both) {
+		if (type == Orientation.Both) {
+			// Circle rim = 100% maximum in every direction (outside is pure runoff area for thumbs)
+			float rad = Math.min(area.width(), area.height()) * 0.46f;
+			float knobR = Math.max(10f, Math.min(SLIDER_SIZE, Math.min(area.width(), area.height()) * 0.22f));
+			float maxR = Math.max(8f, rad - knobR * 0.7f);
+			float dx = x - centre.x;
+			float dy = y - centre.y;
+			float dist = (float) Math.sqrt(dx * dx + dy * dy);
+			float nx, ny;
+			if (dist > maxR) {
+				nx = dx / dist;
+				ny = dy / dist;
+			} else {
+				nx = dx / maxR;
+				ny = dy / maxR;
+			}
+			tmpAx = nx * SLIDER_TOT;
+			tmpAy = ny * SLIDER_TOT;
+			ax = (int) tmpAx;
+			ay = (int) tmpAy;
+			return;
+		}
+
+		if (type == Orientation.X) {
 			tmpAx = ((x - centre.x) / tempXw * 2f * SLIDER_TOT);
 			if (tmpAx < -SLIDER_TOT) tmpAx = -SLIDER_TOT;
 			else if (tmpAx > SLIDER_TOT) tmpAx = SLIDER_TOT;
 			ax = (int) tmpAx;
 		}
-		if (type == Orientation.Y || type == Orientation.Both) {
+		if (type == Orientation.Y) {
 			tmpAy = ((y - centre.y) / tempYw * 2f * SLIDER_TOT);
 			if (tmpAy < -SLIDER_TOT) tmpAy = -SLIDER_TOT;
 			else if (tmpAy > SLIDER_TOT) tmpAy = SLIDER_TOT;

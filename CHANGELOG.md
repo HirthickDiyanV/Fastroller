@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2k. Circular Joystick Rim = 100% Max (Outside = Runoff Area) (v4.1.10)
+
+- **Android (`Slider.java`):**
+  - Switched `Orientation.Both` joysticks from square bounding-box math to exact **radial circular clamping** (`maxR = rad - knobR * 0.7f`, where `rad = min(w, h) * 0.46f`).
+  - Reaching the visible circle rim hits **100% magnitude in every direction (including diagonals)** — dragging anywhere outside the circle acts purely as a thumb runoff area holding 100% along your exact angle, and the glowing knob rides cleanly on the circle rim (never leaves the circle).
+- **Version Bump (`v4.1.10`):** Android `versionCode=249` / `4.1.10-fastroller`, PC `4.1.10`.
+- **Release artifacts (`Fastroller/releases/v4.1.10/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `B41B22F31B146427251ABE16A925DC512A0DAE9083AA924C951FC28160E1933D`, `versionCode=249`, `4.1.10-fastroller`)
+  - `Fastroller.exe` (`15,610,228` bytes, SHA-256 `029E215A55F4D335D031176E6CA129493CCFEE0FCBCB0585526A45181A5499E7`)
+  - `Fastroller-Setup.exe` (`21,995,149` bytes, SHA-256 `4E9EF969807FF45471738A34B9EA7CFDEA1D317ACEB96E17C0F0BE42D1C237CE`)
+
 ## 2j. Toggleable Joystick Drag Lock Outside Bounds (v4.1.9)
 
 - **Android (`ButtonView.java`, `settingsmenu.xml`):**
