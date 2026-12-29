@@ -117,6 +117,9 @@ public class Scanner implements LogTag {
 	}
 	
 	static final ModeSpec decodeLayout(File layout) throws IOException {
+		if (layout.getName().toLowerCase(java.util.Locale.US).endsWith(".mlo")) {
+			return MloDecoder.decodeLayout(layout);
+		}
 		BufferedReader reader = new BufferedReader(new FileReader(layout));
 		reader.mark(256);
 		char[] head = new char[1];

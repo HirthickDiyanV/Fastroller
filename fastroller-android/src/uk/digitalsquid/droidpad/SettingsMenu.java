@@ -6,16 +6,21 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.Preference;
 import android.preference.Preference.OnPreferenceClickListener;
 import android.preference.PreferenceActivity;
+import android.preference.PreferenceManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 @SuppressWarnings("deprecation")
@@ -68,6 +73,14 @@ public class SettingsMenu extends PreferenceActivity {
                 }
             });
         }
+
+        bindClick("pref_haptic_strengths", new OnPreferenceClickListener() {
+            @Override
+            public boolean onPreferenceClick(Preference p) {
+                showHapticStrengthDialog();
+                return true;
+            }
+        });
 
         bindClick("guide_open_editor", new OnPreferenceClickListener() {
             @Override
@@ -143,7 +156,7 @@ public class SettingsMenu extends PreferenceActivity {
             public boolean onPreferenceClick(Preference p) {
                 showInfoDialog(
                         "About Fastroller",
-                        "Fastroller v3.0.1\n"
+                        "Fastroller v3.2.0\n"
                                 + "Made With Love, Hirthick Diyan V\n"
                                 + "Contact: hirthickdiyan.v@gmail.com\n\n"
                                 + "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker.\n\n"
@@ -164,6 +177,72 @@ public class SettingsMenu extends PreferenceActivity {
         Preference p = findPreference(key);
         if (p != null)
             p.setOnPreferenceClickListener(listener);
+    }
+
+    private void showHapticStrengthDialog() {
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        final int[] vals = new int[] {
+                prefs.getInt("haptic_upshift_pct", 82),
+                prefs.getInt("haptic_curb_pct", 51),
+                prefs.getInt("haptic_offtrack_pct", 73)
+        };
+        final String[] labels = new String[] {
+                "Upshift Click",
+                "Curb Bump",
+                "Off-Track Buzz (Gravel/Grass)"
+        };
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(18f * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, pad / 2);
+
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            final TextView tv = new TextView(this);
+            tv.setText(labels[i] + ": " + vals[i] + "%" + (vals[i] == 0 ? " (Off)" : ""));
+            tv.setPadding(0, i == 0 ? 0 : pad / 2, 0, 4);
+            box.addView(tv);
+
+            SeekBar sb = new SeekBar(this);
+            sb.setMax(100);
+            sb.setProgress(vals[i]);
+            sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    vals[idx] = progress;
+                    tv.setText(labels[idx] + ": " + progress + "%" + (progress == 0 ? " (Off)" : ""));
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+            box.addView(sb);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Haptic Rumble Strength (F1 25)")
+                .setView(box)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        prefs.edit()
+                                .putInt("haptic_upshift_pct", vals[0])
+                                .putInt("haptic_curb_pct", vals[1])
+                                .putInt("haptic_offtrack_pct", vals[2])
+                                .commit();
+                        Toast.makeText(SettingsMenu.this, "Saved haptic strengths", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNeutralButton("Defaults", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        prefs.edit()
+                                .putInt("haptic_upshift_pct", 82)
+                                .putInt("haptic_curb_pct", 51)
+                                .putInt("haptic_offtrack_pct", 73)
+                                .commit();
+                        Toast.makeText(SettingsMenu.this, "Reset to 82% / 51% / 73%", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showInfoDialog(String title, String message) {

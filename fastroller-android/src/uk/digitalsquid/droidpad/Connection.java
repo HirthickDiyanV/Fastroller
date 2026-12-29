@@ -229,6 +229,11 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 								int rpmBits = dataInput.readUnsignedShort();
 								int suggestedGear = dataInput.readByte();
 								info.callbacks.onTelemetry(speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear);
+							} else if (cmd == 4) {
+								int upshiftPct = dataInput.readUnsignedByte();
+								int curbPct = dataInput.readUnsignedByte();
+								int offtrackPct = dataInput.readUnsignedByte();
+								info.callbacks.onHapticConfig(upshiftPct, curbPct, offtrackPct);
 							}
 						}
 					} else if (b == '<') {

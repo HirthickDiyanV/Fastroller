@@ -29,7 +29,7 @@
         <Preference
             android:key="guide_about"
             android:title="About Fastroller"
-            android:summary="Version 3.0.1 · Credits · Contact · License" />
+            android:summary="Version 3.2.0 · Credits · Contact · License" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Controls">
@@ -53,6 +53,10 @@
             android:title="@string/axesfloatTitle"
             android:summaryOn="@string/axesfloatOn"
             android:summaryOff="@string/axesfloatOff" />
+        <Preference
+            android:key="pref_haptic_strengths"
+            android:title="Haptic Rumble Strength (F1 25)"
+            android:summary="Adjust Upshift Click, Curb Bump &amp; Off-Track Buzz (0%–100%)" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Display">
@@ -87,7 +91,7 @@
             android:defaultValue="10"
             android:dialogIcon="@drawable/icon"
             android:title="@string/updateTitle"
-            android:summary="Packet interval in ms (10 ms = 100 Hz, lower = less lag)"
+            android:summary="@string/updateSummary"
             android:dialogTitle="@string/updateTitle"
             android:dialogMessage="@string/updateMessage" />
     </PreferenceCategory>

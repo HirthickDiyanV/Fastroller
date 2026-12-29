@@ -228,6 +228,9 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		try {
 			interval = Integer.valueOf(prefs.getString("updateinterval", "10")); // Using string as for some reason Android won't
 			landscape = prefs.getBoolean("orientation", false);
+			hapticUpshiftPct = Math.max(0, Math.min(100, prefs.getInt("haptic_upshift_pct", 82)));
+			hapticCurbPct = Math.max(0, Math.min(100, prefs.getInt("haptic_curb_pct", 51)));
+			hapticOfftrackPct = Math.max(0, Math.min(100, prefs.getInt("haptic_offtrack_pct", 73)));
 		} catch (ClassCastException e) {
 			Log.e(TAG, "ERROR: Invalid preference", e);
 			Toast.makeText(this, "Incorrect preferences set, please check", Toast.LENGTH_LONG).show();
@@ -482,6 +485,16 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     private boolean lastUpshiftFlag = false;
     private long lastShiftVibMs = 0;
     private long lastCurbVibMs = 0;
+    private volatile int hapticUpshiftPct = 82;
+    private volatile int hapticCurbPct = 51;
+    private volatile int hapticOfftrackPct = 73;
+
+    @Override
+    public void onHapticConfig(int upshiftPct, int curbPct, int offtrackPct) {
+    	hapticUpshiftPct = Math.max(0, Math.min(100, upshiftPct));
+    	hapticCurbPct = Math.max(0, Math.min(100, curbPct));
+    	hapticOfftrackPct = Math.max(0, Math.min(100, offtrackPct));
+    }
 
     private void pulseHaptic(long durationMs, int amplitude) {
     	if (vibrator == null || amplitude < 8) return;
@@ -520,15 +533,18 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 			boolean upshift = (flags & 0x08) != 0;
 			boolean onCurb = (flags & 0x10) != 0;
 			boolean offTrack = (flags & 0x20) != 0;
+			int uAmp = Math.round(hapticUpshiftPct * 2.55f);
+			int cAmp = Math.round(hapticCurbPct * 2.55f);
+			int oAmp = Math.round(hapticOfftrackPct * 2.55f);
 			if (upshift && !lastUpshiftFlag && (now - lastShiftVibMs >= 220)) {
 				lastShiftVibMs = now;
-				pulseHaptic(22L, 210);
+				if (uAmp >= 8) pulseHaptic(22L, uAmp);
 			} else if (offTrack && (now - lastCurbVibMs >= 110)) {
 				lastCurbVibMs = now;
-				pulseHaptic(65L, 185);
+				if (oAmp >= 8) pulseHaptic(65L, oAmp);
 			} else if (onCurb && (now - lastCurbVibMs >= 90)) {
 				lastCurbVibMs = now;
-				pulseHaptic(45L, 130);
+				if (cAmp >= 8) pulseHaptic(45L, cAmp);
 			}
 			lastUpshiftFlag = upshift;
 		} else {

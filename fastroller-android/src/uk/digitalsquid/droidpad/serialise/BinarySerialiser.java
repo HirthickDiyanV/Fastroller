@@ -70,13 +70,13 @@ public class BinarySerialiser implements LogTag {
 				buf.putInt(Item.FLAG_BUTTON);
 				buf.putInt(layout.isVolUpPressed() ? 1 : 0);
 				buf.putInt(Button.xboxTargetToCode(layout.getVolumeUpXbox()));
-				buf.putInt(0);
+				buf.putInt(Button.xboxTargetToExtraData3(layout.getVolumeUpXbox()));
 			}
 			if (hasVolDown) {
 				buf.putInt(Item.FLAG_BUTTON);
 				buf.putInt(layout.isVolDownPressed() ? 1 : 0);
 				buf.putInt(Button.xboxTargetToCode(layout.getVolumeDownXbox()));
-				buf.putInt(0);
+				buf.putInt(Button.xboxTargetToExtraData3(layout.getVolumeDownXbox()));
 			}
 		}
 		out.write(buf.array(), 0, totalBytes);

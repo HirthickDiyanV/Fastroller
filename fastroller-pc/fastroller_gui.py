@@ -134,27 +134,82 @@ def make_default_racing_items() -> List[Dict]:
 
 
 def make_default_fighting_items() -> List[Dict]:
-    """Zero-overlap 16-control Fighting Pad layout (synced with Android App.java / LayoutEditorActivity.java)."""
+    """Zero-overlap 14-control Fighting Pad (Street Fighter 3x3 arcade grid with Y+B & A+B combos — Ref SS/Update 3)."""
     def _btn(text: str, x: float, y: float, w: float, h: float, xbox: str) -> Dict:
         return {"type": "button", "orientation": "both", "text": text, "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": xbox, "axis": "", "axisX": "", "axisY": ""}
 
     return [
-        _btn("LB", 0.02, 0.04, 0.16, 0.13, "LB"),
-        _btn("LT", 0.20, 0.04, 0.14, 0.13, "LT"),
-        _btn("Guide", 0.42, 0.04, 0.16, 0.12, "GUIDE"),
-        _btn("RT", 0.66, 0.04, 0.14, 0.13, "RT"),
-        _btn("RB", 0.82, 0.04, 0.16, 0.13, "RB"),
-        _btn("Back", 0.36, 0.20, 0.12, 0.12, "BACK"),
-        _btn("Start", 0.52, 0.20, 0.12, 0.12, "START"),
-        _btn("▲", 0.09, 0.24, 0.12, 0.19, "DPAD_UP"),
-        _btn("◄", 0.02, 0.45, 0.11, 0.19, "DPAD_LEFT"),
-        _btn("►", 0.15, 0.45, 0.11, 0.19, "DPAD_RIGHT"),
-        _btn("▼", 0.09, 0.66, 0.12, 0.19, "DPAD_DOWN"),
-        _btn("Y", 0.76, 0.24, 0.12, 0.19, "Y"),
-        _btn("X", 0.66, 0.45, 0.12, 0.19, "X"),
-        _btn("B", 0.86, 0.45, 0.12, 0.19, "B"),
-        _btn("A", 0.76, 0.66, 0.12, 0.19, "A"),
-        {"type": "slider", "orientation": "both", "text": "", "x": 0.40, "y": 0.56, "width": 0.20, "height": 0.34, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "lx", "axisY": "ly"},
+        _btn("RT", 0.05, 0.03, 0.13, 0.15, "RT"),
+        _btn("Back", 0.26, 0.04, 0.14, 0.10, "BACK"),
+        _btn("Start", 0.42, 0.04, 0.14, 0.10, "START"),
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.07, "y": 0.30, "width": 0.22, "height": 0.38, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "lx", "axisY": "ly"},
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.32, "y": 0.56, "width": 0.17, "height": 0.29, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "rx", "axisY": "ry"},
+        _btn("LB", 0.52, 0.22, 0.14, 0.22, "LB"),
+        _btn("LT", 0.68, 0.22, 0.14, 0.22, "LT"),
+        _btn("RB", 0.84, 0.22, 0.14, 0.22, "RB"),
+        _btn("Y+B", 0.52, 0.47, 0.14, 0.22, "Y+B"),
+        _btn("Y", 0.68, 0.47, 0.14, 0.22, "Y"),
+        _btn("A+B", 0.84, 0.47, 0.14, 0.22, "A+B"),
+        _btn("X", 0.52, 0.72, 0.14, 0.22, "X"),
+        _btn("A", 0.68, 0.72, 0.14, 0.22, "A"),
+        _btn("B", 0.84, 0.72, 0.14, 0.22, "B"),
+    ]
+
+
+def make_default_xbox_items() -> List[Dict]:
+    """Zero-overlap 19-control Xbox Controller layout (matches Ref SS/Update 3/xbox.jpeg)."""
+    def _btn(text: str, x: float, y: float, w: float, h: float, xbox: str) -> Dict:
+        return {"type": "button", "orientation": "both", "text": text, "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": xbox, "axis": "", "axisX": "", "axisY": ""}
+
+    return [
+        _btn("LT", 0.04, 0.03, 0.16, 0.10, "LT"),
+        _btn("LB", 0.23, 0.03, 0.16, 0.10, "LB"),
+        _btn("Guide", 0.42, 0.03, 0.16, 0.10, "GUIDE"),
+        _btn("RB", 0.61, 0.03, 0.16, 0.10, "RB"),
+        _btn("RT", 0.80, 0.03, 0.16, 0.10, "RT"),
+        _btn("Back", 0.34, 0.20, 0.14, 0.10, "BACK"),
+        _btn("Start", 0.52, 0.20, 0.14, 0.10, "START"),
+        _btn("LS", 0.34, 0.33, 0.14, 0.10, "L3"),
+        _btn("RS", 0.52, 0.33, 0.14, 0.10, "R3"),
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.08, "y": 0.26, "width": 0.20, "height": 0.34, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "lx", "axisY": "ly"},
+        _btn("▲", 0.24, 0.62, 0.08, 0.13, "DPAD_UP"),
+        _btn("◄", 0.14, 0.76, 0.09, 0.09, "DPAD_LEFT"),
+        _btn("►", 0.33, 0.76, 0.09, 0.09, "DPAD_RIGHT"),
+        _btn("▼", 0.24, 0.86, 0.08, 0.12, "DPAD_DOWN"),
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.47, "y": 0.63, "width": 0.19, "height": 0.32, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "rx", "axisY": "ry"},
+        _btn("Y", 0.77, 0.22, 0.11, 0.18, "Y"),
+        _btn("X", 0.67, 0.42, 0.11, 0.18, "X"),
+        _btn("B", 0.87, 0.42, 0.11, 0.18, "B"),
+        _btn("A", 0.77, 0.62, 0.11, 0.18, "A"),
+    ]
+
+
+def make_default_ps5_items() -> List[Dict]:
+    """Zero-overlap 20-control PS5 DualSense layout (matches Ref SS/Update 3/ps5.jpeg)."""
+    def _btn(text: str, x: float, y: float, w: float, h: float, xbox: str) -> Dict:
+        return {"type": "button", "orientation": "both", "text": text, "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": xbox, "axis": "", "axisX": "", "axisY": ""}
+
+    return [
+        _btn("L2", 0.06, 0.05, 0.14, 0.20, "LT"),
+        _btn("L1", 0.22, 0.02, 0.15, 0.14, "LB"),
+        _btn("R1", 0.63, 0.02, 0.15, 0.14, "RB"),
+        _btn("R2", 0.80, 0.05, 0.14, 0.20, "RT"),
+        _btn("L3", 0.23, 0.19, 0.11, 0.16, "L3"),
+        _btn("CRT", 0.36, 0.19, 0.09, 0.14, "BACK"),
+        _btn("OPT", 0.55, 0.19, 0.09, 0.14, "START"),
+        _btn("R3", 0.66, 0.19, 0.11, 0.16, "R3"),
+        {"type": "panel", "orientation": "both", "text": "PAD", "x": 0.37, "y": 0.38, "width": 0.26, "height": 0.28, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": ""},
+        _btn("PS", 0.45, 0.72, 0.10, 0.18, "GUIDE"),
+        _btn("▲", 0.11, 0.33, 0.09, 0.14, "DPAD_UP"),
+        _btn("◄", 0.02, 0.48, 0.09, 0.14, "DPAD_LEFT"),
+        _btn("►", 0.20, 0.48, 0.09, 0.14, "DPAD_RIGHT"),
+        _btn("▼", 0.11, 0.63, 0.09, 0.14, "DPAD_DOWN"),
+        _btn("△", 0.80, 0.33, 0.09, 0.14, "Y"),
+        _btn("□", 0.71, 0.48, 0.09, 0.14, "X"),
+        _btn("○", 0.89, 0.48, 0.09, 0.14, "B"),
+        _btn("✕", 0.80, 0.63, 0.09, 0.14, "A"),
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.22, "y": 0.69, "width": 0.16, "height": 0.27, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "lx", "axisY": "ly"},
+        {"type": "slider", "orientation": "both", "text": "", "x": 0.62, "y": 0.69, "width": 0.16, "height": 0.27, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "rx", "axisY": "ry"},
     ]
 
 
@@ -205,6 +260,9 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             swap_sticks=bool(src.get("swap_sticks", saved.get("swap_sticks", False) if sid == 1 else False)),
             rumble_enabled=bool(src.get("rumble_enabled", saved.get("rumble_enabled", True) if sid == 1 else True)),
             rumble_strength=float(src.get("rumble_strength", saved.get("rumble_strength", 1.0) if sid == 1 else 1.0)),
+            haptic_upshift=float(src.get("haptic_upshift", saved.get("haptic_upshift", 0.82) if sid == 1 else 0.82)),
+            haptic_curb=float(src.get("haptic_curb", saved.get("haptic_curb", 0.51) if sid == 1 else 0.51)),
+            haptic_offtrack=float(src.get("haptic_offtrack", saved.get("haptic_offtrack", 0.73) if sid == 1 else 0.73)),
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
             telemetry_port=int(saved.get("telemetry_port", 20777)),
             telemetry_haptics=bool(saved.get("telemetry_haptics", True)),
@@ -243,6 +301,9 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "swap_sticks": bool(c.swap_sticks),
             "rumble_enabled": bool(c.rumble_enabled),
             "rumble_strength": round(c.rumble_strength, 3),
+            "haptic_upshift": round(c.haptic_upshift, 3),
+            "haptic_curb": round(c.haptic_curb, 3),
+            "haptic_offtrack": round(c.haptic_offtrack, 3),
         }
     return out
 
@@ -618,6 +679,12 @@ class FastrollerGUI(tk.Tk):
         add_tip(btn_trmb, "Sends a short 0.45s vibration pulse to verify phone rumble is working.")
         self.var_rumble_str = tk.DoubleVar(value=self.live_cfg.rumble_strength * 100.0)
         self._add_slider(steer_card, "Rumble Strength %", self.var_rumble_str, 0, 100, 5, "Scales game Xbox rumble intensity sent to your phone (0% = off, 100% = full).")
+        self.var_hap_up = tk.DoubleVar(value=self.live_cfg.haptic_upshift * 100.0)
+        self._add_slider(steer_card, "Upshift Click %", self.var_hap_up, 0, 100, 2, "Vibration strength for F1 25 upshift cue (0% = off). Syncs live to your phone.")
+        self.var_hap_curb = tk.DoubleVar(value=self.live_cfg.haptic_curb * 100.0)
+        self._add_slider(steer_card, "Curb Bump %", self.var_hap_curb, 0, 100, 2, "Vibration strength when tyres hit rumble strips/curbs in F1 25 (0% = off).")
+        self.var_hap_off = tk.DoubleVar(value=self.live_cfg.haptic_offtrack * 100.0)
+        self._add_slider(steer_card, "Off-Track Buzz %", self.var_hap_off, 0, 100, 2, "Vibration strength on gravel, mud, sand, or grass in F1 25 (0% = off).")
 
         # Right column: Telemetry + Live Xbox 360 Visualizer
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
@@ -710,6 +777,8 @@ class FastrollerGUI(tk.Tk):
             ("Swap Sticks", "Swaps Left Stick and Right Stick outputs on the virtual Xbox 360 controller."),
             ("Side-to-side lock (Y = 0)", "ON by default so forward/back pitch or stray sliders never mix into Left Stick Y during racing."),
             ("Phone Rumble (Xbox FFB)", "Sends game vibration motors to your phone over USB/Wi-Fi. Use Strength % to scale and Test Rumble to verify."),
+            ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
+            ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
         ])
 
         add_card("2. F1 25 UDP Telemetry & Curb/Shift Haptics", "#22d3ee", [
@@ -737,7 +806,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.1.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.2.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -765,7 +834,7 @@ class FastrollerGUI(tk.Tk):
 
         tk.Button(bar, text="Save As...", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_save_json_as).pack(side="right", padx=3)
         tk.Button(bar, text="Export XML", bg=ACCENT, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_export_xml).pack(side="right", padx=3)
-        tk.Button(bar, text="Import JSON", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_load_json).pack(side="right", padx=3)
+        tk.Button(bar, text="Import JSON / MLO", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_load_json).pack(side="right", padx=3)
 
         # Main split: Left per-phone layout panel | Right palette + canvas
         body = tk.Frame(parent, bg=BG)
@@ -822,7 +891,11 @@ class FastrollerGUI(tk.Tk):
         sbtn1 = tk.Frame(sidebar, bg=PANEL)
         sbtn1.pack(fill="x", pady=(0, 3))
         tk.Button(sbtn1, text="+ Wheel", bg=CARD, fg=FG, relief="flat", pady=4, command=self._lm_new_racing_layout).pack(side="left", fill="x", expand=True, padx=(0, 2))
-        tk.Button(sbtn1, text="+ Fighting Pad", bg=CARD, fg="#22d3ee", relief="flat", pady=4, command=self._lm_new_fighting_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
+        tk.Button(sbtn1, text="+ Fighting", bg=CARD, fg="#22d3ee", relief="flat", pady=4, command=self._lm_new_fighting_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
+        sbtn2 = tk.Frame(sidebar, bg=PANEL)
+        sbtn2.pack(fill="x", pady=(0, 3))
+        tk.Button(sbtn2, text="+ Xbox", bg=CARD, fg="#34d399", relief="flat", pady=4, command=self._lm_new_xbox_layout).pack(side="left", fill="x", expand=True, padx=(0, 2))
+        tk.Button(sbtn2, text="+ PS5", bg=CARD, fg="#a5b4fc", relief="flat", pady=4, command=self._lm_new_ps5_layout).pack(side="left", fill="x", expand=True, padx=(2, 0))
         tk.Button(sidebar, text="Save to Current Folder", bg=GREEN, fg=FG, relief="flat", pady=4, command=self._lm_save_to_phone_folder).pack(fill="x", pady=(0, 3))
         tk.Button(sidebar, text="Push Current to This Phone (ADB)", bg=TEAL, fg=FG, relief="flat", pady=5, command=self._lm_save_and_push_current).pack(fill="x")
 
@@ -921,6 +994,9 @@ class FastrollerGUI(tk.Tk):
             self.var_swap.set(sl.live_cfg.swap_sticks)
             self.var_rumble.set(sl.live_cfg.rumble_enabled)
             self.var_rumble_str.set(sl.live_cfg.rumble_strength * 100.0)
+            self.var_hap_up.set(sl.live_cfg.haptic_upshift * 100.0)
+            self.var_hap_curb.set(sl.live_cfg.haptic_curb * 100.0)
+            self.var_hap_off.set(sl.live_cfg.haptic_offtrack * 100.0)
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1063,6 +1139,10 @@ class FastrollerGUI(tk.Tk):
         self.live_cfg.swap_sticks = self.var_swap.get()
         self.live_cfg.rumble_enabled = self.var_rumble.get()
         self.live_cfg.rumble_strength = float(self.var_rumble_str.get()) / 100.0
+        if hasattr(self, "var_hap_up"):
+            self.live_cfg.haptic_upshift = float(self.var_hap_up.get()) / 100.0
+            self.live_cfg.haptic_curb = float(self.var_hap_curb.get()) / 100.0
+            self.live_cfg.haptic_offtrack = float(self.var_hap_off.get()) / 100.0
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -1751,11 +1831,31 @@ class FastrollerGUI(tk.Tk):
         self._draw_layout_canvas()
 
     def _lm_new_fighting_layout(self) -> None:
-        self.lm_name.set("Fighting Pad (D-Pad + 6 Buttons)")
+        self.lm_name.set("Fighting Pad (Street Fighter)")
         self.lm_mode.set("joystick")
         self.lm_steering.set("accel")
         self.lm_landscape.set(True)
         self.lm_items = make_default_fighting_items()
+        self._lm_current_file = None
+        self._lm_current_folder = self._lm_active_folder_name()
+        self._draw_layout_canvas()
+
+    def _lm_new_xbox_layout(self) -> None:
+        self.lm_name.set("Xbox Controller")
+        self.lm_mode.set("joystick")
+        self.lm_steering.set("accel")
+        self.lm_landscape.set(True)
+        self.lm_items = make_default_xbox_items()
+        self._lm_current_file = None
+        self._lm_current_folder = self._lm_active_folder_name()
+        self._draw_layout_canvas()
+
+    def _lm_new_ps5_layout(self) -> None:
+        self.lm_name.set("PS5 DualSense")
+        self.lm_mode.set("joystick")
+        self.lm_steering.set("accel")
+        self.lm_landscape.set(True)
+        self.lm_items = make_default_ps5_items()
         self._lm_current_file = None
         self._lm_current_folder = self._lm_active_folder_name()
         self._draw_layout_canvas()
@@ -2128,21 +2228,62 @@ class FastrollerGUI(tk.Tk):
                 r += 1
 
         if it["type"] in ("button", "toggle"):
-            tk.Label(dlg, text="Xbox 360 Button:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
-            xbox_cb = ttk.Combobox(dlg, textvariable=v_xbox_lbl, values=[lbl for lbl, _k in XBOX_BTN_OPTIONS], state="readonly", style="Dark.TCombobox", width=26)
-            xbox_cb.grid(row=r, column=1, padx=12, pady=6, sticky="we")
+            tk.Label(dlg, text="Xbox 360 Button / Combo:", bg=PANEL, fg="#22d3ee", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+            x_row = tk.Frame(dlg, bg=PANEL)
+            x_row.grid(row=r, column=1, padx=12, pady=6, sticky="we")
+            is_combo = ("+" in cur_xbox_key) or ("," in cur_xbox_key)
+            combo_state = {"val": cur_xbox_key}
+            xbox_cb = ttk.Combobox(x_row, textvariable=v_xbox_lbl, values=[lbl for lbl, _k in XBOX_BTN_OPTIONS], state="readonly", style="Dark.TCombobox", width=20)
+            xbox_cb.pack(side="left", fill="x", expand=True)
+            r += 1
+
+            lbl_preview = tk.Label(dlg, text=f"Selected: {cur_xbox_key or 'Default (by order)'}", bg=PANEL, fg="#34d399", font=("Consolas", 9, "bold"))
+            lbl_preview.grid(row=r, column=0, columnspan=2, padx=12, pady=(0, 4), sticky="w")
             r += 1
 
             def on_xbox_pick(_e=None) -> None:
                 chosen = XBOX_KEY_BY_LABEL.get(v_xbox_lbl.get(), "")
+                combo_state["val"] = chosen
                 it["xbox"] = chosen
                 lbl_preview.config(text=f"Selected: {chosen or 'Default (by order)'}")
                 self._draw_layout_canvas()
 
+            def open_combo_picker() -> None:
+                c_keys = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"]
+                cur_set = {p.strip().upper() for p in combo_state["val"].replace(",", "+").split("+") if p.strip()}
+                cdlg = tk.Toplevel(dlg)
+                cdlg.title("Combine Multiple Inputs (max 4)")
+                cdlg.configure(bg=PANEL)
+                cdlg.transient(dlg)
+                cdlg.grab_set()
+                tk.Label(cdlg, text="Tick up to 4 buttons to press simultaneously (e.g. Y + B):", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(padx=12, pady=(10, 6))
+                grid_f = tk.Frame(cdlg, bg=PANEL)
+                grid_f.pack(padx=12, pady=4)
+                vars_map: Dict[str, tk.BooleanVar] = {}
+                for idx, ck in enumerate(c_keys):
+                    bv = tk.BooleanVar(value=(ck in cur_set))
+                    vars_map[ck] = bv
+                    tk.Checkbutton(grid_f, text=ck, variable=bv, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, width=10, anchor="w").grid(row=idx // 3, column=idx % 3, sticky="w", padx=4, pady=2)
+
+                def apply_combo() -> None:
+                    picked = [ck for ck in c_keys if vars_map[ck].get()][:4]
+                    val = "+".join(picked)
+                    combo_state["val"] = val
+                    it["xbox"] = val
+                    if val in XBOX_LABEL_BY_KEY:
+                        v_xbox_lbl.set(XBOX_LABEL_BY_KEY[val])
+                    lbl_preview.config(text=f"Selected: {val or 'Default (by order)'}")
+                    if len(picked) > 1 and len(v_txt.get().strip()) <= 4:
+                        v_txt.set(val)
+                    self._draw_layout_canvas()
+                    cdlg.destroy()
+
+                tk.Button(cdlg, text="Apply Combo", bg=GREEN, fg=FG, relief="flat", padx=14, pady=4, command=apply_combo).pack(pady=(8, 12))
+
+            tk.Button(x_row, text="Combo...", bg=CARD, fg="#22d3ee", relief="flat", padx=8, pady=2, command=open_combo_picker).pack(side="left", padx=(4, 0))
             xbox_cb.bind("<<ComboboxSelected>>", on_xbox_pick)
-            lbl_preview = tk.Label(dlg, text=f"Selected: {cur_xbox_key or 'Default (by order)'}", bg=PANEL, fg="#34d399", font=("Consolas", 9, "bold"))
-            lbl_preview.grid(row=r, column=0, columnspan=2, padx=12, pady=(0, 4), sticky="w")
-            r += 1
+            if is_combo:
+                lbl_preview.config(text=f"Selected Combo: {cur_xbox_key}")
 
         if it["type"] == "button":
             tk.Checkbutton(dlg, text="Reset / Re-center gyro button", variable=v_rst, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).grid(row=r, column=0, columnspan=2, padx=12, pady=4, sticky="w")
@@ -2162,7 +2303,12 @@ class FastrollerGUI(tk.Tk):
             it["alwaysShow"] = bool(v_always.get())
             if it["type"].startswith("hud_"):
                 it["type"] = HUD_KEY_BY_LABEL.get(v_hud_lbl.get(), it["type"])
-            it["xbox"] = XBOX_KEY_BY_LABEL.get(v_xbox_lbl.get(), "")
+            if it["type"] in ("button", "toggle"):
+                # Preserve multi-input combo value (e.g. "Y+B") unless user picked a single item in dropdown
+                chosen = combo_state["val"] if "combo_state" in locals() else XBOX_KEY_BY_LABEL.get(v_xbox_lbl.get(), "")
+                it["xbox"] = chosen
+            else:
+                it["xbox"] = ""
             if it["type"] == "slider" and it.get("orientation") == "both":
                 it["axisX"] = AXIS_KEY_BY_LABEL.get(v_ax_x_lbl.get(), "")
                 it["axisY"] = AXIS_KEY_BY_LABEL.get(v_ax_y_lbl.get(), "")
@@ -2208,8 +2354,25 @@ class FastrollerGUI(tk.Tk):
         messagebox.showinfo("Saved", f"Saved JSON layout to:\n{path}")
 
     def _lm_load_json(self) -> None:
-        path = filedialog.askopenfilename(initialdir=self._lm_phone_dir(), filetypes=[("JSON Layout", "*.json")])
+        path = filedialog.askopenfilename(
+            initialdir=self._lm_phone_dir(),
+            filetypes=[("Layout Files (JSON / MLO)", "*.json *.mlo"), ("JSON Layout", "*.json"), ("Monect MLO Layout", "*.mlo")],
+        )
         if not path:
+            return
+        if path.lower().endswith(".mlo"):
+            try:
+                data = fp.load_mlo_layout(path)
+                self.lm_name.set(str(data.get("name", "Imported MLO")))
+                self.lm_mode.set(str(data.get("mode", "joystick")))
+                self.lm_steering.set(str(data.get("steering", "accel")))
+                self.lm_landscape.set(bool(data.get("horizontal", True)))
+                self.lm_items = list(data.get("items", []))
+                self._lm_current_file = None
+                self._draw_layout_canvas()
+                messagebox.showinfo("Imported MLO", f"Imported '{self.lm_name.get()}' ({len(self.lm_items)} controls).\nClick 'Save to Current Folder' to keep it as a Fastroller JSON layout.")
+            except Exception as exc:
+                messagebox.showerror("MLO Import Failed", str(exc))
             return
         self._lm_load_from_path(path)
 

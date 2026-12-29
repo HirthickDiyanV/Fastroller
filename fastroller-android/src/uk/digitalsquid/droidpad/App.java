@@ -154,31 +154,81 @@ public class App extends Application {
 			wheel.add(new Slider(0.54f, 0.77f, 0.17f, 0.20f, true, Orientation.Both));
 			ret.add(wheel);
 
-			// Built-in Fighting Pad / Arcade Gamepad (zero-overlap 16 controls, perfect for 2-player local!)
-			Layout fight = new Layout("Fighting Pad (D-Pad + 6 Buttons)", "Ergonomic gamepad for fighting games & 2-player local co-op: D-Pad, ABXY, LB/RB, LT/RT & mini stick.", 1, 1);
+			// Built-in Fighting Pad (Street Fighter 3x3 arcade grid with Y+B & A+B combo buttons — matches Ref SS/Update 3)
+			Layout fight = new Layout("Fighting Pad (Street Fighter)", "Arcade 3x3 grid (LB/LT/RB, Y+B/Y/A+B, X/A/B), RT, Back/Start & dual sticks.", 1, 1);
 			fight.setActivityHorizontal(true);
 			fight.setGyroSteering(false);
-			fight.add(new Button(0.02f, 0.04f, 0.16f, 0.13f, true, "LB", 15).setXboxTarget("LB"));
-			fight.add(new Button(0.20f, 0.04f, 0.14f, 0.13f, true, "LT", 15).setXboxTarget("LT"));
-			fight.add(new Button(0.42f, 0.04f, 0.16f, 0.12f, true, "Guide", 13).setXboxTarget("GUIDE"));
-			fight.add(new Button(0.66f, 0.04f, 0.14f, 0.13f, true, "RT", 15).setXboxTarget("RT"));
-			fight.add(new Button(0.82f, 0.04f, 0.16f, 0.13f, true, "RB", 15).setXboxTarget("RB"));
-			fight.add(new Button(0.36f, 0.20f, 0.12f, 0.12f, true, "Back", 12).setXboxTarget("BACK"));
-			fight.add(new Button(0.52f, 0.20f, 0.12f, 0.12f, true, "Start", 12).setXboxTarget("START"));
-			fight.add(new Button(0.09f, 0.24f, 0.12f, 0.19f, true, "▲", 20).setXboxTarget("DPAD_UP"));
-			fight.add(new Button(0.02f, 0.45f, 0.11f, 0.19f, true, "◄", 20).setXboxTarget("DPAD_LEFT"));
-			fight.add(new Button(0.15f, 0.45f, 0.11f, 0.19f, true, "►", 20).setXboxTarget("DPAD_RIGHT"));
-			fight.add(new Button(0.09f, 0.66f, 0.12f, 0.19f, true, "▼", 20).setXboxTarget("DPAD_DOWN"));
-			fight.add(new Button(0.76f, 0.24f, 0.12f, 0.19f, true, "Y", 22).setXboxTarget("Y"));
-			fight.add(new Button(0.66f, 0.45f, 0.12f, 0.19f, true, "X", 22).setXboxTarget("X"));
-			fight.add(new Button(0.86f, 0.45f, 0.12f, 0.19f, true, "B", 22).setXboxTarget("B"));
-			fight.add(new Button(0.76f, 0.66f, 0.12f, 0.19f, true, "A", 22).setXboxTarget("A"));
-			fight.add(new Slider(0.40f, 0.56f, 0.20f, 0.34f, true, Orientation.Both).setAxisXTarget("lx").setAxisYTarget("ly"));
+			fight.add(new Button(0.05f, 0.03f, 0.13f, 0.15f, true, "RT", 16).setXboxTarget("RT"));
+			fight.add(new Button(0.26f, 0.04f, 0.14f, 0.10f, true, "Back", 13).setXboxTarget("BACK"));
+			fight.add(new Button(0.42f, 0.04f, 0.14f, 0.10f, true, "Start", 13).setXboxTarget("START"));
+			fight.add(new Slider(0.07f, 0.30f, 0.22f, 0.38f, true, Orientation.Both).setAxisXTarget("lx").setAxisYTarget("ly"));
+			fight.add(new Slider(0.32f, 0.56f, 0.17f, 0.29f, true, Orientation.Both).setAxisXTarget("rx").setAxisYTarget("ry"));
+			fight.add(new Button(0.52f, 0.22f, 0.14f, 0.22f, true, "LB", 18).setXboxTarget("LB"));
+			fight.add(new Button(0.68f, 0.22f, 0.14f, 0.22f, true, "LT", 18).setXboxTarget("LT"));
+			fight.add(new Button(0.84f, 0.22f, 0.14f, 0.22f, true, "RB", 18).setXboxTarget("RB"));
+			fight.add(new Button(0.52f, 0.47f, 0.14f, 0.22f, true, "Y+B", 17).setXboxTarget("Y+B"));
+			fight.add(new Button(0.68f, 0.47f, 0.14f, 0.22f, true, "Y", 22).setXboxTarget("Y"));
+			fight.add(new Button(0.84f, 0.47f, 0.14f, 0.22f, true, "A+B", 17).setXboxTarget("A+B"));
+			fight.add(new Button(0.52f, 0.72f, 0.14f, 0.22f, true, "X", 22).setXboxTarget("X"));
+			fight.add(new Button(0.68f, 0.72f, 0.14f, 0.22f, true, "A", 22).setXboxTarget("A"));
+			fight.add(new Button(0.84f, 0.72f, 0.14f, 0.22f, true, "B", 22).setXboxTarget("B"));
 			ret.add(fight);
+
+			// Built-in Xbox Controller (matches Ref SS/Update 3/xbox.jpeg, zero-overlap 19 controls)
+			Layout xbox = new Layout("Xbox Controller", "Full Xbox layout: LT/LB/Guide/RB/RT, Back/Start, LS/RS, D-Pad, dual sticks & ABXY.", 1, 1);
+			xbox.setActivityHorizontal(true);
+			xbox.setGyroSteering(false);
+			xbox.add(new Button(0.04f, 0.03f, 0.16f, 0.10f, true, "LT", 14).setXboxTarget("LT"));
+			xbox.add(new Button(0.23f, 0.03f, 0.16f, 0.10f, true, "LB", 14).setXboxTarget("LB"));
+			xbox.add(new Button(0.42f, 0.03f, 0.16f, 0.10f, true, "Guide", 13).setXboxTarget("GUIDE"));
+			xbox.add(new Button(0.61f, 0.03f, 0.16f, 0.10f, true, "RB", 14).setXboxTarget("RB"));
+			xbox.add(new Button(0.80f, 0.03f, 0.16f, 0.10f, true, "RT", 14).setXboxTarget("RT"));
+			xbox.add(new Button(0.34f, 0.20f, 0.14f, 0.10f, true, "Back", 12).setXboxTarget("BACK"));
+			xbox.add(new Button(0.52f, 0.20f, 0.14f, 0.10f, true, "Start", 12).setXboxTarget("START"));
+			xbox.add(new Button(0.34f, 0.33f, 0.14f, 0.10f, true, "LS", 12).setXboxTarget("L3"));
+			xbox.add(new Button(0.52f, 0.33f, 0.14f, 0.10f, true, "RS", 12).setXboxTarget("R3"));
+			xbox.add(new Slider(0.08f, 0.26f, 0.20f, 0.34f, true, Orientation.Both).setAxisXTarget("lx").setAxisYTarget("ly"));
+			xbox.add(new Button(0.24f, 0.62f, 0.08f, 0.13f, true, "▲", 16).setXboxTarget("DPAD_UP"));
+			xbox.add(new Button(0.14f, 0.76f, 0.09f, 0.09f, true, "◄", 16).setXboxTarget("DPAD_LEFT"));
+			xbox.add(new Button(0.33f, 0.76f, 0.09f, 0.09f, true, "►", 16).setXboxTarget("DPAD_RIGHT"));
+			xbox.add(new Button(0.24f, 0.86f, 0.08f, 0.12f, true, "▼", 16).setXboxTarget("DPAD_DOWN"));
+			xbox.add(new Slider(0.47f, 0.63f, 0.19f, 0.32f, true, Orientation.Both).setAxisXTarget("rx").setAxisYTarget("ry"));
+			xbox.add(new Button(0.77f, 0.22f, 0.11f, 0.18f, true, "Y", 20).setXboxTarget("Y"));
+			xbox.add(new Button(0.67f, 0.42f, 0.11f, 0.18f, true, "X", 20).setXboxTarget("X"));
+			xbox.add(new Button(0.87f, 0.42f, 0.11f, 0.18f, true, "B", 20).setXboxTarget("B"));
+			xbox.add(new Button(0.77f, 0.62f, 0.11f, 0.18f, true, "A", 20).setXboxTarget("A"));
+			ret.add(xbox);
+
+			// Built-in PS5 DualSense Controller (matches Ref SS/Update 3/ps5.jpeg, zero-overlap 20 controls)
+			Layout ps5 = new Layout("PS5 DualSense", "DualSense layout: L1/L2/R1/R2, L3/R3, Share/Options, Touchpad, PS, D-Pad, △□○✕ & dual sticks.", 1, 1);
+			ps5.setActivityHorizontal(true);
+			ps5.setGyroSteering(false);
+			ps5.add(new Button(0.06f, 0.05f, 0.14f, 0.20f, true, "L2", 18).setXboxTarget("LT"));
+			ps5.add(new Button(0.22f, 0.02f, 0.15f, 0.14f, true, "L1", 16).setXboxTarget("LB"));
+			ps5.add(new Button(0.63f, 0.02f, 0.15f, 0.14f, true, "R1", 16).setXboxTarget("RB"));
+			ps5.add(new Button(0.80f, 0.05f, 0.14f, 0.20f, true, "R2", 18).setXboxTarget("RT"));
+			ps5.add(new Button(0.23f, 0.19f, 0.11f, 0.16f, true, "L3", 14).setXboxTarget("L3"));
+			ps5.add(new Button(0.36f, 0.19f, 0.09f, 0.14f, true, "CRT", 11).setXboxTarget("BACK"));
+			ps5.add(new Button(0.55f, 0.19f, 0.09f, 0.14f, true, "OPT", 11).setXboxTarget("START"));
+			ps5.add(new Button(0.66f, 0.19f, 0.11f, 0.16f, true, "R3", 14).setXboxTarget("R3"));
+			ps5.add(new TouchPanel(0.37f, 0.38f, 0.26f, 0.28f, true, Orientation.Both));
+			ps5.add(new Button(0.45f, 0.72f, 0.10f, 0.18f, true, "PS", 15).setXboxTarget("GUIDE"));
+			ps5.add(new Button(0.11f, 0.33f, 0.09f, 0.14f, true, "▲", 16).setXboxTarget("DPAD_UP"));
+			ps5.add(new Button(0.02f, 0.48f, 0.09f, 0.14f, true, "◄", 16).setXboxTarget("DPAD_LEFT"));
+			ps5.add(new Button(0.20f, 0.48f, 0.09f, 0.14f, true, "►", 16).setXboxTarget("DPAD_RIGHT"));
+			ps5.add(new Button(0.11f, 0.63f, 0.09f, 0.14f, true, "▼", 16).setXboxTarget("DPAD_DOWN"));
+			ps5.add(new Button(0.80f, 0.33f, 0.09f, 0.14f, true, "△", 18).setXboxTarget("Y"));
+			ps5.add(new Button(0.71f, 0.48f, 0.09f, 0.14f, true, "□", 18).setXboxTarget("X"));
+			ps5.add(new Button(0.89f, 0.48f, 0.09f, 0.14f, true, "○", 18).setXboxTarget("B"));
+			ps5.add(new Button(0.80f, 0.63f, 0.09f, 0.14f, true, "✕", 18).setXboxTarget("A"));
+			ps5.add(new Slider(0.22f, 0.69f, 0.16f, 0.27f, true, Orientation.Both).setAxisXTarget("lx").setAxisYTarget("ly"));
+			ps5.add(new Slider(0.62f, 0.69f, 0.16f, 0.27f, true, Orientation.Both).setAxisXTarget("rx").setAxisYTarget("ry"));
+			ret.add(ps5);
 		}
 		for (int i = 0; i < ret.size(); i++) {
 			Layout l = ret.get(i);
-			if (l.getTitle() == null || (!l.getTitle().startsWith("Racing Wheel") && !l.getTitle().startsWith("Fighting Pad"))) {
+			String t = l.getTitle();
+			if (t == null || (!t.startsWith("Racing Wheel") && !t.startsWith("Fighting Pad") && !t.startsWith("Xbox Controller") && !t.startsWith("PS5 DualSense"))) {
 				l.setFolder("Classic Joysticks");
 			}
 		}

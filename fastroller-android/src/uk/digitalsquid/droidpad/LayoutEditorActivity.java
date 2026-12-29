@@ -282,6 +282,24 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				Toast.makeText(LayoutEditorActivity.this, "Loaded Fighting Pad preset", Toast.LENGTH_SHORT).show();
 			}
 		}));
+		drawerList.addView(makeDrawerItem("   Load Xbox Controller", new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				loadXboxTemplate();
+				setDrawerOpen(false);
+				closeSettingsPanel();
+				canvasView.invalidate();
+				Toast.makeText(LayoutEditorActivity.this, "Loaded Xbox Controller preset", Toast.LENGTH_SHORT).show();
+			}
+		}));
+		drawerList.addView(makeDrawerItem("   Load PS5 DualSense", new View.OnClickListener() {
+			@Override public void onClick(View v) {
+				loadPs5Template();
+				setDrawerOpen(false);
+				closeSettingsPanel();
+				canvasView.invalidate();
+				Toast.makeText(LayoutEditorActivity.this, "Loaded PS5 DualSense preset", Toast.LENGTH_SHORT).show();
+			}
+		}));
 
 		testModeDrawerBtn = makeDrawerItem("   Test LIVE on PC", new View.OnClickListener() {
 			@Override public void onClick(View v) {
@@ -376,31 +394,89 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 	private void loadFightingPadTemplate() {
 		items.clear();
-		layoutName = "Fighting Pad Custom";
+		layoutName = "Fighting Pad (Street Fighter)";
 		layoutMode = "joystick";
 		gyroSteering = false;
 		horizontal = true;
 		if (gyroToggleDrawerBtn != null) gyroToggleDrawerBtn.setText(gyroLabel());
-		// Verified zero-overlap 16-control Fighting Pad (matches App.java & fastroller_gui.py)
-		items.add(withXbox(new EditorItem("button", "both", "LB", 0.02f, 0.04f, 0.16f, 0.13f, false, false), "LB"));
-		items.add(withXbox(new EditorItem("button", "both", "LT", 0.20f, 0.04f, 0.14f, 0.13f, false, false), "LT"));
-		items.add(withXbox(new EditorItem("button", "both", "Guide", 0.42f, 0.04f, 0.16f, 0.12f, false, false), "GUIDE"));
-		items.add(withXbox(new EditorItem("button", "both", "RT", 0.66f, 0.04f, 0.14f, 0.13f, false, false), "RT"));
-		items.add(withXbox(new EditorItem("button", "both", "RB", 0.82f, 0.04f, 0.16f, 0.13f, false, false), "RB"));
-		items.add(withXbox(new EditorItem("button", "both", "Back", 0.36f, 0.20f, 0.12f, 0.12f, false, false), "BACK"));
-		items.add(withXbox(new EditorItem("button", "both", "Start", 0.52f, 0.20f, 0.12f, 0.12f, false, false), "START"));
-		items.add(withXbox(new EditorItem("button", "both", "▲", 0.09f, 0.24f, 0.12f, 0.19f, false, false), "DPAD_UP"));
-		items.add(withXbox(new EditorItem("button", "both", "◄", 0.02f, 0.45f, 0.11f, 0.19f, false, false), "DPAD_LEFT"));
-		items.add(withXbox(new EditorItem("button", "both", "►", 0.15f, 0.45f, 0.11f, 0.19f, false, false), "DPAD_RIGHT"));
-		items.add(withXbox(new EditorItem("button", "both", "▼", 0.09f, 0.66f, 0.12f, 0.19f, false, false), "DPAD_DOWN"));
-		items.add(withXbox(new EditorItem("button", "both", "Y", 0.76f, 0.24f, 0.12f, 0.19f, false, false), "Y"));
-		items.add(withXbox(new EditorItem("button", "both", "X", 0.66f, 0.45f, 0.12f, 0.19f, false, false), "X"));
-		items.add(withXbox(new EditorItem("button", "both", "B", 0.86f, 0.45f, 0.12f, 0.19f, false, false), "B"));
-		items.add(withXbox(new EditorItem("button", "both", "A", 0.76f, 0.66f, 0.12f, 0.19f, false, false), "A"));
-		EditorItem stick = new EditorItem("slider", "both", "", 0.40f, 0.56f, 0.20f, 0.34f, false, false);
-		stick.axisX = "lx";
-		stick.axisY = "ly";
-		items.add(stick);
+		// Matches Ref SS/Update 3/fighintg pad for street fighter.jpeg (zero-overlap 14 controls, includes Y+B and A+B combos!)
+		items.add(withXbox(new EditorItem("button", "both", "RT", 0.05f, 0.03f, 0.13f, 0.15f, false, false), "RT"));
+		items.add(withXbox(new EditorItem("button", "both", "Back", 0.26f, 0.04f, 0.14f, 0.10f, false, false), "BACK"));
+		items.add(withXbox(new EditorItem("button", "both", "Start", 0.42f, 0.04f, 0.14f, 0.10f, false, false), "START"));
+		EditorItem ls = new EditorItem("slider", "both", "", 0.07f, 0.30f, 0.22f, 0.38f, false, false);
+		ls.axisX = "lx"; ls.axisY = "ly"; items.add(ls);
+		EditorItem rs = new EditorItem("slider", "both", "", 0.32f, 0.56f, 0.17f, 0.29f, false, false);
+		rs.axisX = "rx"; rs.axisY = "ry"; items.add(rs);
+		items.add(withXbox(new EditorItem("button", "both", "LB", 0.52f, 0.22f, 0.14f, 0.22f, false, false), "LB"));
+		items.add(withXbox(new EditorItem("button", "both", "LT", 0.68f, 0.22f, 0.14f, 0.22f, false, false), "LT"));
+		items.add(withXbox(new EditorItem("button", "both", "RB", 0.84f, 0.22f, 0.14f, 0.22f, false, false), "RB"));
+		items.add(withXbox(new EditorItem("button", "both", "Y+B", 0.52f, 0.47f, 0.14f, 0.22f, false, false), "Y+B"));
+		items.add(withXbox(new EditorItem("button", "both", "Y", 0.68f, 0.47f, 0.14f, 0.22f, false, false), "Y"));
+		items.add(withXbox(new EditorItem("button", "both", "A+B", 0.84f, 0.47f, 0.14f, 0.22f, false, false), "A+B"));
+		items.add(withXbox(new EditorItem("button", "both", "X", 0.52f, 0.72f, 0.14f, 0.22f, false, false), "X"));
+		items.add(withXbox(new EditorItem("button", "both", "A", 0.68f, 0.72f, 0.14f, 0.22f, false, false), "A"));
+		items.add(withXbox(new EditorItem("button", "both", "B", 0.84f, 0.72f, 0.14f, 0.22f, false, false), "B"));
+	}
+
+	private void loadXboxTemplate() {
+		items.clear();
+		layoutName = "Xbox Controller";
+		layoutMode = "joystick";
+		gyroSteering = false;
+		horizontal = true;
+		if (gyroToggleDrawerBtn != null) gyroToggleDrawerBtn.setText(gyroLabel());
+		items.add(withXbox(new EditorItem("button", "both", "LT", 0.04f, 0.03f, 0.16f, 0.10f, false, false), "LT"));
+		items.add(withXbox(new EditorItem("button", "both", "LB", 0.23f, 0.03f, 0.16f, 0.10f, false, false), "LB"));
+		items.add(withXbox(new EditorItem("button", "both", "Guide", 0.42f, 0.03f, 0.16f, 0.10f, false, false), "GUIDE"));
+		items.add(withXbox(new EditorItem("button", "both", "RB", 0.61f, 0.03f, 0.16f, 0.10f, false, false), "RB"));
+		items.add(withXbox(new EditorItem("button", "both", "RT", 0.80f, 0.03f, 0.16f, 0.10f, false, false), "RT"));
+		items.add(withXbox(new EditorItem("button", "both", "Back", 0.34f, 0.20f, 0.14f, 0.10f, false, false), "BACK"));
+		items.add(withXbox(new EditorItem("button", "both", "Start", 0.52f, 0.20f, 0.14f, 0.10f, false, false), "START"));
+		items.add(withXbox(new EditorItem("button", "both", "LS", 0.34f, 0.33f, 0.14f, 0.10f, false, false), "L3"));
+		items.add(withXbox(new EditorItem("button", "both", "RS", 0.52f, 0.33f, 0.14f, 0.10f, false, false), "R3"));
+		EditorItem ls = new EditorItem("slider", "both", "", 0.08f, 0.26f, 0.20f, 0.34f, false, false);
+		ls.axisX = "lx"; ls.axisY = "ly"; items.add(ls);
+		items.add(withXbox(new EditorItem("button", "both", "▲", 0.24f, 0.62f, 0.08f, 0.13f, false, false), "DPAD_UP"));
+		items.add(withXbox(new EditorItem("button", "both", "◄", 0.14f, 0.76f, 0.09f, 0.09f, false, false), "DPAD_LEFT"));
+		items.add(withXbox(new EditorItem("button", "both", "►", 0.33f, 0.76f, 0.09f, 0.09f, false, false), "DPAD_RIGHT"));
+		items.add(withXbox(new EditorItem("button", "both", "▼", 0.24f, 0.86f, 0.08f, 0.12f, false, false), "DPAD_DOWN"));
+		EditorItem rs = new EditorItem("slider", "both", "", 0.47f, 0.63f, 0.19f, 0.32f, false, false);
+		rs.axisX = "rx"; rs.axisY = "ry"; items.add(rs);
+		items.add(withXbox(new EditorItem("button", "both", "Y", 0.77f, 0.22f, 0.11f, 0.18f, false, false), "Y"));
+		items.add(withXbox(new EditorItem("button", "both", "X", 0.67f, 0.42f, 0.11f, 0.18f, false, false), "X"));
+		items.add(withXbox(new EditorItem("button", "both", "B", 0.87f, 0.42f, 0.11f, 0.18f, false, false), "B"));
+		items.add(withXbox(new EditorItem("button", "both", "A", 0.77f, 0.62f, 0.11f, 0.18f, false, false), "A"));
+	}
+
+	private void loadPs5Template() {
+		items.clear();
+		layoutName = "PS5 DualSense";
+		layoutMode = "joystick";
+		gyroSteering = false;
+		horizontal = true;
+		if (gyroToggleDrawerBtn != null) gyroToggleDrawerBtn.setText(gyroLabel());
+		items.add(withXbox(new EditorItem("button", "both", "L2", 0.06f, 0.05f, 0.14f, 0.20f, false, false), "LT"));
+		items.add(withXbox(new EditorItem("button", "both", "L1", 0.22f, 0.02f, 0.15f, 0.14f, false, false), "LB"));
+		items.add(withXbox(new EditorItem("button", "both", "R1", 0.63f, 0.02f, 0.15f, 0.14f, false, false), "RB"));
+		items.add(withXbox(new EditorItem("button", "both", "R2", 0.80f, 0.05f, 0.14f, 0.20f, false, false), "RT"));
+		items.add(withXbox(new EditorItem("button", "both", "L3", 0.23f, 0.19f, 0.11f, 0.16f, false, false), "L3"));
+		items.add(withXbox(new EditorItem("button", "both", "CRT", 0.36f, 0.19f, 0.09f, 0.14f, false, false), "BACK"));
+		items.add(withXbox(new EditorItem("button", "both", "OPT", 0.55f, 0.19f, 0.09f, 0.14f, false, false), "START"));
+		items.add(withXbox(new EditorItem("button", "both", "R3", 0.66f, 0.19f, 0.11f, 0.16f, false, false), "R3"));
+		items.add(new EditorItem("panel", "both", "PAD", 0.37f, 0.38f, 0.26f, 0.28f, false, false));
+		items.add(withXbox(new EditorItem("button", "both", "PS", 0.45f, 0.72f, 0.10f, 0.18f, false, false), "GUIDE"));
+		items.add(withXbox(new EditorItem("button", "both", "▲", 0.11f, 0.33f, 0.09f, 0.14f, false, false), "DPAD_UP"));
+		items.add(withXbox(new EditorItem("button", "both", "◄", 0.02f, 0.48f, 0.09f, 0.14f, false, false), "DPAD_LEFT"));
+		items.add(withXbox(new EditorItem("button", "both", "►", 0.20f, 0.48f, 0.09f, 0.14f, false, false), "DPAD_RIGHT"));
+		items.add(withXbox(new EditorItem("button", "both", "▼", 0.11f, 0.63f, 0.09f, 0.14f, false, false), "DPAD_DOWN"));
+		items.add(withXbox(new EditorItem("button", "both", "△", 0.80f, 0.33f, 0.09f, 0.14f, false, false), "Y"));
+		items.add(withXbox(new EditorItem("button", "both", "□", 0.71f, 0.48f, 0.09f, 0.14f, false, false), "X"));
+		items.add(withXbox(new EditorItem("button", "both", "○", 0.89f, 0.48f, 0.09f, 0.14f, false, false), "B"));
+		items.add(withXbox(new EditorItem("button", "both", "✕", 0.80f, 0.63f, 0.09f, 0.14f, false, false), "A"));
+		EditorItem ls = new EditorItem("slider", "both", "", 0.22f, 0.69f, 0.16f, 0.27f, false, false);
+		ls.axisX = "lx"; ls.axisY = "ly"; items.add(ls);
+		EditorItem rs = new EditorItem("slider", "both", "", 0.62f, 0.69f, 0.16f, 0.27f, false, false);
+		rs.axisX = "rx"; rs.axisY = "ry"; items.add(rs);
 	}
 
 	private String folderLabel() {
@@ -738,15 +814,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		}
 
 		if (it.type.equals("button") || it.type.equals("toggle")) {
-			// Xbox 360 Input Mapping picker button (high-contrast dialog, updates instantly!)
+			// Xbox 360 Input Mapping picker button + Multi-Input Combo button (e.g. Y+B, A+B)
 			LinearLayout mapCard = makeSectionCard();
-			mapCard.addView(makeSectionTitle("Xbox 360 Button"));
-			mapCard.addView(makeSubText("Tap below to choose which Xbox button this sends."));
-			int xsel = 0;
-			for (int i = 0; i < XBOX_BTN_KEYS.length; i++) {
-				if (XBOX_BTN_KEYS[i].equalsIgnoreCase(it.xbox)) xsel = i;
-			}
-			final Button xboxBtn = makePickerButton(XBOX_BTN_LABELS[xsel] + "   ▾");
+			mapCard.addView(makeSectionTitle("Xbox 360 Button / Combo"));
+			mapCard.addView(makeSubText("Tap to pick a single input or combine up to 4 buttons (e.g. Y+B)."));
+			String curLabel = (it.xbox == null || it.xbox.length() == 0) ? XBOX_BTN_LABELS[0] : findXboxLabel(it.xbox);
+			final Button xboxBtn = makePickerButton(curLabel + "   ▾");
 			xboxBtn.setOnClickListener(new View.OnClickListener() {
 				@Override public void onClick(View v) {
 					int cur = 0;
@@ -768,6 +841,48 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				}
 			});
 			mapCard.addView(xboxBtn);
+			Button comboBtn = makePickerButton("+ Multi-Input Combo (e.g. Y+B)...");
+			comboBtn.setOnClickListener(new View.OnClickListener() {
+				@Override public void onClick(View v) {
+					final String[] cKeys = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT" };
+					final boolean[] checked = new boolean[cKeys.length];
+					String cur = it.xbox != null ? it.xbox.toUpperCase(Locale.US) : "";
+					String[] curParts = cur.split("[+,]");
+					for (String cp : curParts) {
+						String trim = cp.trim();
+						for (int i = 0; i < cKeys.length; i++) {
+							if (cKeys[i].equals(trim)) checked[i] = true;
+						}
+					}
+					new AlertDialog.Builder(LayoutEditorActivity.this)
+						.setTitle("Combine Multiple Inputs (max 4)")
+						.setMultiChoiceItems(cKeys, checked, new DialogInterface.OnMultiChoiceClickListener() {
+							@Override public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+								checked[which] = isChecked;
+							}
+						})
+						.setPositiveButton("Apply Combo", new DialogInterface.OnClickListener() {
+							@Override public void onClick(DialogInterface dialog, int which) {
+								StringBuilder sb = new StringBuilder();
+								int count = 0;
+								for (int i = 0; i < cKeys.length && count < 4; i++) {
+									if (checked[i]) {
+										if (sb.length() > 0) sb.append('+');
+										sb.append(cKeys[i]);
+										count++;
+									}
+								}
+								it.xbox = sb.toString();
+								xboxBtn.setText((it.xbox.length() == 0 ? XBOX_BTN_LABELS[0] : findXboxLabel(it.xbox)) + "   ▾");
+								if (count > 1 && it.text.length() <= 4) it.text = it.xbox;
+								canvasView.invalidate();
+							}
+						})
+						.setNegativeButton("Cancel", null)
+						.show();
+				}
+			});
+			mapCard.addView(comboBtn);
 			body.addView(mapCard);
 		}
 

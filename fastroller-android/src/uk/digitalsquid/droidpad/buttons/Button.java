@@ -30,7 +30,7 @@ public class Button extends Item {
 	private boolean confirmBeforeSend = false;
 	private boolean longPressHold = false;
 	private boolean repeatMode = false;
-	private String xboxTarget = ""; // "", "A","B","X","Y","LB","RB","BACK","START","L3","R3","GUIDE","DPAD_UP","DPAD_DOWN","DPAD_LEFT","DPAD_RIGHT","NONE"
+	private String xboxTarget = ""; // "", "A","B","X","Y","LB","RB","BACK","START","L3","R3","GUIDE","DPAD_*","LT","RT","NONE","STEER", or combo "Y+B" (up to 4)
 	private long pressStartMs = 0;
 	private boolean latchedHold = false;
 	private long lastRepeatToggleMs = 0;
@@ -91,28 +91,68 @@ public class Button extends Item {
 		return this;
 	}
 
-	public static int xboxTargetToCode(String target) {
-		if (target == null || target.length() == 0) return 0;
-		if (target.equals("A")) return 1;
-		if (target.equals("B")) return 2;
-		if (target.equals("X")) return 3;
-		if (target.equals("Y")) return 4;
-		if (target.equals("LB")) return 5;
-		if (target.equals("RB")) return 6;
-		if (target.equals("BACK")) return 7;
-		if (target.equals("START")) return 8;
-		if (target.equals("L3") || target.equals("LS")) return 9;
-		if (target.equals("R3") || target.equals("RS")) return 10;
-		if (target.equals("GUIDE")) return 11;
-		if (target.equals("DPAD_UP")) return 12;
-		if (target.equals("DPAD_DOWN")) return 13;
-		if (target.equals("DPAD_LEFT")) return 14;
-		if (target.equals("DPAD_RIGHT")) return 15;
-		if (target.equals("NONE")) return 16;
-		if (target.equals("STEER")) return 17;
-		if (target.equals("LT")) return 18;
-		if (target.equals("RT")) return 19;
+	public static int xboxSingleCode(String token) {
+		if (token == null) return 0;
+		String t = token.trim().toUpperCase(java.util.Locale.US);
+		if (t.length() == 0) return 0;
+		if (t.equals("A") || t.equals("CROSS")) return 1;
+		if (t.equals("B") || t.equals("CIRCLE")) return 2;
+		if (t.equals("X") || t.equals("SQUARE")) return 3;
+		if (t.equals("Y") || t.equals("TRIANGLE")) return 4;
+		if (t.equals("LB") || t.equals("L1")) return 5;
+		if (t.equals("RB") || t.equals("R1")) return 6;
+		if (t.equals("BACK") || t.equals("SELECT") || t.equals("SHARE") || t.equals("CREATE")) return 7;
+		if (t.equals("START") || t.equals("OPTIONS")) return 8;
+		if (t.equals("L3") || t.equals("LS")) return 9;
+		if (t.equals("R3") || t.equals("RS")) return 10;
+		if (t.equals("GUIDE") || t.equals("PS") || t.equals("HOME")) return 11;
+		if (t.equals("DPAD_UP") || t.equals("UP")) return 12;
+		if (t.equals("DPAD_DOWN") || t.equals("DOWN")) return 13;
+		if (t.equals("DPAD_LEFT") || t.equals("LEFT")) return 14;
+		if (t.equals("DPAD_RIGHT") || t.equals("RIGHT")) return 15;
+		if (t.equals("NONE")) return 16;
+		if (t.equals("STEER")) return 17;
+		if (t.equals("LT") || t.equals("L2")) return 18;
+		if (t.equals("RT") || t.equals("R2")) return 19;
 		return 0;
+	}
+
+	public static int[] xboxTargetToCodes(String target) {
+		if (target == null || target.trim().length() == 0) return new int[] { 0 };
+		String[] parts = target.split("[+,]");
+		int[] tmp = new int[4];
+		int count = 0;
+		for (int i = 0; i < parts.length && count < 4; i++) {
+			int code = xboxSingleCode(parts[i]);
+			if (code > 0) {
+				boolean dup = false;
+				for (int j = 0; j < count; j++) {
+					if (tmp[j] == code) { dup = true; break; }
+				}
+				if (!dup) tmp[count++] = code;
+			}
+		}
+		if (count == 0) return new int[] { 0 };
+		int[] out = new int[count];
+		System.arraycopy(tmp, 0, out, 0, count);
+		return out;
+	}
+
+	public static int xboxTargetToCode(String target) {
+		return xboxTargetToCodes(target)[0];
+	}
+
+	/**
+	 * Pack extra simultaneous combo target codes (2nd..4th) into Element.data3:
+	 * byte0 = code2, byte1 = code3, byte2 = code4 (0 when single button).
+	 */
+	public static int xboxTargetToExtraData3(String target) {
+		int[] codes = xboxTargetToCodes(target);
+		int extra = 0;
+		if (codes.length > 1) extra |= (codes[1] & 0xFF);
+		if (codes.length > 2) extra |= (codes[2] & 0xFF) << 8;
+		if (codes.length > 3) extra |= (codes[3] & 0xFF) << 16;
+		return extra;
 	}
 
 	@Override
@@ -193,7 +233,7 @@ public class Button extends Item {
 
 	@Override
 	int getData3() {
-		return 0;
+		return xboxTargetToExtraData3(xboxTarget);
 	}
 
 	public boolean isResetButton() {

@@ -18,8 +18,8 @@
 <string name="PortSummary">Change the port on which Fastroller operates (default=3141)</string>
 
 <string name="updateTitle">Update Interval</string>
-<string name="updateMessage">Milliseconds between updates (default=10, lower = less lag)</string>
-<string name="updateSummary">Delay between packets in ms. Lower values reduce lag (e.g. 5-10 ms)</string>
+<string name="updateMessage">Delay between input packets in ms (hard minimum: 1 ms / 1000 Hz).\n\n• 10 ms (100 Hz, default): Best balance. Already uses SENSOR_DELAY_FASTEST (&lt;= 15 ms).\n• 5 ms (200 Hz): Snappier USB response for F1 25 &amp; fighting games.\n• 4 ms (250 Hz): Practical ceiling for most phone sensors.\n• 1–2 ms: Higher battery/heat, mostly duplicate sensor reads.\n\nRecommended:\n• USB (ADB): 5 ms\n• Wi-Fi or 2–4 phones: 8–10 ms</string>
+<string name="updateSummary">10 ms = 100 Hz (default) · USB: 5 ms · Wi-Fi/Multi: 8–10 ms · min 1 ms</string>
 
 <string name="orientationTitle">Horizontal Layout</string>
 <string name="orientationOn">Buttons will appear horizontal</string>

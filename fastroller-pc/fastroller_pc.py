@@ -42,8 +42,10 @@ HEADER_FLAG_STOP = 0x4
 CMD_STOP = 1
 CMD_RUMBLE = 2
 CMD_TELEMETRY = 3
+CMD_HAPTIC_CFG = 4
 RUMBLE_STRUCT = struct.Struct(">4sIBB")
 TELEMETRY_STRUCT = struct.Struct(">4sIHbBBBBHb")  # 18 bytes: sig, cmd, speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear
+HAPTIC_CFG_STRUCT = struct.Struct(">4sIBBB")      # 11 bytes: sig, cmd, upshiftPct, curbPct, offtrackPct
 
 # F1 25 UDP Telemetry constants
 F1_HEADER_STRUCT = struct.Struct("<HBBBBBQfIIBB")  # 29 bytes
@@ -263,6 +265,7 @@ class FrameData:
     touchpad: List[int] = field(default_factory=list)      # raw trackpad units
     buttons: List[bool] = field(default_factory=list)
     button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER, 18=LT, 19=RT
+    button_combos: List[Tuple[int, ...]] = field(default_factory=list)  # optional multi-input chords packed in (d2, d3)
     has_steer_switch: bool = False
     steer_enabled: bool = True
     contains_accel: bool = False
@@ -287,6 +290,9 @@ class LiveConfig:
     recenter_requested: bool = False
     rumble_enabled: bool = True
     rumble_strength: float = 1.0
+    haptic_upshift: float = 0.82
+    haptic_curb: float = 0.51
+    haptic_offtrack: float = 0.73
     test_rumble_until: float = 0.0
     telemetry_enabled: bool = True
     telemetry_port: int = 20777
@@ -661,8 +667,15 @@ def decode_binary_packet(
                 pressed = bool(d1)
                 frame.buttons.append(pressed)
                 code = d2 if 0 <= d2 <= 19 else 0
+                combo_codes = [code]
+                if d3 != 0:
+                    for shift in (0, 8, 16):
+                        extra = (d3 >> shift) & 0xFF
+                        if 1 <= extra <= 19 and extra not in combo_codes:
+                            combo_codes.append(extra)
                 frame.button_targets.append(code)
-                if code == 17:
+                frame.button_combos.append(tuple(combo_codes))
+                if 17 in combo_codes:
                     frame.has_steer_switch = True
                     frame.steer_enabled = pressed
                 if (e_flags & ITEM_FLAG_IS_RESET) and pressed:
@@ -714,18 +727,21 @@ def resolve_xbox_buttons(frame: FrameData) -> List[bool]:
     """
     resolved = [False] * 15
     targets = frame.button_targets
+    combos = frame.button_combos
     pos_idx = 0
     for i, pressed in enumerate(frame.buttons):
-        code = targets[i] if i < len(targets) else 0
-        if code in (16, 17, 18, 19):
-            continue  # 16=NONE, 17=STEER, 18=LT trigger, 19=RT trigger (never press regular Xbox btn)
-        if 1 <= code <= 15:
-            if pressed:
-                resolved[code - 1] = True
-        else:
+        c_list = combos[i] if i < len(combos) else ((targets[i] if i < len(targets) else 0),)
+        primary = c_list[0] if c_list else 0
+        if primary == 0 and len(c_list) == 1:
             if pos_idx < 15 and pressed:
                 resolved[pos_idx] = True
             pos_idx += 1
+            continue
+        for code in c_list:
+            if code in (16, 17, 18, 19):
+                continue  # 16=NONE, 17=STEER, 18=LT trigger, 19=RT trigger (never press regular Xbox btn)
+            if 1 <= code <= 15 and pressed:
+                resolved[code - 1] = True
     return resolved
 
 
@@ -767,16 +783,18 @@ def resolve_xbox_axes(frame: FrameData, swap_sticks: bool = False) -> Tuple[floa
     if "rt" in m:
         rt = clamp(m["rt"], 0.0, 1.0)
 
-    # Digital trigger buttons (codes 18=LT, 19=RT, e.g. Fighting Pad) drive full 1.0 trigger press
+    # Digital trigger buttons / combos (codes 18=LT, 19=RT, e.g. Fighting Pad / Y+RT) drive full 1.0 trigger press
     targets = frame.button_targets
+    combos = frame.button_combos
     for i, pressed in enumerate(frame.buttons):
         if not pressed:
             continue
-        code = targets[i] if i < len(targets) else 0
-        if code == 18:
-            lt = 1.0
-        elif code == 19:
-            rt = 1.0
+        c_list = combos[i] if i < len(combos) else ((targets[i] if i < len(targets) else 0),)
+        for code in c_list:
+            if code == 18:
+                lt = 1.0
+            elif code == 19:
+                rt = 1.0
 
     # Android/DroidPad Y axis is positive down; XInput thumbstick Y is positive up.
     ly = -ly
@@ -1162,6 +1180,24 @@ def run_session(
     stats_start = time.perf_counter()
     current_hz = 0.0
     last_tel_send = 0.0
+    last_haptic_cfg: Optional[Tuple[int, int, int]] = None
+
+    def maybe_send_haptic_cfg() -> None:
+        nonlocal last_haptic_cfg
+        tup = (
+            max(0, min(100, int(round(cfg.haptic_upshift * 100.0)))),
+            max(0, min(100, int(round(cfg.haptic_curb * 100.0)))),
+            max(0, min(100, int(round(cfg.haptic_offtrack * 100.0)))),
+        )
+        if tup == last_haptic_cfg:
+            return
+        last_haptic_cfg = tup
+        pkt = HAPTIC_CFG_STRUCT.pack(b"DCMD", CMD_HAPTIC_CFG, tup[0], tup[1], tup[2])
+        with send_lock:
+            try:
+                sock.sendall(pkt)
+            except OSError:
+                pass
 
     def send_telemetry_packet(tstate: F1TelemetryState) -> None:
         pkt = tstate.pack_dcmd(hud_enabled=cfg.telemetry_enabled, haptics_enabled=cfg.telemetry_haptics)
@@ -1171,9 +1207,12 @@ def run_session(
             except OSError:
                 pass
 
+    maybe_send_haptic_cfg()
+
     try:
         while True:
             now_loop = time.perf_counter()
+            maybe_send_haptic_cfg()
             if cfg.test_rumble_until > 0.0:
                 if now_loop < cfg.test_rumble_until:
                     send_rumble_packet(220, 180, force=True)
@@ -1247,6 +1286,7 @@ def run_session(
                     mapped_axes=frame.mapped_axes,
                     buttons=frame.buttons,
                     button_targets=frame.button_targets,
+                    button_combos=frame.button_combos,
                     has_steer_switch=frame.has_steer_switch,
                     steer_enabled=frame.steer_enabled,
                     contains_accel=frame.contains_accel,
@@ -1340,6 +1380,166 @@ def run_session(
         except OSError:
             pass
         sock.close()
+
+
+# ---------------------------------------------------------------------------
+# Monect .mlo layout importer (ZIP layout.xml / *.json, or plain JSON .mlo)
+# ---------------------------------------------------------------------------
+_MLO_KEY_MAP = {
+    "A": "A", "CROSS": "A", "XBOX_A": "A",
+    "B": "B", "CIRCLE": "B", "XBOX_B": "B",
+    "X": "X", "SQUARE": "X", "XBOX_X": "X",
+    "Y": "Y", "TRIANGLE": "Y", "XBOX_Y": "Y",
+    "LB": "LB", "L1": "LB",
+    "RB": "RB", "R1": "RB",
+    "LT": "LT", "L2": "LT",
+    "RT": "RT", "R2": "RT",
+    "L3": "L3", "LS": "L3",
+    "R3": "R3", "RS": "R3",
+    "BACK": "BACK", "SELECT": "BACK", "SHARE": "BACK", "CREATE": "BACK",
+    "START": "START", "OPTIONS": "START",
+    "GUIDE": "GUIDE", "PS": "GUIDE", "HOME": "GUIDE",
+    "UP": "DPAD_UP", "DPAD_UP": "DPAD_UP",
+    "DOWN": "DPAD_DOWN", "DPAD_DOWN": "DPAD_DOWN",
+    "LEFT": "DPAD_LEFT", "DPAD_LEFT": "DPAD_LEFT",
+    "RIGHT": "DPAD_RIGHT", "DPAD_RIGHT": "DPAD_RIGHT",
+}
+
+
+def _map_mlo_xbox(raw_key: str) -> str:
+    if not raw_key:
+        return ""
+    out: List[str] = []
+    for part in re.split(r"[+,]", raw_key):
+        mapped = _MLO_KEY_MAP.get(part.strip().upper())
+        if mapped and mapped not in out:
+            out.append(mapped)
+    return "+".join(out[:4])
+
+
+def _mlo_add_item(items: List[dict], ctype: str, label: str, key: str, x: float, y: float, w: float, h: float) -> None:
+    tl = ctype.lower()
+    kl = (key or "").upper()
+    if "joystick" in tl or "stick" in tl:
+        right = ("RIGHT" in kl) or (kl in ("RS", "R"))
+        items.append({"type": "slider", "orientation": "both", "text": "", "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "rx" if right else "lx", "axisY": "ry" if right else "ly"})
+    elif "dpad" in tl:
+        cw, ch = w / 3.0, h / 3.0
+        for lbl, ox, oy, xk in (("▲", cw, 0, "DPAD_UP"), ("◄", 0, ch, "DPAD_LEFT"), ("►", cw * 2, ch, "DPAD_RIGHT"), ("▼", cw, ch * 2, "DPAD_DOWN")):
+            items.append({"type": "button", "orientation": "both", "text": lbl, "x": x + ox, "y": y + oy, "width": cw, "height": ch, "pedal": False, "reset": False, "xbox": xk, "axis": "", "axisX": "", "axisY": ""})
+    elif "touch" in tl or "pad" in tl:
+        items.append({"type": "panel", "orientation": "both", "text": "PAD", "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": "", "axis": "", "axisX": "", "axisY": ""})
+    elif "slider" in tl or "trigger" in tl:
+        is_lt = ("L2" in kl) or ("LT" in kl) or ("LEFT" in kl)
+        ax = "lt" if is_lt else "rt"
+        items.append({"type": "slider", "orientation": "y", "text": label, "x": x, "y": y, "width": w, "height": h, "pedal": True, "autoReset": True, "autoResetPos": -1.0, "reset": False, "xbox": "", "axis": ax, "axisX": "", "axisY": ax})
+    else:
+        items.append({"type": "button", "orientation": "both", "text": label, "x": x, "y": y, "width": w, "height": h, "pedal": False, "reset": False, "xbox": _map_mlo_xbox(key), "axis": "", "axisX": "", "axisY": ""})
+
+
+def _parse_mlo_json_text(text: str, default_name: str) -> dict:
+    import json
+    root = json.loads(text)
+    if "items" in root:
+        return root
+    name = str(root.get("layout_name") or root.get("name") or default_name)
+    items: List[dict] = []
+    for o in root.get("elements", []):
+        ctype = str(o.get("type", "button"))
+        size_px = float(o.get("size", 100.0))
+        w = clamp(float(o["width"]) if "width" in o else size_px / 1280.0, 0.06, 0.5)
+        h = clamp(float(o["height"]) if "height" in o else size_px / 720.0, 0.08, 0.6)
+        x = float(o.get("x", 0.5))
+        y = float(o.get("y", 0.5))
+        if x > 1.5:
+            x /= 1280.0
+        if y > 1.5:
+            y /= 720.0
+        left = clamp(x - w * 0.5, 0.0, 1.0 - w)
+        top = clamp(y - h * 0.5, 0.0, 1.0 - h)
+        key = str(o.get("key", ""))
+        label = str(o.get("label") or key or "BTN")
+        _mlo_add_item(items, ctype, label, key, left, top, w, h)
+    return {"name": name, "mode": "joystick", "steering": "accel", "horizontal": True, "gridX": 1, "gridY": 1, "width": 1280, "height": 720, "items": items}
+
+
+def _parse_mlo_xml_text(text: str, default_name: str) -> dict:
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(text)
+
+    def _attr(el, *names, default=""):
+        for n in names:
+            v = el.attrib.get(n)
+            if v is not None and str(v).strip():
+                return str(v).strip()
+        return default
+
+    name = _attr(root, "name", "title", "layoutName", default=default_name)
+    cw = float(_attr(root, "width", "screenWidth", "canvasWidth", default="1280") or 1280)
+    ch = float(_attr(root, "height", "screenHeight", "canvasHeight", default="720") or 720)
+    if cw < 10:
+        cw = 1280.0
+    if ch < 10:
+        ch = 720.0
+    items: List[dict] = []
+    for el in root.iter():
+        tag = el.tag.split("}")[-1].lower()
+        if not any(k in tag for k in ("button", "btn", "joystick", "stick", "dpad", "touch", "pad", "slider", "trigger")):
+            continue
+        if tag in ("layout", "gamepad", "root"):
+            continue
+        rx = float(_attr(el, "x", "left", "posX", default="0.5"))
+        ry = float(_attr(el, "y", "top", "posY", default="0.5"))
+        rw = float(_attr(el, "width", "w", "size", default="0.12"))
+        rh = float(_attr(el, "height", "h", "size", default="0.16"))
+        if rx > 1.5:
+            rx /= cw
+        if ry > 1.5:
+            ry /= ch
+        if rw > 1.5:
+            rw /= cw
+        if rh > 1.5:
+            rh /= ch
+        rw = clamp(rw, 0.06, 0.5)
+        rh = clamp(rh, 0.08, 0.6)
+        rx = clamp(rx, 0.0, 1.0 - rw)
+        ry = clamp(ry, 0.0, 1.0 - rh)
+        key = _attr(el, "key", "code", "value")
+        label = _attr(el, "label", "text", "name", default=key or tag)
+        _mlo_add_item(items, tag, label, key, rx, ry, rw, rh)
+    return {"name": name, "mode": "joystick", "steering": "accel", "horizontal": True, "gridX": 1, "gridY": 1, "width": 1280, "height": 720, "items": items}
+
+
+def load_mlo_layout(path: str) -> dict:
+    """Import a Monect .mlo layout (ZIP with layout.xml / *.json, or plain JSON .mlo)."""
+    import zipfile
+    default_name = os.path.splitext(os.path.basename(path))[0]
+    raw = open(path, "rb").read()
+    if not raw:
+        raise ValueError("The .mlo file is empty.")
+    head = raw[:64].decode("utf-8", errors="ignore").lstrip()
+    if head.startswith("{"):
+        return _parse_mlo_json_text(raw.decode("utf-8", errors="replace"), default_name)
+    if raw[:2] == b"PK":
+        if raw.count(b"\xef\xbf\xbd") > 10:
+            raise ValueError(
+                "This .mlo file appears corrupted (it contains UTF-8 replacement bytes 'EF BF BD', "
+                "which happens if a binary .mlo archive was opened/saved as text).\n\n"
+                "Please re-download the original binary .mlo file and try importing again."
+            )
+        try:
+            with zipfile.ZipFile(path, "r") as z:
+                names = z.namelist()
+                xml_name = next((n for n in names if n.lower().endswith("layout.xml")), None)
+                json_name = next((n for n in names if n.lower().endswith(".json")), None)
+                if json_name:
+                    return _parse_mlo_json_text(z.read(json_name).decode("utf-8", errors="replace"), default_name)
+                if xml_name:
+                    return _parse_mlo_xml_text(z.read(xml_name).decode("utf-8", errors="replace"), default_name)
+                raise ValueError("No layout.xml or .json found inside this .mlo archive.")
+        except zipfile.BadZipFile as exc:
+            raise ValueError(f"Could not read .mlo ZIP archive: {exc}") from exc
+    raise ValueError("Unsupported .mlo format (expected a ZIP archive with layout.xml or JSON).")
 
 
 def main() -> int:

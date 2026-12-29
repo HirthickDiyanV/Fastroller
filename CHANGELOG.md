@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 968,357 bytes | `B50E60106B8286798362EEFE5F21A3DB92C9AE1634D2FC14E5C9A0BAAFD07954` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 976,549 bytes | `02099AE91DF15F92D052A066F556EA90FD8196B90852E0AA0777E79D2714D03A` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=228`, `versionName=3.1.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=229`, `versionName=3.2.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,27 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0p. Fighting/Xbox/PS5 Presets, Multi-Input Combos, Per-Event Haptics, Update Interval Guide & `.mlo` Import (v3.2.0)
+
+- **Update Interval Guide** (`prefstrings.xml`, `settingsmenu.xml`, `fastroller_gui.py`):
+  - Documented exact Hz/latency guidance directly inside Android's `Update Interval` setting & dialog (`10 ms = 100 Hz` default sweet spot with `SENSOR_DELAY_FASTEST`, `5 ms` USB, `8–10 ms` Wi-Fi/multi-controller, `1 ms` hard clamp) and in PC `Help & Guides`.
+- **Per-Event FFB Rumble Strength (Upshift / Curb / Off-Track)** (`ConnectionCallbacks.java`, `Connection.java`, `BGService.java`, `SettingsMenu.java`, `settingsmenu.xml`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Added 3 individual strength sliders (`0%–100%`, `0%` = disabled; defaults `82%` Upshift, `51%` Curb, `73%` Off-Track) on both Android (`Settings -> Haptic Rumble Strength (F1 25)`) and PC (`Controller & Connection`, saved in `settings.json`).
+  - Added `DCMD cmd=4` (`HAPTIC_CFG_STRUCT`, 11 bytes) so PC sliders sync live to the phone.
+- **Multi-Input Combo / Chord Buttons** (`Button.java`, `BinarySerialiser.java`, `fastroller_pc.py`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Zero-break wire encoding: primary Xbox code in `Element.data2`, extra codes 2–4 packed into unused `Element.data3` (`byte0..byte2`). Supports up to 4 simultaneous buttons/triggers (e.g. `Y+B`, `A+B`, `LB+RB+RT`).
+  - Added **`+ Multi-Input Combo...`** checkbox picker in Android `LayoutEditorActivity` and **`Combo...`** picker in PC `_lm_edit_dialog()`.
+- **Updated Fighting Pad + NEW Xbox Controller & PS5 DualSense Presets** (`App.java`, `LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - **Fighting Pad (Street Fighter)**: rebuilt from `Ref SS/Update 3/fighintg pad for street fighter.jpeg` (14 zero-overlap controls: `RT`, `Back`, `Start`, `L-Stick`, `R-Stick`, and 3×3 arcade grid `LB/LT/RB`, **`Y+B`/`Y`/`A+B`**, `X/A/B`).
+  - **Xbox Controller**: 19 zero-overlap controls (`LT/LB/Guide/RB/RT`, `Back/Start`, `LS/RS`, `L-Stick`, cross `D-Pad`, `R-Stick`, `ABXY` diamond).
+  - **PS5 DualSense**: 20 zero-overlap controls (`L1/L2/R1/R2`, `L3/R3`, `CRT/OPT`, center Touchpad, `PS`, `D-Pad`, `△/□/○/✕`, symmetric bottom sticks).
+- **Monect `.mlo` Layout Importer** (`MloDecoder.java`, `Scanner.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Supports ZIP `.mlo` archives (`layout.xml` or `*.json`) and plain JSON `.mlo` files on both Android (auto-scanned in `Custom layouts/`) and PC (`Import JSON / MLO`), mapping Xbox/PS/Monect names & combos (`L1->LB`, `R2->RT`, `Triangle->Y`, `Y+B->Y+B`) and giving a clear diagnostic error if an archive is UTF-8-corrupted (`EF BF BD`).
+- **Release artifacts (`Fastroller/releases/v3.2.0/` and root `C:\Users\hirth\Downloads\DroidPad\`)**:
+  - `Fastroller.apk` (`976,549` bytes, SHA-256 `02099AE91DF15F92D052A066F556EA90FD8196B90852E0AA0777E79D2714D03A`) — `versionCode=229`, `versionName=3.2.0-fastroller`, `zipalign -c 4` & `apksigner verify --min-sdk-version 7` OK.
+  - `Fastroller.exe` (`15,657,321` bytes, SHA-256 `C47AD77C5F3E0B5A44A8B771A776F7767FE469CF23FC937AA9A7FE994022A527`) — PyInstaller `6.22.3`.
+  - `Fastroller-Setup.exe` (`22,031,461` bytes, SHA-256 `F09B7339B9BC8442B4569975DF05EBB339F9A4BFDE7D9F19BD67C9BB08EA5441`) — Inno Setup `6.7.3`.
 
 ## 0o. Multi-Controller (`P1–P4`), Fighting Pad Preset & Layout Folders (v3.1.0)
 
