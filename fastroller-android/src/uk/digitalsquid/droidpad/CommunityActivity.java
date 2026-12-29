@@ -56,6 +56,122 @@ public class CommunityActivity extends Activity {
     private boolean whiteTheme;
     private boolean firstLoadDone = false;
 
+    /**
+     * Compact anti-aliased monochrome layout thumbnail matching PC & Web Hub previews.
+     */
+    private static class LayoutPreviewView extends View {
+        private final JSONObject payload;
+        private final boolean white;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF rect = new android.graphics.RectF();
+
+        LayoutPreviewView(android.content.Context ctx, JSONObject payload, boolean white) {
+            super(ctx);
+            this.payload = payload;
+            this.white = white;
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            float vw = getWidth();
+            float vh = getHeight();
+            if (vw <= 4f || vh <= 4f) return;
+
+            int bgCol = AppTheme.inputBg(white);
+            int screenFill = AppTheme.bg(white);
+            int borderSoft = AppTheme.borderSoft(white);
+            int strokeMuted = AppTheme.textMuted(white);
+            int strokeStrong = AppTheme.text(white);
+
+            // Outer container
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(bgCol);
+            rect.set(0f, 0f, vw, vh);
+            canvas.drawRoundRect(rect, 6f, 6f, paint);
+
+            boolean horiz = payload == null || payload.optBoolean("horizontal", true);
+            float pad = 4f;
+            float maxW = vw - pad * 2f;
+            float maxH = vh - pad * 2f;
+            float targetRatio = horiz ? (16f / 9f) : (9f / 16f);
+            float sw, sh;
+            if (maxW / maxH > targetRatio) {
+                sh = maxH;
+                sw = sh * targetRatio;
+            } else {
+                sw = maxW;
+                sh = sw / targetRatio;
+            }
+            float ox = (vw - sw) * 0.5f;
+            float oy = (vh - sh) * 0.5f;
+
+            // Phone screen outline
+            rect.set(ox, oy, ox + sw, oy + sh);
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setColor(screenFill);
+            canvas.drawRoundRect(rect, 4f, 4f, paint);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(1.2f);
+            paint.setColor(borderSoft);
+            canvas.drawRoundRect(rect, 4f, 4f, paint);
+
+            if (payload == null) return;
+            org.json.JSONArray items = payload.optJSONArray("items");
+            if (items == null) return;
+
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.optJSONObject(i);
+                if (it == null) continue;
+                float x = ox + (float) it.optDouble("x", 0.0) * sw;
+                float y = oy + (float) it.optDouble("y", 0.0) * sh;
+                float iw = Math.max(3f, (float) it.optDouble("width", 0.1) * sw);
+                float ih = Math.max(3f, (float) it.optDouble("height", 0.12) * sh);
+                String type = it.optString("type", "");
+                boolean pedal = it.optBoolean("pedal", false);
+                String ori = it.optString("orientation", "both");
+
+                if ("slider".equals(type) && !pedal && "both".equals(ori)) {
+                    float cx = x + iw * 0.5f;
+                    float cy = y + ih * 0.5f;
+                    float r = Math.min(iw, ih) * 0.45f;
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(bgCol);
+                    canvas.drawCircle(cx, cy, r, paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1.2f);
+                    paint.setColor(strokeStrong);
+                    canvas.drawCircle(cx, cy, r, paint);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(strokeMuted);
+                    canvas.drawCircle(cx, cy, Math.max(1.5f, r * 0.28f), paint);
+                } else if (type.startsWith("hud_")) {
+                    rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(1f);
+                    paint.setColor(strokeMuted);
+                    canvas.drawRoundRect(rect, 2f, 2f, paint);
+                } else {
+                    rect.set(x, y, x + iw, y + ih);
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    paint.setColor(bgCol);
+                    canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(pedal ? 1.4f : 1.0f);
+                    paint.setColor(pedal ? strokeStrong : strokeMuted);
+                    canvas.drawRoundRect(rect, 2.5f, 2.5f, paint);
+                    if (pedal && ih > 8f) {
+                        paint.setStyle(android.graphics.Paint.Style.FILL);
+                        paint.setColor(strokeStrong);
+                        float midX = x + iw * 0.5f;
+                        rect.set(midX - 1.5f, y + ih * 0.25f, midX + 1.5f, y + ih - 2f);
+                        canvas.drawRoundRect(rect, 1f, 1f, paint);
+                    }
+                }
+            }
+        }
+    }
+
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
@@ -257,12 +373,25 @@ public class CommunityActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             clp.bottomMargin = dp(8);
 
+            LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+            JSONObject payloadObj = row.optJSONObject("payload");
+            LayoutPreviewView preview = new LayoutPreviewView(this, payloadObj, whiteTheme);
+            LinearLayout.LayoutParams pvp = new LinearLayout.LayoutParams(dp(112), dp(66));
+            pvp.rightMargin = dp(10);
+            topRow.addView(preview, pvp);
+
+            LinearLayout infoCol = new LinearLayout(this);
+            infoCol.setOrientation(LinearLayout.VERTICAL);
+
             TextView name = new TextView(this);
             name.setText(row.optString("name", "Untitled"));
             name.setTextColor(fg);
             name.setTextSize(15f);
             name.setTypeface(name.getTypeface(), android.graphics.Typeface.BOLD);
-            card.addView(name);
+            infoCol.addView(name);
 
             TextView meta = new TextView(this);
             meta.setText(row.optString("game_tag", "Other")
@@ -272,7 +401,7 @@ public class CommunityActivity extends Activity {
                     + " ↓ " + row.optInt("downloads", 0));
             meta.setTextColor(muted);
             meta.setTextSize(11f);
-            card.addView(meta);
+            infoCol.addView(meta);
 
             String d = row.optString("description", "").trim();
             if (d.length() > 0) {
@@ -280,9 +409,15 @@ public class CommunityActivity extends Activity {
                 desc.setText(d);
                 desc.setTextColor(fg);
                 desc.setTextSize(12f);
-                desc.setPadding(0, dp(4), 0, dp(6));
-                card.addView(desc);
+                desc.setPadding(0, dp(3), 0, 0);
+                infoCol.addView(desc);
             }
+
+            topRow.addView(infoCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout.LayoutParams trp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            trp.bottomMargin = dp(8);
+            card.addView(topRow, trp);
 
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);

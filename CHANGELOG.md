@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2x. Android Community Layout Previews & README Refresh (v4.4.3)
+
+- **Android Community layout preview thumbnails (`CommunityActivity.java`):**
+  - Added compact anti-aliased `LayoutPreviewView` (`112dp × 66dp`) inside each Community card matching the PC and Web Hub previews so users can see the exact landscape/portrait screen, joysticks, pedals, HUD widgets, and buttons before tapping **Install**. Automatically adapts to all 6 themes via `AppTheme`.
+- **README refreshed (`README.md`):**
+  - Updated GitHub `README.md` with all features through `v4.4.3` (6 themes + live PC switcher, anti-aliased SDF sprites & hover polish, PowerPoint-style zero-cooldown tab swiping, live 1:1 phone layout mirroring + built-in presets on PC, Community previews, and silent VBScript updater).
+- **Version Bump (`v4.4.3`):** PC `4.4.3`, Android `versionCode=263` / `4.4.3-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.4.3/` & root):**
+  - `Fastroller.exe` (`15,794,766` bytes, SHA-256 `30889292D00EAA32989BE7A01657C420CF7905B1A9C04A00E0C0E525D033C2AD`)
+  - `Fastroller-Setup.exe` (`22,198,232` bytes, SHA-256 `B86911160111A9A1877425FC6139644C95644E2D7048DABA6A2244F520AEBA9B`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `39C08EBAB1395C7599805FA24A42C2E75D6979BA1096099F7C935018E6279E23`, `versionCode=263`, `4.4.3-fastroller`)
+
 ## 2w. Built-in Presets in PC Layout Maker & Flat Palette Buttons (v4.4.2)
 
 - **Built-in presets & `Classic Joysticks` folder now visible on PC (`fastroller_gui.py`):**
