@@ -275,8 +275,10 @@ class FrameData:
     contains_accel: bool = False
     contains_gyro: bool = False
     gyro_raw: float = 0.0
-    raw_yaw: float = 0.0                                   # raw integrated yaw (radians, left=+, right=-)
-    raw_pitch: float = 0.0                                 # raw gravity pitch (radians, up/down gimbal-free)
+    raw_yaw: float = 0.0                                   # raw integrated yaw around gravity (gzn, radians)
+    raw_gx: float = 0.0                                    # raw integrated gyro X (radians)
+    raw_gy: float = 0.0                                    # raw integrated gyro Y (radians)
+    raw_pitch: float = 0.0                                 # fallback gravity pitch (radians)
     reset: bool = False
     stopped: bool = False
 
@@ -306,14 +308,20 @@ class LiveConfig:
     telemetry_port: int = 20777
     telemetry_haptics: bool = True
     test_telemetry_start: float = 0.0
-    # Absolute pointing mouse calibration (2-corner Top-Left -> Bottom-Right in radians)
+    # Absolute pointing mouse calibration (2-corner Top-Left -> Bottom-Right using orthogonal gyro yaw + (gx, gy) pitch vector)
     pointer_calibrated: bool = False
     pointer_yaw_tl: float = 0.40
-    pointer_pitch_tl: float = 0.30
     pointer_yaw_br: float = -0.40
+    pointer_gx_tl: float = 0.0
+    pointer_gy_tl: float = 0.30
+    pointer_gx_br: float = 0.0
+    pointer_gy_br: float = -0.30
+    pointer_pitch_tl: float = 0.30
     pointer_pitch_br: float = -0.30
     pointer_smoothing: float = 0.35
     pointer_live_yaw: float = 0.0
+    pointer_live_gx: float = 0.0
+    pointer_live_gy: float = 0.0
     pointer_live_pitch: float = 0.0
     pointer_live_btn: bool = False
 
@@ -678,6 +686,8 @@ def decode_binary_packet(
         g_val = gzn if has_accel else gz
         frame.gyro_raw = g_val
         frame.raw_yaw = g_val
+        frame.raw_gx = gx
+        frame.raw_gy = gy
         frame.axes.append(clamp(g_val / half_rad))
         frame.contains_gyro = True
 
@@ -1229,20 +1239,33 @@ def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3
 # ---------------------------------------------------------------------------
 # Main session loop
 # ---------------------------------------------------------------------------
-def map_pointer_to_abs(yaw: float, pitch: float, cfg: LiveConfig, yaw_offset: float = 0.0) -> Tuple[int, int]:
+def map_pointer_to_abs(
+    yaw: float,
+    gx: float,
+    gy: float,
+    cfg: LiveConfig,
+    yaw_offset: float = 0.0,
+    gx_offset: float = 0.0,
+    gy_offset: float = 0.0,
+) -> Tuple[int, int]:
     """
-    Map raw (yaw, pitch) radians to Win32 virtual-desktop coordinates (0..65535, 0..65535)
-    using 2-corner Top-Left -> Bottom-Right calibration. Automatically handles left/right
-    and up/down polarity, monitor aspect ratio, resolution, and sitting distance.
+    Map raw integrated gyro (yaw=gzn, pitch vector=(gx, gy)) to Win32 virtual-desktop
+    coordinates (0..65535, 0..65535) using 2-corner Top-Left -> Bottom-Right projection.
+    Automatically works in ANY orientation (portrait, landscape, reverse landscape),
+    ANY screen resolution, sitting distance, or tilt — ZERO sign flips!
     """
     dy = cfg.pointer_yaw_br - cfg.pointer_yaw_tl
-    dp = cfg.pointer_pitch_br - cfg.pointer_pitch_tl
-    if abs(dy) < 0.01:
+    if abs(dy) < 0.02:
         dy = -0.80
-    if abs(dp) < 0.01:
-        dp = -0.60
     u = ((yaw - yaw_offset) - cfg.pointer_yaw_tl) / dy
-    v = (pitch - cfg.pointer_pitch_tl) / dp
+
+    pdx = cfg.pointer_gx_br - cfg.pointer_gx_tl
+    pdy = cfg.pointer_gy_br - cfg.pointer_gy_tl
+    denom = pdx * pdx + pdy * pdy
+    if denom < 0.002:
+        # Fallback if legacy calibration has no gyro pitch vector
+        pdx, pdy, denom = 0.0, -0.60, 0.36
+    v = (((gx - gx_offset) - cfg.pointer_gx_tl) * pdx + ((gy - gy_offset) - cfg.pointer_gy_tl) * pdy) / denom
     return (
         int(clamp(u, 0.0, 1.0) * 65535.0),
         int(clamp(v, 0.0, 1.0) * 65535.0),
@@ -1384,6 +1407,8 @@ def run_session(
     prev_frame = FrameData()
     smooth_abs: Optional[Tuple[float, float]] = None
     gyro_x_offset = 0.0
+    gyro_px_offset = 0.0
+    gyro_py_offset = 0.0
     gyro_js_zero = 0.0
     tilt_js_zero = (0.0, 0.0)
 
@@ -1561,8 +1586,12 @@ def run_session(
                     on_state(mode_label, frame, current_hz)
             elif mode_type == MODE_ABSMOUSE:
                 raw_yaw = frame.raw_yaw if frame.contains_gyro else (frame.axes[0] if len(frame.axes) > 0 else 0.0)
+                raw_gx = frame.raw_gx
+                raw_gy = frame.raw_gy
                 raw_pitch = frame.raw_pitch if frame.contains_accel else (frame.axes[1] if len(frame.axes) > 1 else 0.0)
                 cfg.pointer_live_yaw = raw_yaw
+                cfg.pointer_live_gx = raw_gx
+                cfg.pointer_live_gy = raw_gy
                 cfg.pointer_live_pitch = raw_pitch
                 bl = frame.buttons[0] if len(frame.buttons) > 0 else False
                 bm = frame.buttons[1] if len(frame.buttons) > 1 else False
@@ -1571,10 +1600,14 @@ def run_session(
 
                 if frame.reset or cfg.recenter_requested:
                     mid_yaw = (cfg.pointer_yaw_tl + cfg.pointer_yaw_br) * 0.5
+                    mid_gx = (cfg.pointer_gx_tl + cfg.pointer_gx_br) * 0.5
+                    mid_gy = (cfg.pointer_gy_tl + cfg.pointer_gy_br) * 0.5
                     gyro_x_offset = raw_yaw - mid_yaw
+                    gyro_px_offset = raw_gx - mid_gx
+                    gyro_py_offset = raw_gy - mid_gy
                     cfg.recenter_requested = False
 
-                tx, ty = map_pointer_to_abs(raw_yaw, raw_pitch, cfg, yaw_offset=gyro_x_offset)
+                tx, ty = map_pointer_to_abs(raw_yaw, raw_gx, raw_gy, cfg, yaw_offset=gyro_x_offset, gx_offset=gyro_px_offset, gy_offset=gyro_py_offset)
                 alpha = max(0.08, min(1.0, float(cfg.pointer_smoothing)))
                 if smooth_abs is None:
                     smooth_abs = (float(tx), float(ty))

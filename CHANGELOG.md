@@ -59,6 +59,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 0w. Orthogonal Gyro-Vector Pointer Calibration (v3.4.1)
+
+- **Root cause fixed (`fastroller_pc.py` & `fastroller_gui.py`):** In landscape (`ROTATION_90`), `BGService.java` remaps `accelerometer.set(ey, -ex, ez)`, so `raw_pitch` derived from `ay` measured roll instead of vertical tilt (only `2.3°` span vs. `22.6°` yaw span in real calibration data), causing inverted/erratic vertical cursor motion.
+- **2-Corner Orthogonal Gyro-Vector Projection (`fastroller_pc.py`):**
+  - Added `raw_gx` and `raw_gy` to `FrameData` (populated directly from `DPAD` header `gx, gy`) and `pointer_gx_tl/gy_tl/gx_br/gy_br` + live `pointer_live_gx/gy` to `LiveConfig`.
+  - Upgraded `map_pointer_to_abs(yaw, gx, gy, cfg, yaw_offset, gx_offset, gy_offset)` to project `(gx, gy)` onto the calibrated `Top-Left → Bottom-Right` vector (`dot(p - p_tl, d) / |d|²`), making vertical polarity and sensitivity exact in ANY orientation (portrait, landscape, reverse landscape, or angled phone) with zero sign flips.
+  - Updated `MODE_ABSMOUSE` recenter (`Reset` / `Re-center`) to zero `(yaw_offset, gx_offset, gy_offset)` together.
+- **Enhanced Calibration Wizard (`fastroller_gui.py`):**
+  - Persists `pointer_gx_tl/gy_tl/gx_br/gy_br` per `PlayerSlot` in `settings.json` with clean fallback defaults for legacy `v3.4.0` files.
+  - Displays live `Yaw / GX / GY` and live `Span from TL: Yaw Δ = X° | Pitch Δ = Y°`, requiring at least `3.4°` (`0.06` rad) span on both axes.
+  - Bumped `About Fastroller` and `Fastroller-Setup.iss` to **`v3.4.1`**.
+- **Release artifacts (`Fastroller/releases/v3.4.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,661,357` bytes, SHA-256 `C60D9349F5A5585F3EB6D2C97B9B1CD18C31646A2C20FFDCA19D50B83E9ACB19`)
+  - `Fastroller-Setup.exe` (`22,037,876` bytes, SHA-256 `2C90F0800203F21BC2B641F12B282965BC70E47DAE5952812918BE9E56DE2C3F`)
+  - `Fastroller.apk` (unchanged from `v3.3.3`, `980,645` bytes, SHA-256 `9F6A616875FDE240E1DBDFD1E016568BF0CC0F2D61D5CD784E9CB783397ACC14`)
+
 ## 0v. Pointing Mouse Calibration Wizard & Fixed Yaw/Pitch Polarity (v3.4.0)
 
 - **Fixed Left/Right & Up/Down in Pointing Mouse (`MODE_ABSMOUSE`)** (`fastroller_pc.py`):

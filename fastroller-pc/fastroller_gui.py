@@ -270,8 +270,12 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             haptic_offtrack=float(src.get("haptic_offtrack", saved.get("haptic_offtrack", 0.73) if sid == 1 else 0.73)),
             pointer_calibrated=bool(src.get("pointer_calibrated", False)),
             pointer_yaw_tl=float(src.get("pointer_yaw_tl", 0.40)),
-            pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
             pointer_yaw_br=float(src.get("pointer_yaw_br", -0.40)),
+            pointer_gx_tl=float(src.get("pointer_gx_tl", 0.0)),
+            pointer_gy_tl=float(src.get("pointer_gy_tl", 0.30)),
+            pointer_gx_br=float(src.get("pointer_gx_br", 0.0)),
+            pointer_gy_br=float(src.get("pointer_gy_br", -0.30)),
+            pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
             pointer_pitch_br=float(src.get("pointer_pitch_br", -0.30)),
             pointer_smoothing=float(src.get("pointer_smoothing", 0.35)),
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
@@ -319,8 +323,12 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "haptic_offtrack": round(c.haptic_offtrack, 3),
             "pointer_calibrated": bool(c.pointer_calibrated),
             "pointer_yaw_tl": round(c.pointer_yaw_tl, 5),
-            "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
             "pointer_yaw_br": round(c.pointer_yaw_br, 5),
+            "pointer_gx_tl": round(c.pointer_gx_tl, 5),
+            "pointer_gy_tl": round(c.pointer_gy_tl, 5),
+            "pointer_gx_br": round(c.pointer_gx_br, 5),
+            "pointer_gy_br": round(c.pointer_gy_br, 5),
+            "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
             "pointer_pitch_br": round(c.pointer_pitch_br, 5),
             "pointer_smoothing": round(c.pointer_smoothing, 3),
         }
@@ -851,7 +859,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.4.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.4.1", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1249,7 +1257,8 @@ class FastrollerGUI(tk.Tk):
         state = {
             "step": 0,  # 0 = Top-Left, 1 = Bottom-Right
             "yaw_tl": cfg.pointer_yaw_tl,
-            "pitch_tl": cfg.pointer_pitch_tl,
+            "gx_tl": cfg.pointer_gx_tl,
+            "gy_tl": cfg.pointer_gy_tl,
             "prev_btn": cfg.pointer_live_btn,
             "alive": True,
         }
@@ -1259,9 +1268,13 @@ class FastrollerGUI(tk.Tk):
             if state["step"] == 0:
                 tx, ty = 28, 28
                 title = "STEP 1 OF 2  —  Point your phone at the TOP-LEFT corner target"
+                delta_str = "Move to Top-Left, then tap Left / SPACE"
             else:
                 tx, ty = sw - 28, sh - 28
                 title = "STEP 2 OF 2  —  Point your phone at the BOTTOM-RIGHT corner target"
+                dy_deg = math.degrees(abs(cfg.pointer_live_yaw - state["yaw_tl"]))
+                dp_deg = math.degrees(math.hypot(cfg.pointer_live_gx - state["gx_tl"], cfg.pointer_live_gy - state["gy_tl"]))
+                delta_str = f"Span from TL:  Yaw Δ = {dy_deg:5.1f}°   |   Pitch Δ = {dp_deg:5.1f}°"
             # Glowing crosshair reticle
             canvas.create_oval(tx - 24, ty - 24, tx + 24, ty + 24, outline="#22d3ee", width=3)
             canvas.create_oval(tx - 8, ty - 8, tx + 8, ty + 8, fill="#22d3ee", outline="")
@@ -1270,16 +1283,17 @@ class FastrollerGUI(tk.Tk):
 
             # Center instruction card
             cx, cy = sw // 2, sh // 2
-            canvas.create_rectangle(cx - 320, cy - 110, cx + 320, cy + 110, fill="#0f172a", outline="#334155", width=2)
-            canvas.create_text(cx, cy - 68, text=title, fill="#ffffff", font=("Segoe UI", 14, "bold"))
-            canvas.create_text(cx, cy - 28, text="Tap 'Left' button on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
+            canvas.create_rectangle(cx - 350, cy - 115, cx + 350, cy + 115, fill="#0f172a", outline="#334155", width=2)
+            canvas.create_text(cx, cy - 72, text=title, fill="#ffffff", font=("Segoe UI", 14, "bold"))
+            canvas.create_text(cx, cy - 32, text="Tap 'Left' button on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
             canvas.create_text(
-                cx, cy + 10,
-                text=f"Screen: {sw}×{sh}   |   Live Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   Pitch: {math.degrees(cfg.pointer_live_pitch):+6.1f}°",
-                fill="#34d399", font=("Consolas", 11, "bold"),
+                cx, cy + 4,
+                text=f"Screen: {sw}×{sh}   |   Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   GX: {math.degrees(cfg.pointer_live_gx):+6.1f}°   GY: {math.degrees(cfg.pointer_live_gy):+6.1f}°",
+                fill="#34d399", font=("Consolas", 10, "bold"),
             )
-            cal_txt = "Status: Calibrated ✓" if cfg.pointer_calibrated else "Status: Using defaults (not calibrated yet)"
-            canvas.create_text(cx, cy + 40, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
+            canvas.create_text(cx, cy + 32, text=delta_str, fill="#22d3ee", font=("Consolas", 10, "bold"))
+            cal_txt = "Status: Calibrated ✓" if cfg.pointer_calibrated else "Status: Using defaults"
+            canvas.create_text(cx, cy + 56, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
 
         def close_ov(_e=None) -> None:
             state["alive"] = False
@@ -1290,8 +1304,9 @@ class FastrollerGUI(tk.Tk):
 
         def reset_defaults() -> None:
             cfg.pointer_calibrated = False
-            cfg.pointer_yaw_tl, cfg.pointer_pitch_tl = 0.40, 0.30
-            cfg.pointer_yaw_br, cfg.pointer_pitch_br = -0.40, -0.30
+            cfg.pointer_yaw_tl, cfg.pointer_yaw_br = 0.40, -0.40
+            cfg.pointer_gx_tl, cfg.pointer_gy_tl = 0.0, 0.30
+            cfg.pointer_gx_br, cfg.pointer_gy_br = 0.0, -0.30
             self._schedule_save()
             close_ov()
             messagebox.showinfo("Pointer Reset", "Reset pointing mouse calibration to natural defaults.")
@@ -1301,33 +1316,40 @@ class FastrollerGUI(tk.Tk):
                 return
             if state["step"] == 0:
                 state["yaw_tl"] = float(cfg.pointer_live_yaw)
-                state["pitch_tl"] = float(cfg.pointer_live_pitch)
+                state["gx_tl"] = float(cfg.pointer_live_gx)
+                state["gy_tl"] = float(cfg.pointer_live_gy)
                 state["step"] = 1
                 draw_target()
             else:
                 y_br = float(cfg.pointer_live_yaw)
-                p_br = float(cfg.pointer_live_pitch)
-                if abs(y_br - state["yaw_tl"]) < 0.04 or abs(p_br - state["pitch_tl"]) < 0.04:
+                gx_br = float(cfg.pointer_live_gx)
+                gy_br = float(cfg.pointer_live_gy)
+                yaw_span = abs(y_br - state["yaw_tl"])
+                pitch_span = math.hypot(gx_br - state["gx_tl"], gy_br - state["gy_tl"])
+                if yaw_span < 0.06 or pitch_span < 0.06:
                     messagebox.showwarning(
                         "Angles Too Close",
-                        "Make sure your phone is connected in 'Mouse -> Pointing' mode and move noticeably between the two corners before capturing.",
+                        f"Measured Yaw Δ={math.degrees(yaw_span):.1f}°, Pitch Δ={math.degrees(pitch_span):.1f}°.\n"
+                        "Make sure your phone is connected in 'Mouse → Pointing' mode and clearly sweep from Top-Left to Bottom-Right.",
                         parent=ov,
                     )
                     state["step"] = 0
                     draw_target()
                     return
                 cfg.pointer_yaw_tl = state["yaw_tl"]
-                cfg.pointer_pitch_tl = state["pitch_tl"]
                 cfg.pointer_yaw_br = y_br
-                cfg.pointer_pitch_br = p_br
+                cfg.pointer_gx_tl = state["gx_tl"]
+                cfg.pointer_gy_tl = state["gy_tl"]
+                cfg.pointer_gx_br = gx_br
+                cfg.pointer_gy_br = gy_br
                 cfg.pointer_calibrated = True
                 self._schedule_save()
                 close_ov()
                 messagebox.showinfo(
                     "Pointer Calibrated!",
-                    f"Saved calibration for {sw}×{sh}:\n"
-                    f"  Top-Left:     yaw={math.degrees(cfg.pointer_yaw_tl):+.1f}°, pitch={math.degrees(cfg.pointer_pitch_tl):+.1f}°\n"
-                    f"  Bottom-Right: yaw={math.degrees(cfg.pointer_yaw_br):+.1f}°, pitch={math.degrees(cfg.pointer_pitch_br):+.1f}°",
+                    f"Saved gyro-vector calibration for {sw}×{sh}:\n"
+                    f"  Horizontal Yaw span: {math.degrees(yaw_span):.1f}°\n"
+                    f"  Vertical Pitch span: {math.degrees(pitch_span):.1f}°",
                 )
 
         # Floating buttons in center card
