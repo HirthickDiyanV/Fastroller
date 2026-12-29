@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1e. Single-Instance Guard & Focus Existing Window (v3.7.3)
+
+- **Single-Instance Mutex + IPC Wakeup (`fastroller_gui.py`):**
+  - Uses a named Windows mutex (`Local\FastrollerPC_SingleInstance` via `WinDLL("kernel32", use_last_error=True)`) so only one **Fastroller PC** instance can run per user session.
+  - Launching `Fastroller.exe` again while already running (visible or hidden in the system tray) sends `WM_SHOW_EXISTING` to the existing instance (`FastrollerPC_TrayIPC`) to restore and bring it straight to the front, then exits cleanly (no duplicate tray icon or port `3141` conflict). Passing `--tray` on a duplicate launch exits silently.
+- **Release artifacts (`Fastroller/releases/v3.7.3/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,713,955` bytes, SHA-256 `4786CFC1B56D1F0E4A7DCACBFEEFA195D880DEEB09C3387DF40D3AB70DF78F23`)
+  - `Fastroller-Setup.exe` (`22,094,774` bytes, SHA-256 `B30B1E4982DA275FC2EDFA57D42A14CAF01A916565DF8D6B8252C75044425B70`)
+  - `Fastroller.apk` (unchanged from `v3.7.0`, `984,741` bytes, SHA-256 `0C08A9B1F1729521A3880C89F152F13A8FB9C83D3D317EB44F8189DA7600D87D`)
+
 ## 1d. WinGet-Ready Silent Installer & GPL-3.0 Root License (v3.7.2)
 
 - **Silent Installer Fixes (`Fastroller-Setup.iss`):**

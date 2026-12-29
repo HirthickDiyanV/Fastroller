@@ -593,6 +593,7 @@ class WinSystemTray:
     """
 
     WM_USER_TRAY = 0x8000 + 20  # WM_APP + 20
+    WM_SHOW_EXISTING = 0x8000 + 21  # Single-instance IPC: restore existing window
     WM_LBUTTONUP = 0x0202
     WM_LBUTTONDBLCLK = 0x0203
     WM_RBUTTONUP = 0x0205
@@ -838,6 +839,9 @@ class WinSystemTray:
             if wm_taskbar_created and msg == wm_taskbar_created:
                 self._add_icon()
                 return 0
+            if msg == self.WM_SHOW_EXISTING:
+                self.on_action("show")
+                return 0
             if msg == self.WM_CLOSE:
                 self._delete_icon()
                 user32.DestroyWindow(hwnd)
@@ -856,7 +860,7 @@ class WinSystemTray:
         wc.lpszClassName = cls_name
         user32.RegisterClassW(ctypes.byref(wc))
 
-        hwnd = user32.CreateWindowExW(0, cls_name, "FastrollerTray", 0, 0, 0, 0, 0, None, None, hinst, None)
+        hwnd = user32.CreateWindowExW(0, cls_name, "FastrollerPC_TrayIPC", 0, 0, 0, 0, 0, None, None, hinst, None)
         if not hwnd:
             self._ready.set()
             return
@@ -1417,7 +1421,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.7.1", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.7.3", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -3335,6 +3339,52 @@ class FastrollerGUI(tk.Tk):
         self.destroy()
 
 
+def _acquire_single_instance(notify_show: bool = True) -> Optional[int]:
+    """
+    Ensure only ONE Fastroller PC instance runs per Windows user session.
+    Returns a kept-alive mutex handle if this is the primary instance, or None
+    if another instance is already running (after asking it to come to front).
+    """
+    if os.name != "nt":
+        return 1
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
+        kernel32.CreateMutexW.restype = wintypes.HANDLE
+        handle = kernel32.CreateMutexW(None, False, "Local\\FastrollerPC_SingleInstance")
+        err = ctypes.get_last_error()
+        if handle and err == 183:  # ERROR_ALREADY_EXISTS
+            if notify_show:
+                user32 = ctypes.windll.user32
+                user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
+                user32.FindWindowW.restype = wintypes.HWND
+                user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+                user32.AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
+                try:
+                    user32.AllowSetForegroundWindow(0xFFFFFFFF)  # ASFW_ANY
+                except Exception:
+                    pass
+                hwnd = user32.FindWindowW(None, "FastrollerPC_TrayIPC")
+                if hwnd:
+                    user32.PostMessageW(hwnd, WinSystemTray.WM_SHOW_EXISTING, 0, 0)
+            kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            kernel32.CloseHandle(handle)
+            return None
+        return int(handle) if handle else 1
+    except Exception:
+        return 1
+
+
+_SINGLE_INSTANCE_HANDLE: Optional[int] = None
+
+
 if __name__ == "__main__":
-    app = FastrollerGUI(start_in_tray=("--tray" in sys.argv or "--minimized" in sys.argv))
+    start_tray = ("--tray" in sys.argv or "--minimized" in sys.argv)
+    _SINGLE_INSTANCE_HANDLE = _acquire_single_instance(notify_show=not start_tray)
+    if _SINGLE_INSTANCE_HANDLE is None:
+        sys.exit(0)
+    app = FastrollerGUI(start_in_tray=start_tray)
     app.mainloop()
