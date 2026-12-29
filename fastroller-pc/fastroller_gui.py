@@ -1317,21 +1317,34 @@ class FastrollerGUI(tk.Tk):
         self._ver_banner_shown = False
         self._last_incompat_notice = ""
 
-        stats_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=10)
+        stats_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=8)
         stats_card.pack(fill="x", pady=(0, 10))
         self.stats_card = stats_card
-        self.lbl_mode = tk.Label(stats_card, text="Mode: Idle", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold"))
-        self.lbl_mode.pack(side="left")
-        self.lbl_gyro_badge = tk.Label(stats_card, text="GYRO: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
-        self.lbl_gyro_badge.pack(side="left", padx=(12, 6))
-        self.lbl_steer_badge = tk.Label(stats_card, text="STEER: ON", bg=BG, fg="#34d399", font=("Consolas", 9, "bold"), padx=8, pady=2)
+        stats_row1 = tk.Frame(stats_card, bg=PANEL)
+        stats_row1.pack(fill="x")
+        self.lbl_mode = tk.Label(stats_row1, text="Mode: Idle", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold"), anchor="w")
+        self.lbl_mode.pack(side="left", fill="x", expand=True)
+        # Fixed-width monospace label (26 chars) so single/double/triple-digit Hz/ms/jitter NEVER shifts the panel!
+        self.lbl_hz = tk.Label(
+            stats_row1,
+            text="  0.0 Hz ( --.- ms ± --.-)",
+            bg=PANEL,
+            fg="#34d399",
+            font=("Consolas", 10, "bold"),
+            width=26,
+            anchor="e",
+        )
+        self.lbl_hz.pack(side="right", padx=(8, 0))
+        stats_row2 = tk.Frame(stats_card, bg=PANEL)
+        stats_row2.pack(fill="x", pady=(6, 0))
+        self.lbl_gyro_badge = tk.Label(stats_row2, text="GYRO: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), width=11, anchor="center", padx=6, pady=2)
+        self.lbl_gyro_badge.pack(side="left", padx=(0, 6))
+        self.lbl_steer_badge = tk.Label(stats_row2, text="STEER: ON", bg=BG, fg="#34d399", font=("Consolas", 9, "bold"), width=10, anchor="center", padx=6, pady=2)
         self.lbl_steer_badge.pack(side="left", padx=(0, 6))
-        self.lbl_tp_badge = tk.Label(stats_card, text="TP: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
+        self.lbl_tp_badge = tk.Label(stats_row2, text="TP: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), width=13, anchor="center", padx=6, pady=2)
         self.lbl_tp_badge.pack(side="left", padx=(0, 6))
-        self.lbl_net_badge = tk.Label(stats_card, text="NET: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
-        self.lbl_net_badge.pack(side="left", padx=(0, 8))
-        self.lbl_hz = tk.Label(stats_card, text="0.0 Hz  (-- ms  ±-- ms)", bg=PANEL, fg="#34d399", font=("Consolas", 10, "bold"))
-        self.lbl_hz.pack(side="right")
+        self.lbl_net_badge = tk.Label(stats_row2, text="NET: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), width=7, anchor="center", padx=6, pady=2)
+        self.lbl_net_badge.pack(side="left")
 
         viz_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=10)
         viz_card.pack(fill="both", expand=True)
@@ -2321,10 +2334,12 @@ class FastrollerGUI(tk.Tk):
                     self._ver_banner_shown = False
 
         if hz > 0.1:
-            jit = sl.live_cfg.jitter_ms
-            self.lbl_hz.config(text=f"{hz:5.1f} Hz ({1000.0 / hz:4.1f} ms ±{jit:3.1f})")
+            jit = min(999.9, max(0.0, sl.live_cfg.jitter_ms))
+            hz_c = min(999.9, max(0.0, hz))
+            ms_c = min(999.9, 1000.0 / hz)
+            self.lbl_hz.config(text=f"{hz_c:5.1f} Hz ({ms_c:5.1f} ms ±{jit:5.1f})")
         else:
-            self.lbl_hz.config(text="0.0 Hz  (-- ms  ±-- ms)")
+            self.lbl_hz.config(text="  0.0 Hz ( --.- ms ± --.-)")
         # Render ONLY the currently selected player slot's visualizer (zero extra draw cost for idle slots)
         self._draw_xbox_viz(axes, btns)
         self._draw_tel_strip()

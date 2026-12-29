@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2h. Lock Stats Bar & Refresh/Jitter Width to Stop UI Jitter (v4.1.7)
+
+- **PC UI (`fastroller_gui.py`):**
+  - Reorganized `stats_card` into 2 clean, compact rows (Row 1: Mode + fixed-width **`lbl_hz`**; Row 2: fixed-width `GYRO`, `STEER`, `TP`, `NET` badges).
+  - Locked `lbl_hz` to monospace `Consolas` `width=26, anchor="e"` with exact **26-character** formatting (`  0.0 Hz ( --.- ms ± --.-)` / `{hz:5.1f} Hz ({ms:5.1f} ms ±{jit:5.1f})`, clamped to `999.9`). Verified **0 px** horizontal shift across idle, single, double, and triple digits.
+  - Locked badge widths (`GYRO`: 11, `STEER`: 10, `TP`: 13, `NET`: 7) so status text updates never shift adjacent widgets.
+- **Version Bump (`v4.1.7`):** PC `4.1.7` and Android `versionCode=246` / `4.1.7-fastroller` kept in sync so no spurious version-mismatch banner appears.
+- **Release artifacts (`Fastroller/releases/v4.1.7/` & root):**
+  - `Fastroller.exe` (`15,725,660` bytes, SHA-256 `008E63E15F90F362FF7EFE35AFC90EDBC94F6FB5E79284F0141BD4DA6A9484DE`)
+  - `Fastroller-Setup.exe` (`22,112,474` bytes, SHA-256 `047FFD71BCC76667F4AC058AF1476F38067D8B4617CAFB9E2708AFC704FDF9A6`)
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `F196F63285860418DCAEA6653E58E9FF24A65432E21F02B491CB0C8C7C3AF7E7`, `versionCode=246`, `4.1.7-fastroller`)
+
 ## 2g. Show Version Mismatch Warning on Phone Too (v4.1.6)
 
 - **Android (`Connection.java`, `ConnectionCallbacks.java`, `BGService.java`, `Buttons.java`):**
