@@ -260,7 +260,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		newSpec.setLandscape(landscape && !newSpec.getLayout().isActivityHorizontal());
 		
 		final boolean needsAccel = true;
-		final boolean needsGyro = newSpec.getLayout().isGyroSteering() || newSpec.getLayout().getExtraDetail() == Layout.EXTRA_MOUSE_ABSOLUTE || newSpec.getMode() == ModeSpec.LAYOUTS_JS;
+		final boolean needsGyro = newSpec.getLayout().isGyroSteering() || newSpec.getLayout().getExtraDetail() == Layout.EXTRA_MOUSE_ABSOLUTE || newSpec.getMode() == ModeSpec.LAYOUTS_JS || newSpec.getMode() == ModeSpec.LAYOUTS_SLIDE;
         // Special cases which need extra detail
 		
 		final int sensorDelay = interval <= 15 ? SensorManager.SENSOR_DELAY_FASTEST : SensorManager.SENSOR_DELAY_GAME;

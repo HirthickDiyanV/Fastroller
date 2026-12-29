@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 0x. Slideshow Laser Pointer (Click-Through Overlay + Landscape Remote) (v3.5.0)
+
+- **Android (`Fastroller/fastroller-android`, `versionCode=235`, `3.5.0-fastroller`):**
+  - `BGService.java`: Enabled `TYPE_GYROSCOPE` in `LAYOUTS_SLIDE` mode so Slideshow streams live `(gx, gy, gz, gzn)` values.
+  - `App.java` & `res/values/layoutnames.xml`: Added **`Slideshow + Laser`** (landscape `6×4` remote) alongside classic `Slideshow presenter`. Button indices `0..7` match classic 1-to-1; adds **`LASER`** hold button (`b[8]`), **`Lock`** hands-free toggle (`b[9]`), and **`Center`** reset button (`b[10]`). Because it matches **Mouse by pointing**'s landscape orientation, it reuses your exact `v3.4.1` calibration with zero recalibration.
+- **PC (`Fastroller/fastroller-pc`, `v3.5.0`):**
+  - `fastroller_pc.py`: Added `laser_enabled`, `laser_color`, `laser_size`, `laser_moves_cursor`, `laser_active`, `laser_abs_x/y` on `LiveConfig`. Updated `MODE_SLIDE` to keep live gyro values updated (so **`Calibrate Pointer`** works inside Slideshow too), handle `Center` / `Re-center`, compute smoothed laser coordinates via `map_pointer_to_abs()` while `LASER` or `Lock` is active, optionally move the Windows cursor, and force `laser_active = False` on release or disconnect.
+  - `fastroller_gui.py`: Added **`LaserPointerOverlay`** — a borderless, topmost, click-through, no-activate Win32 overlay (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`) rendering a glowing laser dot (outer halo + vibrant ring + bright inner glow + hot white core) over PowerPoint, Google Slides, PDFs, browsers, and screen shares. Includes **Color** (`Red` / `Green` / `Cyan` / `Yellow`), **Size (`14–48 px`)**, **Also move cursor** toggle, and **Preview** button in the Controls tab; all persisted per slot in `settings.json`.
+  - Updated `Help & Guides`, `About Fastroller`, and `Fastroller-Setup.iss` to **`v3.5.0`**.
+- **Release artifacts (`Fastroller/releases/v3.5.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `B5D23D5A49D734F028FC3DAE9FACB03D9E808782069897C64648CC7DB7E95BB9`, `uk.digitalsquid.fastroller`, `versionCode=235`, `3.5.0-fastroller`)
+  - `Fastroller.exe` (`15,669,872` bytes, SHA-256 `0E4E1C3E9B6997893EE5E86A419F742A0CD2F920B4C297188A150DD1AEC95C93`)
+  - `Fastroller-Setup.exe` (`22,046,936` bytes, SHA-256 `D5ED077C03D37BAA572A285DE75AF1584FFC4D60198D44EB72898ED63540BB43`)
+
 ## 0w. Orthogonal Gyro-Vector Pointer Calibration (v3.4.1)
 
 - **Root cause fixed (`fastroller_pc.py` & `fastroller_gui.py`):** In landscape (`ROTATION_90`), `BGService.java` remaps `accelerometer.set(ey, -ex, ez)`, so `raw_pitch` derived from `ay` measured roll instead of vertical tilt (only `2.3°` span vs. `22.6°` yaw span in real calibration data), causing inverted/erratic vertical cursor motion.

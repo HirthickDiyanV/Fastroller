@@ -324,6 +324,14 @@ class LiveConfig:
     pointer_live_gy: float = 0.0
     pointer_live_pitch: float = 0.0
     pointer_live_btn: bool = False
+    # Slideshow Laser Pointer overlay settings & live state (reuses pointer calibration)
+    laser_enabled: bool = True
+    laser_color: str = "red"
+    laser_size: int = 24
+    laser_moves_cursor: bool = False
+    laser_active: bool = False
+    laser_abs_x: int = 32767
+    laser_abs_y: int = 32767
 
 
 @dataclass
@@ -1640,6 +1648,56 @@ def run_session(
                             (VK_END, b[7]),
                         ]
                     )
+                # Always track live gyro values so Calibrate Pointer works inside Slideshow + Laser too
+                raw_yaw = frame.raw_yaw if frame.contains_gyro else (frame.axes[0] if len(frame.axes) > 0 else 0.0)
+                raw_gx = frame.raw_gx
+                raw_gy = frame.raw_gy
+                raw_pitch = frame.raw_pitch if frame.contains_accel else (frame.axes[1] if len(frame.axes) > 1 else 0.0)
+                cfg.pointer_live_yaw = raw_yaw
+                cfg.pointer_live_gx = raw_gx
+                cfg.pointer_live_gy = raw_gy
+                cfg.pointer_live_pitch = raw_pitch
+                cfg.pointer_live_btn = b[8] if len(b) > 8 else False
+
+                if frame.reset or cfg.recenter_requested:
+                    mid_yaw = (cfg.pointer_yaw_tl + cfg.pointer_yaw_br) * 0.5
+                    mid_gx = (cfg.pointer_gx_tl + cfg.pointer_gx_br) * 0.5
+                    mid_gy = (cfg.pointer_gy_tl + cfg.pointer_gy_br) * 0.5
+                    gyro_x_offset = raw_yaw - mid_yaw
+                    gyro_px_offset = raw_gx - mid_gx
+                    gyro_py_offset = raw_gy - mid_gy
+                    cfg.recenter_requested = False
+
+                laser_hold = b[8] if len(b) > 8 else False
+                laser_lock = b[9] if len(b) > 9 else False
+                if cfg.laser_enabled and (laser_hold or laser_lock):
+                    tx, ty = map_pointer_to_abs(
+                        raw_yaw,
+                        raw_gx,
+                        raw_gy,
+                        cfg,
+                        yaw_offset=gyro_x_offset,
+                        gx_offset=gyro_px_offset,
+                        gy_offset=gyro_py_offset,
+                    )
+                    alpha = max(0.08, min(1.0, float(cfg.pointer_smoothing)))
+                    if smooth_abs is None:
+                        smooth_abs = (float(tx), float(ty))
+                    else:
+                        smooth_abs = (
+                            smooth_abs[0] + alpha * (tx - smooth_abs[0]),
+                            smooth_abs[1] + alpha * (ty - smooth_abs[1]),
+                        )
+                    abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
+                    abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))
+                    cfg.laser_active = True
+                    cfg.laser_abs_x = abs_x
+                    cfg.laser_abs_y = abs_y
+                    if cfg.laser_moves_cursor:
+                        winio.send_abs_mouse(abs_x, abs_y, False, False, False, 0)
+                else:
+                    cfg.laser_active = False
+                    smooth_abs = None
                 if on_state is not None:
                     on_state(mode_label, frame, current_hz)
 
@@ -1654,6 +1712,7 @@ def run_session(
                 if args.stats:
                     print(f"\r[Stats] {current_hz:6.1f} Hz ({1000.0 / current_hz:5.2f} ms/pkt)   ", end="", flush=True)
     finally:
+        cfg.laser_active = False
         if args.stats:
             print()
         if xbox is not None:

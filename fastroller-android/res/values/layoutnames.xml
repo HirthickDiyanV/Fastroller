@@ -8,5 +8,7 @@
     <string name="layout_mouse_abs_desc">Control the mouse by pointing the phone at the screen.</string>
     <string name="layout_slide">Slideshow presenter</string>
     <string name="layout_slide_desc">Easily advance and control a slideshow presentation on a computer.</string>
+    <string name="layout_slide_laser">Slideshow + Laser</string>
+    <string name="layout_slide_laser_desc">Landscape presenter remote with hold-to-shine gyro laser pointer (reuses Mouse by pointing calibration).</string>
     
 </resources>

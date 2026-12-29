@@ -278,6 +278,10 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
             pointer_pitch_br=float(src.get("pointer_pitch_br", -0.30)),
             pointer_smoothing=float(src.get("pointer_smoothing", 0.35)),
+            laser_enabled=bool(src.get("laser_enabled", saved.get("laser_enabled", True))),
+            laser_color=str(src.get("laser_color", saved.get("laser_color", "red"))),
+            laser_size=int(src.get("laser_size", saved.get("laser_size", 24))),
+            laser_moves_cursor=bool(src.get("laser_moves_cursor", saved.get("laser_moves_cursor", False))),
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
             telemetry_port=int(saved.get("telemetry_port", 20777)),
             telemetry_haptics=bool(saved.get("telemetry_haptics", True)),
@@ -331,6 +335,10 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
             "pointer_pitch_br": round(c.pointer_pitch_br, 5),
             "pointer_smoothing": round(c.pointer_smoothing, 3),
+            "laser_enabled": bool(c.laser_enabled),
+            "laser_color": str(c.laser_color),
+            "laser_size": int(c.laser_size),
+            "laser_moves_cursor": bool(c.laser_moves_cursor),
         }
     return out
 
@@ -409,6 +417,169 @@ class _ToolTip:
 def add_tip(widget: tk.Widget, text: str) -> tk.Widget:
     _ToolTip(widget, text)
     return widget
+
+
+LASER_PALETTES: Dict[str, Tuple[str, str, str, str]] = {
+    "red":    ("#6e0b14", "#ff1f2d", "#ff8a93", "#ffffff"),
+    "green":  ("#0a5730", "#00e676", "#99ffd0", "#ffffff"),
+    "cyan":   ("#08505e", "#00e5ff", "#a3f7ff", "#ffffff"),
+    "yellow": ("#635300", "#ffd600", "#fff199", "#ffffff"),
+}
+LASER_COLOR_LABELS: Dict[str, str] = {
+    "Red": "red",
+    "Green": "green",
+    "Cyan": "cyan",
+    "Yellow": "yellow",
+}
+LASER_LABEL_BY_COLOR: Dict[str, str] = {v: k for k, v in LASER_COLOR_LABELS.items()}
+
+
+class LaserPointerOverlay:
+    """
+    Click-through, topmost, no-activate glowing laser dot overlay for Windows.
+    Works seamlessly over PowerPoint, Google Slides, PDFs, browsers, and screen share.
+    """
+
+    CHROMA = "#010203"
+
+    def __init__(self, master: tk.Tk) -> None:
+        self.master = master
+        self._win: Optional[tk.Toplevel] = None
+        self._canvas: Optional[tk.Canvas] = None
+        self._hwnd: int = 0
+        self._visible: bool = False
+        self._cur_style: Tuple[str, int] = ("", 0)
+        self._win_size: int = 64
+
+    def _ensure_window(self, color: str, size: int) -> None:
+        size = max(12, min(56, int(size)))
+        if color not in LASER_PALETTES:
+            color = "red"
+        win_size = size * 2 + 16
+        if self._win is None or not self._win.winfo_exists():
+            win = tk.Toplevel(self.master)
+            win.withdraw()
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            win.configure(bg=self.CHROMA)
+            try:
+                win.attributes("-transparentcolor", self.CHROMA)
+            except tk.TclError:
+                pass
+            cv = tk.Canvas(win, width=win_size, height=win_size, bg=self.CHROMA, highlightthickness=0, bd=0)
+            cv.pack()
+            win.update_idletasks()
+            self._hwnd = 0
+            try:
+                import ctypes
+                from ctypes import wintypes
+                user32 = ctypes.windll.user32
+                user32.GetParent.argtypes = (wintypes.HWND,)
+                user32.GetParent.restype = wintypes.HWND
+                user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+                user32.GetWindowLongW.restype = wintypes.LONG
+                user32.SetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.LONG)
+                user32.SetWindowLongW.restype = wintypes.LONG
+                user32.SetWindowPos.argtypes = (wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+                user32.SetWindowPos.restype = wintypes.BOOL
+                hwnd = win.winfo_id()
+                parent = user32.GetParent(hwnd)
+                self._hwnd = int(parent if parent else hwnd)
+                GWL_EXSTYLE = -20
+                WS_EX_LAYERED = 0x00080000
+                WS_EX_TRANSPARENT = 0x00000020
+                WS_EX_TOPMOST = 0x00000008
+                WS_EX_TOOLWINDOW = 0x00000080
+                WS_EX_NOACTIVATE = 0x08000000
+                ex = user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
+                user32.SetWindowLongW(
+                    self._hwnd,
+                    GWL_EXSTYLE,
+                    ex | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                )
+            except Exception:
+                pass
+            self._win = win
+            self._canvas = cv
+            self._cur_style = ("", 0)
+
+        if self._cur_style != (color, size) and self._canvas is not None and self._win is not None:
+            self._win_size = win_size
+            self._canvas.config(width=win_size, height=win_size)
+            self._canvas.delete("all")
+            c_outer, c_mid, c_inner, c_core = LASER_PALETTES[color]
+            cx = cy = win_size / 2.0
+            r_halo = size * 0.98
+            r_mid = size * 0.52
+            r_in = size * 0.30
+            r_core = max(2.0, size * 0.14)
+            # Soft outer glow halo + vibrant ring + bright inner glow + hot white core
+            self._canvas.create_oval(cx - r_halo, cy - r_halo, cx + r_halo, cy + r_halo, fill=c_outer, outline=c_mid, width=1)
+            self._canvas.create_oval(cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid, fill=c_mid, outline="")
+            self._canvas.create_oval(cx - r_in, cy - r_in, cx + r_in, cy + r_in, fill=c_inner, outline="")
+            self._canvas.create_oval(cx - r_core, cy - r_core, cx + r_core, cy + r_core, fill=c_core, outline="")
+            self._cur_style = (color, size)
+
+    def show_at_abs(self, abs_x: int, abs_y: int, color: str = "red", size: int = 24) -> None:
+        self._ensure_window(color, size)
+        if self._win is None:
+            return
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            vx = int(user32.GetSystemMetrics(76))  # SM_XVIRTUALSCREEN
+            vy = int(user32.GetSystemMetrics(77))  # SM_YVIRTUALSCREEN
+            vw = int(user32.GetSystemMetrics(78))  # SM_CXVIRTUALSCREEN
+            vh = int(user32.GetSystemMetrics(79))  # SM_CYVIRTUALSCREEN
+            if vw <= 0 or vh <= 0:
+                vx, vy = 0, 0
+                vw, vh = self.master.winfo_screenwidth(), self.master.winfo_screenheight()
+        except Exception:
+            vx, vy = 0, 0
+            vw, vh = self.master.winfo_screenwidth(), self.master.winfo_screenheight()
+
+        ax = max(0, min(65535, int(abs_x)))
+        ay = max(0, min(65535, int(abs_y)))
+        px = vx + int((ax / 65535.0) * max(1, vw - 1))
+        py = vy + int((ay / 65535.0) * max(1, vh - 1))
+        wx = px - self._win_size // 2
+        wy = py - self._win_size // 2
+
+        if self._hwnd:
+            try:
+                import ctypes
+                # HWND_TOPMOST=-1, SWP_NOSIZE=0x1 | SWP_NOACTIVATE=0x10 | SWP_SHOWWINDOW=0x40
+                ctypes.windll.user32.SetWindowPos(self._hwnd, -1, wx, wy, self._win_size, self._win_size, 0x0010 | 0x0040)
+                if not self._visible:
+                    self._win.deiconify()
+                    self._visible = True
+                return
+            except Exception:
+                pass
+        self._win.geometry(f"{self._win_size}x{self._win_size}+{wx}+{wy}")
+        if not self._visible:
+            self._win.deiconify()
+            self._win.lift()
+            self._visible = True
+
+    def hide(self) -> None:
+        if self._visible and self._win is not None:
+            try:
+                self._win.withdraw()
+            except Exception:
+                pass
+            self._visible = False
+
+    def destroy(self) -> None:
+        if self._win is not None:
+            try:
+                self._win.destroy()
+            except Exception:
+                pass
+            self._win = None
+            self._canvas = None
+            self._hwnd = 0
+            self._visible = False
 
 
 class FastrollerGUI(tk.Tk):
@@ -499,7 +670,10 @@ class FastrollerGUI(tk.Tk):
         self._adb_thread = threading.Thread(target=self._adb_poll_loop, daemon=True)
         self._adb_thread.start()
 
+        self._laser_overlay = LaserPointerOverlay(self)
+        self._laser_preview_until: float = 0.0
         self.after(33, self._ui_tick)
+        self.after(60, self._laser_tick)
 
     def _configure_styles(self) -> None:
         style = ttk.Style(self)
@@ -735,6 +909,31 @@ class FastrollerGUI(tk.Tk):
         self.var_hap_off = tk.DoubleVar(value=self.live_cfg.haptic_offtrack * 100.0)
         self._add_slider(steer_card, "Off-Track Buzz %", self.var_hap_off, 0, 100, 2, "Vibration strength on gravel, mud, sand, or grass in F1 25 (0% = off).")
 
+        # Slideshow Laser Pointer overlay section (reuses Mouse by pointing calibration)
+        tk.Frame(steer_card, bg=BORDER, height=1).pack(fill="x", pady=(10, 8))
+        laser_top = tk.Frame(steer_card, bg=PANEL)
+        laser_top.pack(fill="x")
+        self.var_laser_en = tk.BooleanVar(value=self.live_cfg.laser_enabled)
+        cb_las = tk.Checkbutton(laser_top, text="Slideshow Laser Pointer", variable=self.var_laser_en, command=self._sync_cfg, bg=PANEL, fg="#f87171", font=("Segoe UI", 9, "bold"), selectcolor=BG, activebackground=PANEL, activeforeground="#f87171")
+        cb_las.pack(side="left")
+        add_tip(cb_las, "Shows a click-through glowing laser dot over PowerPoint, Google Slides, PDFs, or desktop when holding LASER in 'Slideshow + Laser' mode.")
+        btn_lprev = tk.Button(laser_top, text="Preview", bg="#dc2626", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=2, cursor="hand2", command=self._preview_laser)
+        btn_lprev.pack(side="right")
+        add_tip(btn_lprev, "Shows a 2.5s animated laser dot preview in the center of your screen so you can check color & size.")
+        laser_opts = tk.Frame(steer_card, bg=PANEL)
+        laser_opts.pack(fill="x", pady=(4, 2))
+        tk.Label(laser_opts, text="Color:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+        self.var_laser_color = tk.StringVar(value=LASER_LABEL_BY_COLOR.get(self.live_cfg.laser_color, "Red"))
+        cb_lcol = ttk.Combobox(laser_opts, textvariable=self.var_laser_color, values=list(LASER_COLOR_LABELS.keys()), state="readonly", style="Dark.TCombobox", width=8)
+        cb_lcol.pack(side="left", padx=(6, 12))
+        cb_lcol.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
+        self.var_laser_cursor = tk.BooleanVar(value=self.live_cfg.laser_moves_cursor)
+        cb_lcur = tk.Checkbutton(laser_opts, text="Also move cursor", variable=self.var_laser_cursor, command=self._sync_cfg, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9))
+        cb_lcur.pack(side="left")
+        add_tip(cb_lcur, "Off by default so only the glowing laser dot floats over your slides. Turn ON if you also want the Windows arrow cursor to follow.")
+        self.var_laser_size = tk.DoubleVar(value=float(self.live_cfg.laser_size))
+        self._add_slider(steer_card, "Laser Size (px)", self.var_laser_size, 14, 48, 2, "Diameter of the glowing laser dot overlay (default 24 px).")
+
         # Right column: Telemetry + Live Xbox 360 Visualizer
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
         right.grid(row=1, column=1, sticky="nsew")
@@ -830,6 +1029,7 @@ class FastrollerGUI(tk.Tk):
             ("Phone Rumble (Xbox FFB)", "Sends game vibration motors to your phone over USB/Wi-Fi. Use Strength % to scale and Test Rumble to verify."),
             ("Virtual Pad (Xbox / DS4)", "Auto uses Xbox 360 (XInput) for Racing/Fighting/Xbox and upgrades to real Virtual DualShock 4 (VDS4Gamepad) with 2-finger absolute touchpad (0..1919×0..941) & click when using PS5 DualSense."),
             ("Mouse / Trackpad / Slideshow", "Switch tabs directly on your phone — Fastroller restarts the session cleanly with the new mode. Trackpad & Simple Mouse provide Left, Middle, Right, Scroll, and tap-to-click."),
+            ("Slideshow + Laser", "Landscape presenter remote with big Next/Prev buttons, hold-to-shine LASER, hands-free Lock toggle, and Center reset. Reuses your Mouse by pointing calibration!"),
             ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
             ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
         ])
@@ -859,7 +1059,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.4.1", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.5.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1054,6 +1254,11 @@ class FastrollerGUI(tk.Tk):
                 self.var_ctype.set(self._ctype_lbl_by_key.get(sl.live_cfg.controller_type, "Auto (DS4 for PS5 Touchpad)"))
             if hasattr(self, "var_tp_mouse"):
                 self.var_tp_mouse.set(sl.live_cfg.tp_moves_mouse)
+            if hasattr(self, "var_laser_en"):
+                self.var_laser_en.set(sl.live_cfg.laser_enabled)
+                self.var_laser_color.set(LASER_LABEL_BY_COLOR.get(sl.live_cfg.laser_color, "Red"))
+                self.var_laser_size.set(float(sl.live_cfg.laser_size))
+                self.var_laser_cursor.set(sl.live_cfg.laser_moves_cursor)
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1204,6 +1409,11 @@ class FastrollerGUI(tk.Tk):
             self.live_cfg.controller_type = self._ctype_opts.get(self.var_ctype.get(), "auto")
         if hasattr(self, "var_tp_mouse"):
             self.live_cfg.tp_moves_mouse = self.var_tp_mouse.get()
+        if hasattr(self, "var_laser_en"):
+            self.live_cfg.laser_enabled = self.var_laser_en.get()
+            self.live_cfg.laser_color = LASER_COLOR_LABELS.get(self.var_laser_color.get(), "red")
+            self.live_cfg.laser_size = int(round(self.var_laser_size.get()))
+            self.live_cfg.laser_moves_cursor = self.var_laser_cursor.get()
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -1234,6 +1444,42 @@ class FastrollerGUI(tk.Tk):
 
     def _test_rumble(self) -> None:
         self.live_cfg.test_rumble_until = time.perf_counter() + 0.45
+
+    def _preview_laser(self) -> None:
+        self._laser_preview_until = time.perf_counter() + 2.5
+
+    def _laser_tick(self) -> None:
+        if getattr(self, "_closing", False):
+            return
+        active_cfg = None
+        for sl in self.players.values():
+            if sl.live_cfg.laser_active and sl.live_cfg.laser_enabled:
+                active_cfg = sl.live_cfg
+                break
+        if active_cfg is not None:
+            self._laser_overlay.show_at_abs(
+                active_cfg.laser_abs_x,
+                active_cfg.laser_abs_y,
+                color=active_cfg.laser_color,
+                size=active_cfg.laser_size,
+            )
+            self.after(16, self._laser_tick)
+            return
+        now = time.perf_counter()
+        if now < self._laser_preview_until:
+            ang = (2.5 - (self._laser_preview_until - now)) * 3.8
+            px = int(32767 + math.cos(ang) * 7500)
+            py = int(32767 + math.sin(ang) * 5500)
+            self._laser_overlay.show_at_abs(
+                px,
+                py,
+                color=self.live_cfg.laser_color,
+                size=self.live_cfg.laser_size,
+            )
+            self.after(16, self._laser_tick)
+            return
+        self._laser_overlay.hide()
+        self.after(60, self._laser_tick)
 
     def _recenter(self) -> None:
         self.live_cfg.recenter_requested = True
@@ -2638,6 +2884,8 @@ class FastrollerGUI(tk.Tk):
             if t is not None and t.is_alive():
                 t.join(timeout=1.5)
         self.telemetry_listener.stop()
+        if hasattr(self, "_laser_overlay"):
+            self._laser_overlay.destroy()
         self.destroy()
 
 

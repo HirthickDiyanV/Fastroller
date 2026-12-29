@@ -278,6 +278,23 @@ public class App extends Application {
 				new Button(0, 0, 2, 1, "Beginning"),
 				new Button(0, 1, 2, 1, "End"),
 		}));
+		// Landscape Slideshow + Laser remote (button indices 0..7 match classic presenter;
+		// 8 = Laser hold, 9 = Laser Lock toggle, 10 = Re-center gyro laser).
+		Layout slideLaser = new Layout(R.string.layout_slide_laser, R.string.layout_slide_laser_desc, 6, 4, new Item[] {
+				new Button(2, 2, 4, 2, "Next slide", 30),          // 0
+				new Button(0, 2, 2, 2, "Prev slide", 20),          // 1
+				new Button(0, 1, 1, 1, "Start F5"),                // 2
+				new Button(1, 1, 1, 1, "End ESC"),                 // 3
+				new ToggleButton(5, 0, 1, 1, "White", 0),          // 4
+				new ToggleButton(5, 1, 1, 1, "Black", 0),          // 5
+				new Button(0, 0, 1, 1, "First"),                   // 6
+				new Button(1, 0, 1, 1, "Last"),                    // 7
+				new Button(2, 0, 2, 2, "LASER", 26),               // 8 (hold to shine)
+				new ToggleButton(4, 1, 1, 1, "Lock", 0),           // 9 (hands-free toggle)
+				new Button(4, 0, 1, 1, "Center").setResetButton(true), // 10 (re-center)
+		});
+		slideLaser.setActivityHorizontal(true);
+		ret.add(slideLaser);
 		return ret;
 	}
 	
