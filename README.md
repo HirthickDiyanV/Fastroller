@@ -11,9 +11,18 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.1.0)
+## Key Features (v4.1.6)
 
-- **Auto-Updater on Both PC & Android (`v4.0.0–v4.1.0`)** — both Windows and Android check GitHub Releases automatically on launch, verify **SHA-256**, download, and install cleanly with **zero ADB dependency**. Toggle off anytime (**`Auto-update`** on PC, **Settings → Updates** on Android) or check manually!
+- **Auto-Updater on Both PC & Android (`v4.0.0–v4.1.6`)**
+  - Both Windows and Android check GitHub Releases automatically on launch, verify **SHA-256**, download, and install cleanly with **zero ADB dependency**. Toggle off anytime (**`Auto-update`** on PC, **Settings → Updates** on Android) or check manually!
+  - Displays the current version right next to the **Updates** button on PC (`[Updates] v4.1.6`) and inside **Settings → Updates → Check for updates now** on Android.
+  - **PC** applies silent upgrades via a clean temp batch script with full PyInstaller environment reset (`_MEIPASS2` / `_PYI_*` stripped) so relaunch works reliably.
+  - **Android** delegates directly to Android's native Package Installer (no `canRequestPackageInstalls()` loop on Android 15 / Xiaomi HyperOS) with full `UpdateFileProvider` metadata.
+- **PC ↔ Phone Version & Protocol Mismatch Alerts (`v4.1.5–v4.1.6`)**
+  - Sends lightweight `<APPVER=...><PROTO=1><WARN>` tags **once** during the initial TCP handshake (zero ongoing latency overhead).
+  - **Same `PROTO`, different app version:** connects normally without interrupting gameplay, shows a subtle amber banner on PC with a **Check Updates** button, and displays a non-blocking **Version Mismatch** dialog on the phone via `DCMD cmd=5` (`CMD_VERSION_WARN`) with a 1-tap **Check Updates** button.
+  - **Different `PROTO` (breaking wire-format change):** cleanly stops the session and alerts both PC and phone which side needs updating.
+  - 100% backward-compatible with older Fastroller builds (legacy phones simply skip `<WARN>`).
 - **Single-Instance Guard & System Tray** — launching `Fastroller.exe` when already running restores the existing window from the tray.
 - **Pedal 100% Hold Cushion & Draggable Layout Editor (`v3.8–v3.9.1`)** — shortened pedal track with customizable **`Top Space %` (`0–45%`)** resting cushion above `100%`, multi-touch pointer capture, dragging tall pedals below the bottom screen edge, and a draggable/auto-docking settings panel on Android.
 
@@ -50,4 +59,4 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 
 ## Privacy
 
-Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet connection required.
+Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, and no cloud telemetry. The only optional internet request is checking GitHub Releases for app updates — turn off **`Auto-update`** on PC or **Settings → Updates → Auto-check for updates** on Android to stay 100% offline.
