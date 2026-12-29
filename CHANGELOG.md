@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2i. Remove Monect `.mlo` Support (v4.1.8)
+
+- **PC (`fastroller_pc.py`, `fastroller_gui.py`):**
+  - Removed `_MLO_KEY_MAP`, `_map_mlo_xbox`, `_mlo_add_item`, `_parse_mlo_json_text`, `_parse_mlo_xml_text`, and `load_mlo_layout`.
+  - Simplified the Layout Maker import button and dialog to **Import JSON** (`*.json` only).
+  - Also dropped `xml.etree.ElementTree` and `zipfile` from the PyInstaller bundle (`Fastroller.exe` shrank by ~117 KB).
+- **Android (`Scanner.java`, removed `MloDecoder.java`):** Removed `.mlo` decoding and deleted `MloDecoder.java` (95 Java sources).
+- **Docs (`README.md`):** Removed `.mlo` mention and updated version references to `v4.1.8`.
+- **Version Bump (`v4.1.8`):** PC `4.1.8`, Android `versionCode=247` / `4.1.8-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.1.8/` & root):**
+  - `Fastroller.exe` (`15,608,409` bytes, SHA-256 `0F5F570317BB819D079C8B28E9420CBD49947FFC70C0FF4C879D637107F56E5C`)
+  - `Fastroller-Setup.exe` (`21,990,993` bytes, SHA-256 `5E52448891935BA4D80D9219CBE86E566DF0C45917275340278531EA3651DDEF`)
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `8BB0530AC891494A3F8DF0DB9C92272264A668E90920FB8D17BE8979B5E66B09`, `versionCode=247`, `4.1.8-fastroller`)
+
 ## 2h. Lock Stats Bar & Refresh/Jitter Width to Stop UI Jitter (v4.1.7)
 
 - **PC UI (`fastroller_gui.py`):**

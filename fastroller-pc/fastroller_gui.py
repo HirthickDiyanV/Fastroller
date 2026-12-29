@@ -1531,7 +1531,7 @@ class FastrollerGUI(tk.Tk):
 
         tk.Button(bar, text="Save As...", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_save_json_as).pack(side="right", padx=3)
         tk.Button(bar, text="Export XML", bg=ACCENT, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_export_xml).pack(side="right", padx=3)
-        tk.Button(bar, text="Import JSON / MLO", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_load_json).pack(side="right", padx=3)
+        tk.Button(bar, text="Import JSON", bg=BORDER, fg=FG, relief="flat", padx=10, pady=3, command=self._lm_load_json).pack(side="right", padx=3)
 
         # Main split: Left per-phone layout panel | Right palette + canvas
         body = tk.Frame(parent, bg=BG)
@@ -3377,23 +3377,9 @@ class FastrollerGUI(tk.Tk):
     def _lm_load_json(self) -> None:
         path = filedialog.askopenfilename(
             initialdir=self._lm_phone_dir(),
-            filetypes=[("Layout Files (JSON / MLO)", "*.json *.mlo"), ("JSON Layout", "*.json"), ("Monect MLO Layout", "*.mlo")],
+            filetypes=[("JSON Layout", "*.json")],
         )
         if not path:
-            return
-        if path.lower().endswith(".mlo"):
-            try:
-                data = fp.load_mlo_layout(path)
-                self.lm_name.set(str(data.get("name", "Imported MLO")))
-                self.lm_mode.set(str(data.get("mode", "joystick")))
-                self.lm_steering.set(str(data.get("steering", "accel")))
-                self.lm_landscape.set(bool(data.get("horizontal", True)))
-                self.lm_items = list(data.get("items", []))
-                self._lm_current_file = None
-                self._draw_layout_canvas()
-                messagebox.showinfo("Imported MLO", f"Imported '{self.lm_name.get()}' ({len(self.lm_items)} controls).\nClick 'Save to Current Folder' to keep it as a Fastroller JSON layout.")
-            except Exception as exc:
-                messagebox.showerror("MLO Import Failed", str(exc))
             return
         self._lm_load_from_path(path)
 

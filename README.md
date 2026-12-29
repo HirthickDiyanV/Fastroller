@@ -11,11 +11,11 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.1.6)
+## Key Features (v4.1.8)
 
 - **Auto-Updater on Both PC & Android (`v4.0.0–v4.1.6`)**
   - Both Windows and Android check GitHub Releases automatically on launch, verify **SHA-256**, download, and install cleanly with **zero ADB dependency**. Toggle off anytime (**`Auto-update`** on PC, **Settings → Updates** on Android) or check manually!
-  - Displays the current version right next to the **Updates** button on PC (`[Updates] v4.1.6`) and inside **Settings → Updates → Check for updates now** on Android.
+  - Displays the current version right next to the **Updates** button on PC (`[Updates] v4.1.8`) and inside **Settings → Updates → Check for updates now** on Android.
   - **PC** applies silent upgrades via a clean temp batch script with full PyInstaller environment reset (`_MEIPASS2` / `_PYI_*` stripped) so relaunch works reliably.
   - **Android** delegates directly to Android's native Package Installer (no `canRequestPackageInstalls()` loop on Android 15 / Xiaomi HyperOS) with full `UpdateFileProvider` metadata.
 - **PC ↔ Phone Version & Protocol Mismatch Alerts (`v4.1.5–v4.1.6`)**
@@ -38,7 +38,7 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **Pointing Mouse & 1-Euro Anti-Jitter Filter** — orthogonal 2-corner **`Calibrate Pointer`** (`Top-Left → Bottom-Right`) works in any orientation with zero sign flips; shared **`Pointer Stability %`** slider (`0–100%`, default `65%`) eliminates hand tremor while staying snappy on fast sweeps for both **Mouse by pointing** and **Slideshow + Laser**.
 - **Mouse & Landscape Trackpad** — landscape `Trackpad` (`8×5` grid) and simple mouse with Left, Middle, Right, Scroll, and tap-to-click.
 - **Built-in Presets** — **Racing Wheel (Pedals + Gyro)**, **Fighting Pad** (Street Fighter style with multi-input combo buttons), **Xbox Controller**, **PS5 DualSense**, **Mouse by pointing**, **Trackpad**, **Slideshow presenter**, and **Slideshow + Laser**.
-- **Custom Layout Maker (Android & PC)** — drag-and-drop editor, multi-input **Combo / Chord** buttons, spring-return pedals (`0% → 100%`), dual-axis Joystick `Axis X`/`Axis Y`, physical Volume key mapping, live PC Test Mode, **Monect `.mlo` importer**, per-phone isolated panels & friendly phone naming.
+- **Custom Layout Maker (Android & PC)** — drag-and-drop editor, multi-input **Combo / Chord** buttons, spring-return pedals (`0% → 100%`), dual-axis Joystick `Axis X`/`Axis Y`, physical Volume key mapping, live PC Test Mode, per-phone isolated panels & friendly phone naming.
 - **Layout Folders** — collapsible folders on Android & PC (legacy `Joystick layout 1..8` grouped under `Classic Joysticks`).
 - **F1 25 UDP Telemetry & Haptics** — 15-LED RPM lights, Gear/Speed/DRS/PIT/ERS HUD widgets, per-event **Upshift / Curb / Off-Track %** vibration sliders, and Xbox 360 force-feedback rumble.
 - **Monochrome Black/White UI** — switchable Black & White themes on Android.
