@@ -5,10 +5,8 @@ The **Fastroller Layout Community** runs on **$0/month free tiers** (Supabase Au
 ## 1. Create a Free Supabase Project
 1. Go to https://supabase.com → **New project** (free tier).
 2. Open **SQL Editor** → paste the entire contents of [`schema.sql`](schema.sql) → click **Run**.
-3. Open **Project Settings → API** and copy:
-   - **Project URL** (`https://<ref>.supabase.co`)
-   - **anon / public key** (safe to ship in PC/Android/Web — protected by Row-Level Security!)
-   - *(NEVER ship the `service_role` secret key!)*
+3. Grab your **Project URL** from top-bar **`Connect`** or **Project Settings → Data API** (`https://<ref>.supabase.co`), and copy your **Publishable key** (`sb_publishable_...`) from **Project Settings → API Keys**:
+   - *(NEVER ship a **Secret key** `sb_secret_...` or `service_role` key!)*
 
 ## 2. Enable Google Sign-In (OAuth 2.0 + PKCE)
 1. In **Google Cloud Console** → **APIs & Services → Credentials → Create OAuth Client ID (Web application)**:

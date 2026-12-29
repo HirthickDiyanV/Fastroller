@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2n. Connect Live Supabase Backend & GitHub Pages Hub (v4.2.1)
+
+- **Baked in public Supabase credentials** (`https://xtwzujpnkgbzzvaydiaq.supabase.co` + safe **`sb_publishable_...`** key protected by Row-Level Security) into PC (`community_client.py`), Android (`CommunityActivity.java`), and Web Hub (`community/hub/config.js`) — **Community Layouts now works out of the box for every user!**
+- **Future-proof `sb_publishable_` headers:** Omitted `Authorization: Bearer` on unauthenticated read/RPC calls (sends `Authorization: Bearer <user_jwt>` only when signed in with Google) so clients work cleanly after Supabase retires legacy JWT anon keys.
+- **Deployed Web Hub** to GitHub Pages (`gh-pages` branch): `https://hirthickdiyanv.github.io/Fastroller/`.
+- **Version Bump (`v4.2.1`):** PC `4.2.1`, Android `versionCode=252` / `4.2.1-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.2.1/` & root):**
+  - `Fastroller.exe` (`15,770,012` bytes, SHA-256 `5418A8A89643465DF6E601CE873B64C86058EBA1EC9F5075C0795FD93D895290`)
+  - `Fastroller-Setup.exe` (`22,160,258` bytes, SHA-256 `8A55B9D4312FE3E48701FB38ABDD164FC0BA3691BA86AC21A3AC961007A1A7A4`)
+  - `Fastroller.apk` (`992,933` bytes, SHA-256 `B3C49E113FD694324FC5B6EAE98F1E81EED06FC29EC6A16396B70A3E5F90ACC8`, `versionCode=252`, `4.2.1-fastroller`)
+
 ## 2m. Fastroller Layout Community — Supabase + Google OAuth (PKCE) + Web Hub (v4.2.0)
 
 - **Supabase Backend & RLS (`Fastroller/community/schema.sql`, `SETUP.md`):**

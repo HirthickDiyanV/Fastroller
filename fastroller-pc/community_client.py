@@ -26,10 +26,11 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-# Optional built-in defaults (can be overridden in %LOCALAPPDATA%\Fastroller\community_config.json)
-DEFAULT_SUPABASE_URL = ""
-DEFAULT_SUPABASE_ANON_KEY = ""
-DEFAULT_HUB_URL = ""
+# Built-in public defaults (safe publishable key protected by Supabase RLS).
+# Can be overridden in %LOCALAPPDATA%\Fastroller\community_config.json.
+DEFAULT_SUPABASE_URL = "https://xtwzujpnkgbzzvaydiaq.supabase.co"
+DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_dEpFZC0Z7ODYXg4PS_hxyw_MsHWhaIY"
+DEFAULT_HUB_URL = "https://hirthickdiyanv.github.io/Fastroller/"
 
 MAX_LAYOUT_BYTES = 32768
 GAME_TAGS = ("All", "F1 25", "Racing", "Fighting", "FPS", "Trackpad", "Slideshow", "Other")
@@ -286,8 +287,6 @@ class CommunityClient:
             headers["Authorization"] = f"Bearer {token}"
         elif self._access_token and time.time() < self._expires_at:
             headers["Authorization"] = f"Bearer {self._access_token}"
-        else:
-            headers["Authorization"] = f"Bearer {self.anon_key}"
         if extra_headers:
             headers.update(extra_headers)
         data = None

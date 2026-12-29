@@ -55,10 +55,10 @@ public class CommunityActivity extends Activity {
     public static final String PREF_SUPABASE_KEY = "comm_supabase_anon_key";
     public static final String PREF_HUB_URL = "comm_hub_url";
 
-    // Optional built-in defaults (can also be set in-app via the Setup button)
-    private static final String DEFAULT_SUPABASE_URL = "";
-    private static final String DEFAULT_SUPABASE_KEY = "";
-    private static final String DEFAULT_HUB_URL = "https://github.com/HirthickDiyanV/Fastroller";
+    // Built-in public defaults (safe sb_publishable_ key protected by Supabase RLS; overridable in Setup)
+    private static final String DEFAULT_SUPABASE_URL = "https://xtwzujpnkgbzzvaydiaq.supabase.co";
+    private static final String DEFAULT_SUPABASE_KEY = "sb_publishable_dEpFZC0Z7ODYXg4PS_hxyw_MsHWhaIY";
+    private static final String DEFAULT_HUB_URL = "https://hirthickdiyanv.github.io/Fastroller/";
 
     private static final int MAX_LAYOUT_BYTES = 32768;
     private static final String[] GAME_TAGS = {
@@ -285,7 +285,6 @@ public class CommunityActivity extends Activity {
                     conn.setConnectTimeout(8000);
                     conn.setReadTimeout(10000);
                     conn.setRequestProperty("apikey", apiKey);
-                    conn.setRequestProperty("Authorization", "Bearer " + apiKey);
                     conn.setRequestProperty("Accept", "application/json");
                     int code = conn.getResponseCode();
                     if (code != 200) throw new RuntimeException("HTTP " + code);
@@ -425,7 +424,6 @@ public class CommunityActivity extends Activity {
                             c.setRequestMethod("POST");
                             c.setDoOutput(true);
                             c.setRequestProperty("apikey", apiKey);
-                            c.setRequestProperty("Authorization", "Bearer " + apiKey);
                             c.setRequestProperty("Content-Type", "application/json");
                             c.getOutputStream().write(("{\"target_layout_id\":\"" + lid + "\"}").getBytes("UTF-8"));
                             c.getResponseCode();
