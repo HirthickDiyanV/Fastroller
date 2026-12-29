@@ -3,12 +3,12 @@ package uk.digitalsquid.droidpad.buttons;
 import uk.digitalsquid.droidpad.Vec3;
 
 public class AnalogueData {
-	private final Vec3 accelerometer;
-	private final Vec3 gyroscope;
-	private final float worldRotation;
+	private Vec3 accelerometer;
+	private Vec3 gyroscope;
+	private float worldRotation;
 	
-	private final boolean invertX;
-	private final boolean invertY;
+	private boolean invertX;
+	private boolean invertY;
 	
 	public AnalogueData(Vec3 accelerometer, Vec3 gyroscope, float worldRotation, boolean invX, boolean invY) {
 		this.accelerometer = accelerometer;
@@ -16,6 +16,15 @@ public class AnalogueData {
 		this.worldRotation = worldRotation;
 		invertX = invX;
 		invertY = invY;
+	}
+
+	/** Zero-allocation in-place update for the high-frequency send loop. */
+	public void update(Vec3 accelerometer, Vec3 gyroscope, float worldRotation, boolean invX, boolean invY) {
+		this.accelerometer = accelerometer;
+		this.gyroscope = gyroscope;
+		this.worldRotation = worldRotation;
+		this.invertX = invX;
+		this.invertY = invY;
 	}
 	
 	@Deprecated

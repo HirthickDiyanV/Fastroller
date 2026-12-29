@@ -19,6 +19,7 @@ from ctypes import wintypes
 import math
 import os
 import re
+import select
 import shutil
 import socket
 import struct
@@ -324,6 +325,10 @@ class LiveConfig:
     pointer_live_gy: float = 0.0
     pointer_live_pitch: float = 0.0
     pointer_live_btn: bool = False
+    # Transport & live latency/jitter metrics (default UDP on Wi-Fi, auto TCP over USB ADB)
+    transport_mode: str = "udp"
+    active_transport: str = "--"
+    jitter_ms: float = 0.0
     # Slideshow Laser Pointer overlay settings & live state (reuses pointer calibration)
     laser_enabled: bool = True
     laser_color: str = "red"
@@ -599,6 +604,52 @@ class BufferedSocketReader:
                     self.pos = 0
                 return line
             self._fill()
+
+
+class BytesReader:
+    """Zero-overhead reader adapter for decoding UDP DPAD datagrams."""
+    __slots__ = ("data", "pos")
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+        self.pos = 0
+
+    def read_exact(self, n: int) -> bytes:
+        end = self.pos + n
+        if end > len(self.data):
+            raise ConnectionError("Truncated UDP packet")
+        out = self.data[self.pos : end]
+        self.pos = end
+        return out
+
+
+def _set_win_low_latency(enable: bool) -> None:
+    """Set Windows scheduler timer resolution to 1 ms & ABOVE_NORMAL priority (zero stutter)."""
+    if os.name != "nt":
+        return
+    try:
+        winmm = ctypes.windll.winmm
+        if enable:
+            winmm.timeBeginPeriod(1)
+        else:
+            winmm.timeEndPeriod(1)
+    except Exception:
+        pass
+    if enable:
+        try:
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            k32.SetPriorityClass.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00008000)  # ABOVE_NORMAL_PRIORITY_CLASS
+        except Exception:
+            pass
+
+
+def _set_low_delay_tos(s: socket.socket) -> None:
+    try:
+        s.setsockopt(socket.IPPROTO_IP, socket.IP_TOS, 0x10)  # IPTOS_LOWDELAY
+    except OSError:
+        pass
 
 
 def parse_mode_line(line: str) -> Tuple[int, int, int, int, bool]:
@@ -1402,12 +1453,55 @@ def run_session(
     mode_line = reader.read_line()
     mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
     wants_ds4 = "<DS4>" in mode_line
-    mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
-    mode_label = mode_names.get(mode_type, str(mode_type))
-    print(f"[Connected] {host}:{port} | Mode: {mode_label} | axes={num_axes}, buttons={num_buttons}")
+    supports_udp = "<UDP>" in mode_line
+    is_usb = host in ("127.0.0.1", "localhost", "::1")
+    _set_low_delay_tos(sock)
+
+    udp_sock: Optional[socket.socket] = None
+    last_udp_seq = 0
+    pref_transport = str(getattr(cfg, "transport_mode", "udp")).lower()
+    want_udp = (pref_transport == "udp") and supports_binary and supports_udp and (not is_usb)
 
     if supports_binary:
-        sock.sendall(b"<BINARY>\n")
+        if want_udp:
+            sock.sendall(b"<BINARY><UDP>\n")
+            try:
+                us = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                us.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+                _set_low_delay_tos(us)
+                us.settimeout(0.18)
+                got_ok = False
+                for _ in range(3):
+                    us.sendto(b"HI", (host, port))
+                    try:
+                        ack, _ = us.recvfrom(16)
+                        if ack.startswith(b"OK"):
+                            got_ok = True
+                            break
+                    except socket.timeout:
+                        continue
+                if got_ok:
+                    us.setblocking(False)
+                    udp_sock = us
+                else:
+                    us.close()
+            except OSError:
+                if udp_sock is not None:
+                    try:
+                        udp_sock.close()
+                    except OSError:
+                        pass
+                    udp_sock = None
+        else:
+            sock.sendall(b"<BINARY>\n")
+
+    cfg.active_transport = "UDP" if udp_sock is not None else ("TCP (USB)" if is_usb else "TCP")
+    cfg.jitter_ms = 0.0
+    _set_win_low_latency(True)
+
+    mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
+    mode_label = mode_names.get(mode_type, str(mode_type))
+    print(f"[Connected] {host}:{port} | {cfg.active_transport} | Mode: {mode_label} | axes={num_axes}, buttons={num_buttons}")
 
     xbox: Optional[XboxOutput] = None
     ds4: Optional[DS4Output] = None
@@ -1460,6 +1554,9 @@ def run_session(
     stats_start = time.perf_counter()
     current_hz = 0.0
     last_tel_send = 0.0
+    last_cb_t = 0.0
+    last_pkt_t = 0.0
+    mean_dt_ms = 0.0
     last_haptic_cfg: Optional[Tuple[int, int, int]] = None
 
     def maybe_send_haptic_cfg() -> None:
@@ -1535,27 +1632,72 @@ def run_session(
 
             if stop_event is not None and stop_event.is_set():
                 break
-            try:
-                first = reader.peek_byte()
-            except socket.timeout:
-                continue
 
             gamma_norm = -cfg.gamma / 100.0
-            if first == ord("D"):
-                frame = decode_binary_packet(reader, cfg.tilt_angle, cfg.rot_angle, gamma_norm, cfg.deadzone)
-            elif first == ord("["):
-                frame = decode_text_line(reader.read_line(), cfg.tilt_angle, gamma_norm, cfg.deadzone)
-            elif first == ord("<"):
-                if "<STOP>" in reader.read_line():
+            if udp_sock is not None:
+                try:
+                    ready, _, _ = select.select([udp_sock, sock], [], [], 0.015)
+                except (OSError, ValueError):
                     break
-                continue
+                if not ready:
+                    continue
+                if sock in ready:
+                    try:
+                        ctrl = sock.recv(256)
+                    except OSError:
+                        break
+                    if not ctrl or b"<STOP>" in ctrl:
+                        print("[Phone] Session stopped by user.")
+                        break
+                if udp_sock not in ready:
+                    continue
+                try:
+                    raw_dgram, _ = udp_sock.recvfrom(2048)
+                except OSError:
+                    continue
+                if len(raw_dgram) < HEADER_SIZE or raw_dgram[:4] != b"DPAD":
+                    continue
+                seq = struct.unpack_from(">I", raw_dgram, 40)[0]
+                if last_udp_seq != 0 and seq != 0 and 0 < ((last_udp_seq - seq) & 0xFFFFFFFF) < 0x80000000:
+                    continue  # Drop stale out-of-order UDP packet!
+                if seq != 0:
+                    last_udp_seq = seq
+                frame = decode_binary_packet(BytesReader(raw_dgram), cfg.tilt_angle, cfg.rot_angle, gamma_norm, cfg.deadzone)
             else:
-                reader.read_exact(1)
-                continue
+                try:
+                    first = reader.peek_byte()
+                except socket.timeout:
+                    continue
+                if first == ord("D"):
+                    frame = decode_binary_packet(reader, cfg.tilt_angle, cfg.rot_angle, gamma_norm, cfg.deadzone)
+                elif first == ord("["):
+                    frame = decode_text_line(reader.read_line(), cfg.tilt_angle, gamma_norm, cfg.deadzone)
+                elif first == ord("<"):
+                    if "<STOP>" in reader.read_line():
+                        break
+                    continue
+                else:
+                    reader.read_exact(1)
+                    continue
 
             if frame.stopped:
                 print("[Phone] Session stopped by user.")
                 break
+
+            pkt_now = time.perf_counter()
+            if last_pkt_t > 0.0:
+                dt_ms = (pkt_now - last_pkt_t) * 1000.0
+                if 0.2 <= dt_ms <= 200.0:
+                    if mean_dt_ms <= 0.0:
+                        mean_dt_ms = dt_ms
+                    else:
+                        dev = abs(dt_ms - mean_dt_ms)
+                        mean_dt_ms = mean_dt_ms * 0.9 + dt_ms * 0.1
+                        cfg.jitter_ms = cfg.jitter_ms * 0.85 + dev * 0.15
+            last_pkt_t = pkt_now
+            emit_ui = (on_state is not None) and (pkt_now - last_cb_t >= 0.016)
+            if emit_ui:
+                last_cb_t = pkt_now
 
             if mode_type == MODE_JS and (xbox is not None or ds4 is not None):
                 # In "auto" mode, automatically switch to real Virtual DualShock 4 (native 2-finger touchpad!)
@@ -1626,7 +1768,7 @@ def run_session(
                 bm = frame.buttons[1] if len(frame.buttons) > 1 else False
                 br = frame.buttons[2] if len(frame.buttons) > 2 else False
                 winio.send_mouse(dx, dy, bl, bm, br, wheel)
-                if on_state is not None:
+                if emit_ui:
                     on_state(mode_label, frame, current_hz)
             elif mode_type == MODE_ABSMOUSE:
                 raw_yaw = frame.raw_yaw if frame.contains_gyro else (frame.axes[0] if len(frame.axes) > 0 else 0.0)
@@ -1659,7 +1801,7 @@ def run_session(
                 if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
                     wheel = int(frame.touchpad[0] / 1400) - int(prev_frame.touchpad[0] / 1400)
                 winio.send_abs_mouse(abs_x, abs_y, bl, bm, br, wheel)
-                if on_state is not None:
+                if emit_ui:
                     on_state(mode_label, frame, current_hz)
             elif mode_type == MODE_SLIDE:
                 b = frame.buttons
@@ -1720,7 +1862,7 @@ def run_session(
                 else:
                     cfg.laser_active = False
                     smooth_abs = None
-                if on_state is not None:
+                if emit_ui:
                     on_state(mode_label, frame, current_hz)
 
             prev_frame = frame
@@ -1735,6 +1877,14 @@ def run_session(
                     print(f"\r[Stats] {current_hz:6.1f} Hz ({1000.0 / current_hz:5.2f} ms/pkt)   ", end="", flush=True)
     finally:
         cfg.laser_active = False
+        cfg.active_transport = "--"
+        cfg.jitter_ms = 0.0
+        _set_win_low_latency(False)
+        if udp_sock is not None:
+            try:
+                udp_sock.close()
+            except OSError:
+                pass
         if args.stats:
             print()
         if xbox is not None:

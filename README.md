@@ -11,7 +11,9 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v3.6.0)
+## Key Features (v3.7.0)
+
+- **Ultra-Low-Latency `UDP` / `TCP` Transport (`v3.7.0`, default `UDP`)** — Wi-Fi streams binary `DPAD` frames over **UDP** with wrap-safe stale-packet drop (zero TCP head-of-line blocking!) and a firewall-friendly `HI`/`OK` pinhole; **USB (ADB)** auto-uses low-latency TCP over the cable. Includes `1 ms` touch burst floor, `THREAD_PRIORITY_URGENT_DISPLAY` on Android, `timeBeginPeriod(1)` + `ABOVE_NORMAL` priority on Windows, `IPTOS_LOWDELAY`, zero-alloc packet reuse, `60 Hz` throttled UI updates, and live jitter readout (**`±X.X ms`**)
 
 - **Background Mode & System Tray (`v3.6.0`)** — zero-dependency native Windows tray icon (`Shell_NotifyIconW`); closing Fastroller (or clicking **Hide to Tray**) keeps controllers, F1 25 telemetry, rumble, and the Slideshow Laser active at ~0% CPU. Right-click the tray icon for **Open**, **Re-center**, **Slideshow Laser** toggle, or **Exit**. Pass `--tray` to start minimized!
 

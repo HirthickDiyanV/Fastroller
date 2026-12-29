@@ -283,6 +283,7 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             laser_color=str(src.get("laser_color", saved.get("laser_color", "red"))),
             laser_radius=max(4, min(36, int(src.get("laser_radius", saved.get("laser_radius", 8))))),
             laser_moves_cursor=bool(src.get("laser_moves_cursor", saved.get("laser_moves_cursor", False))),
+            transport_mode=str(src.get("transport_mode", saved.get("transport_mode", "udp"))).lower() if str(src.get("transport_mode", saved.get("transport_mode", "udp"))).lower() in ("udp", "tcp") else "udp",
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
             telemetry_port=int(saved.get("telemetry_port", 20777)),
             telemetry_haptics=bool(saved.get("telemetry_haptics", True)),
@@ -340,6 +341,7 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "laser_color": str(c.laser_color),
             "laser_radius": int(c.laser_radius),
             "laser_moves_cursor": bool(c.laser_moves_cursor),
+            "transport_mode": str(c.transport_mode),
         }
     return out
 
@@ -1128,6 +1130,12 @@ class FastrollerGUI(tk.Tk):
         self.entry_port.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
         self.entry_port.pack(side="left", padx=6, ipady=3)
         add_tip(self.entry_port, "PC local TCP port for this slot (defaults: P1=3141, P2=3142, P3=3143, P4=3144). USB forwards each phone's port 3141 here cleanly.")
+        tk.Label(ip_row, text="Proto:", bg=PANEL, fg=MUTED).pack(side="left", padx=(6, 2))
+        self.var_transport = tk.StringVar(value=p1.live_cfg.transport_mode.upper())
+        self.transport_combo = ttk.Combobox(ip_row, textvariable=self.var_transport, values=("UDP", "TCP"), state="readonly", style="Dark.TCombobox", width=5)
+        self.transport_combo.pack(side="left")
+        self.transport_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
+        add_tip(self.transport_combo, "UDP (default): lowest jitter on Wi-Fi, zero head-of-line blocking (drops stale packets cleanly). USB ADB is TCP-only so Fastroller auto-uses low-latency TCP over USB cable.")
 
         btn_row = tk.Frame(conn_card, bg=PANEL)
         btn_row.pack(fill="x", pady=(6, 4))
@@ -1245,8 +1253,10 @@ class FastrollerGUI(tk.Tk):
         self.lbl_steer_badge = tk.Label(stats_card, text="STEER: ON", bg=BG, fg="#34d399", font=("Consolas", 9, "bold"), padx=8, pady=2)
         self.lbl_steer_badge.pack(side="left", padx=(0, 6))
         self.lbl_tp_badge = tk.Label(stats_card, text="TP: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
-        self.lbl_tp_badge.pack(side="left", padx=(0, 8))
-        self.lbl_hz = tk.Label(stats_card, text="0.0 Hz  (-- ms/pkt)", bg=PANEL, fg="#34d399", font=("Consolas", 10, "bold"))
+        self.lbl_tp_badge.pack(side="left", padx=(0, 6))
+        self.lbl_net_badge = tk.Label(stats_card, text="NET: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
+        self.lbl_net_badge.pack(side="left", padx=(0, 8))
+        self.lbl_hz = tk.Label(stats_card, text="0.0 Hz  (-- ms  ±-- ms)", bg=PANEL, fg="#34d399", font=("Consolas", 10, "bold"))
         self.lbl_hz.pack(side="right")
 
         viz_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=10)
@@ -1375,6 +1385,7 @@ class FastrollerGUI(tk.Tk):
             ("Mouse / Trackpad / Slideshow", "Switch tabs directly on your phone — Fastroller restarts the session cleanly with the new mode. Trackpad & Simple Mouse provide Left, Middle, Right, Scroll, and tap-to-click."),
             ("Slideshow + Laser", "Landscape presenter remote with big Next/Prev buttons, hold-to-shine LASER, hands-free Lock toggle, and Center reset. Reuses your Mouse by pointing calibration!"),
             ("Background / System Tray", "With 'Run in background' ON (default), closing Fastroller (or clicking 'Hide to Tray') keeps controllers, telemetry, rumble, and Laser running in the tray at ~0% CPU. Launch with '--tray' to start minimized. Right-click the tray icon -> Exit Fastroller to quit."),
+            ("UDP / TCP Transport", "Default is UDP (no head-of-line blocking on Wi-Fi; drops stale packets cleanly using sequence numbers). USB (ADB) automatically uses ultra-low-latency TCP over the cable. Live jitter (± ms) and active transport show right in the stats bar."),
             ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
             ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
         ])
@@ -1404,7 +1415,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.6.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.7.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1605,6 +1616,8 @@ class FastrollerGUI(tk.Tk):
                 self.var_laser_radius.set(float(sl.live_cfg.laser_radius))
                 self.var_laser_cursor.set(sl.live_cfg.laser_moves_cursor)
                 self.var_ptr_stab.set(float(sl.live_cfg.pointer_smoothing) * 100.0)
+            if hasattr(self, "var_transport"):
+                self.var_transport.set(sl.live_cfg.transport_mode.upper())
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1762,6 +1775,8 @@ class FastrollerGUI(tk.Tk):
             self.live_cfg.laser_radius = int(round(self.var_laser_radius.get()))
             self.live_cfg.laser_moves_cursor = self.var_laser_cursor.get()
             self.live_cfg.pointer_smoothing = float(self.var_ptr_stab.get()) / 100.0
+        if hasattr(self, "var_transport"):
+            self.live_cfg.transport_mode = self.var_transport.get().strip().lower() or "udp"
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -2041,6 +2056,8 @@ class FastrollerGUI(tk.Tk):
             )
 
             def on_state(mode_label: str, frame: fp.FrameData, hz: float) -> None:
+                if self._in_tray:
+                    return
                 lx, ly, rx, ry, lt, rt = fp.resolve_xbox_axes(frame, sl.live_cfg.swap_sticks)
                 btns = fp.resolve_xbox_buttons(frame)
                 with self._state_lock:
@@ -2173,10 +2190,21 @@ class FastrollerGUI(tk.Tk):
             self.lbl_steer_badge.config(text="STEER: ON", fg="#34d399")
         if hasattr(self, "lbl_tp_badge"):
             self.lbl_tp_badge.config(text=tp_txt, fg="#22d3ee" if tp_txt != "TP: --" else MUTED)
+        if hasattr(self, "lbl_net_badge"):
+            net = sl.live_cfg.active_transport
+            if net == "UDP":
+                self.lbl_net_badge.config(text="UDP", fg="#34d399")
+            elif net == "TCP (USB)":
+                self.lbl_net_badge.config(text="TCP (USB)", fg="#38bdf8")
+            elif net == "TCP":
+                self.lbl_net_badge.config(text="TCP", fg=AMBER)
+            else:
+                self.lbl_net_badge.config(text=f"{sl.live_cfg.transport_mode.upper()}: --", fg=MUTED)
         if hz > 0.1:
-            self.lbl_hz.config(text=f"{hz:5.1f} Hz  ({1000.0 / hz:4.1f} ms/pkt)")
+            jit = sl.live_cfg.jitter_ms
+            self.lbl_hz.config(text=f"{hz:5.1f} Hz ({1000.0 / hz:4.1f} ms ±{jit:3.1f})")
         else:
-            self.lbl_hz.config(text="0.0 Hz  (-- ms/pkt)")
+            self.lbl_hz.config(text="0.0 Hz  (-- ms  ±-- ms)")
         # Render ONLY the currently selected player slot's visualizer (zero extra draw cost for idle slots)
         self._draw_xbox_viz(axes, btns)
         self._draw_tel_strip()

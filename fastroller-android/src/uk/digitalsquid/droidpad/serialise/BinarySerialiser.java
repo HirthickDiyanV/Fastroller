@@ -47,6 +47,17 @@ public class BinarySerialiser implements LogTag {
 	}
 
 	public static final void writeBinary(DataOutputStream out, AnalogueData analogue, Layout layout) throws IOException {
+		final ByteBuffer buf = encodePacket(analogue, layout, 0);
+		final int totalBytes = buf.position();
+		out.write(buf.array(), 0, totalBytes);
+		out.flush();
+	}
+
+	/**
+	 * Encodes a binary DPAD packet into the ThreadLocal ByteBuffer (zero per-frame allocations).
+	 * When seq != 0 (UDP mode), stores wrap-safe uint32 sequence number in reserved bytes 40..43.
+	 */
+	public static final ByteBuffer encodePacket(AnalogueData analogue, Layout layout, int seq) {
 		int elems = 0;
 		boolean hasVolUp = false;
 		boolean hasVolDown = false;
@@ -64,7 +75,7 @@ public class BinarySerialiser implements LogTag {
 		}
 		final int totalBytes = HEADER_SIZE + elems * ITEM_SIZE;
 		final ByteBuffer buf = acquireBuffer(totalBytes);
-		writeHeader(buf, analogue, elems);
+		writeHeader(buf, analogue, elems, seq);
 		if (layout != null) {
 			for(Item item : layout) {
 				if (item.isSendable()) {
@@ -85,11 +96,10 @@ public class BinarySerialiser implements LogTag {
 				buf.putInt(Button.xboxTargetToExtraData3(layout.getVolumeDownXbox()));
 			}
 		}
-		out.write(buf.array(), 0, totalBytes);
-		out.flush();
+		return buf;
 	}
 	
-	private static final void writeHeader(ByteBuffer buf, AnalogueData analogue, int elems) {
+	private static final void writeHeader(ByteBuffer buf, AnalogueData analogue, int elems, int seq) {
 		final int flags = (analogue.hasAccelerometer() ? HEADER_FLAG_HAS_ACCEL : 0) |
 					(analogue.hasGyroscope() ? HEADER_FLAG_HAS_GYRO : 0);
 		
@@ -113,7 +123,11 @@ public class BinarySerialiser implements LogTag {
 		buf.putFloat(gyroY);
 		buf.putFloat(gyroZ);
 		buf.putFloat(gyroAcc);
-		buf.putFloat(0);
+		if (seq != 0) {
+			buf.putInt(seq);
+		} else {
+			buf.putFloat(0);
+		}
 		buf.putFloat(0);
 		buf.putFloat(0);
 	}

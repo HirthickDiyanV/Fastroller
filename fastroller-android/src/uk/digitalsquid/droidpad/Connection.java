@@ -22,10 +22,15 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.DataInputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketAddress;
 import java.net.SocketException;
+import java.nio.ByteBuffer;
 
 import uk.digitalsquid.droidpad.Connection.Progress;
 import uk.digitalsquid.droidpad.buttons.AnalogueData;
@@ -35,6 +40,7 @@ import uk.digitalsquid.droidpad.buttons.Slider;
 import uk.digitalsquid.droidpad.serialise.BinarySerialiser;
 import uk.digitalsquid.droidpad.serialise.ClassicSerialiser;
 import android.os.AsyncTask;
+import android.os.Process;
 import android.util.Log;
 
 public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implements LogTag {
@@ -59,6 +65,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	private boolean idling = true;
 	private volatile Socket activeSocket = null;
 	private volatile ServerSocket activeServerSocket = null;
+	private volatile DatagramSocket activeUdpSocket = null;
 	
 	private final byte[] cmdTmp = new byte[12];
 	
@@ -127,9 +134,13 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		try {
 			socket.setTcpNoDelay(true);
 			socket.setKeepAlive(true);
+			socket.setTrafficClass(0x10); // IPTOS_LOWDELAY
 		} catch (SocketException e) {
 			Log.w(TAG, "Failed to set socket options", e);
 		}
+		try {
+			Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY);
+		} catch (Throwable ignored) { }
 		
 		BufferedOutputStream bufferedOutput = null;
 		DataOutputStream dataOutput = null;
@@ -183,7 +194,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				}
 			}
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY>%s\n",
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP>%s\n",
 					info.spec.getModeString(), numRawDevs, numAxes, numButtons, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
@@ -198,21 +209,49 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		
 		// Begin looping
 		idling = false;
-				boolean sendBinary = false;
+		boolean sendBinary = false;
+		boolean wantUdp = false;
+		DatagramSocket udpSocket = null;
+		SocketAddress udpTarget = null;
+		DatagramPacket udpSendPkt = null;
+		DatagramPacket udpRecvPkt = null;
+		int udpSeq = 1;
+		final AnalogueData analogue = new AnalogueData(null, null, 0f, info.reverseX, info.reverseY);
 		final long intervalNs = Math.max(1000000L, (long)(info.interval * 1000000000L));
-		final long minIntervalNs = Math.min(intervalNs, 4000000L);
+		// Allow immediate button/touch events to fire down to 1 ms (1000 Hz burst ceiling)
+		final long minIntervalNs = Math.min(intervalNs, 1000000L);
 		long nextSendNs = System.nanoTime();
 		while(!isCancelled()) {
-			AnalogueData analogue = new AnalogueData(
+			analogue.update(
 					info.callbacks.getAccelerometerValues(),
 					info.callbacks.getGyroscopeValues(),
 					info.callbacks.getWorldRotation(),
 					info.reverseX, info.reverseY);
 			try {
 				final long sendStartNs = System.nanoTime();
+				// Check for PC UDP hello ("HI") once if UDP mode requested (opens NAT/firewall pinhole)
+				if (wantUdp && udpSocket != null && udpTarget == null) {
+					try {
+						udpSocket.receive(udpRecvPkt);
+						if (udpRecvPkt.getLength() >= 2) {
+							udpTarget = udpRecvPkt.getSocketAddress();
+							byte[] okBytes = new byte[] { 'O', 'K' };
+							udpSocket.send(new DatagramPacket(okBytes, 2, udpTarget));
+							Log.i(TAG, "UDP stream active -> " + udpTarget);
+						}
+					} catch (IOException ignored) { }
+				}
 				uk.digitalsquid.droidpad.buttons.Layout screenData = info.callbacks.getScreenData();
 				if(sendBinary) {
-					BinarySerialiser.writeBinary(dataOutput, analogue, screenData);
+					if (wantUdp && udpSocket != null && udpTarget != null) {
+						ByteBuffer buf = BinarySerialiser.encodePacket(analogue, screenData, udpSeq++);
+						if (udpSeq == 0) udpSeq = 1;
+						udpSendPkt.setData(buf.array(), 0, buf.position());
+						udpSendPkt.setSocketAddress(udpTarget);
+						udpSocket.send(udpSendPkt);
+					} else {
+						BinarySerialiser.writeBinary(dataOutput, analogue, screenData);
+					}
 				} else {
 					bufferedOutput.write(ClassicSerialiser.formatLine(analogue, screenData).getBytes());
 					bufferedOutput.flush();
@@ -270,6 +309,27 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 							return false;
 						} else if (st.startsWith("<BINARY>")) {
 							sendBinary = true;
+							if (st.contains("<UDP>") && udpSocket == null) {
+								try {
+									udpSocket = new DatagramSocket(null);
+									udpSocket.setReuseAddress(true);
+									udpSocket.bind(new InetSocketAddress(info.port));
+									udpSocket.setTrafficClass(0x10);
+									udpSocket.setSoTimeout(1);
+									activeUdpSocket = udpSocket;
+									udpSendPkt = new DatagramPacket(new byte[52 + 16 * 16], 0);
+									udpRecvPkt = new DatagramPacket(new byte[16], 16);
+									wantUdp = true;
+									Log.i(TAG, "UDP socket bound on port " + info.port + ", waiting for PC hello");
+								} catch (IOException ue) {
+									Log.w(TAG, "UDP bind failed, staying on TCP", ue);
+									if (udpSocket != null) {
+										udpSocket.close();
+										udpSocket = null;
+									}
+									activeUdpSocket = null;
+								}
+							}
 						}
 					}
 				}
@@ -283,6 +343,10 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				
 			} catch (IOException e) {
 				Log.w(TAG, "Lost connection with computer", e);
+				if (udpSocket != null) {
+					udpSocket.close();
+					activeUdpSocket = null;
+				}
 				closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 				publishProgress(new Progress(STATE_CONNECTION_LOST, ""));
 				return true; // true means we want another connection
@@ -299,6 +363,10 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			publishProgress(new Progress(STATE_WAITING, ""));
 		} catch(IOException e) {
 			Log.w(TAG, "Failed to send stop message to server", e);
+		}
+		if (udpSocket != null) {
+			udpSocket.close();
+			activeUdpSocket = null;
 		}
 		closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 		
@@ -388,6 +456,13 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	 */
 	public void forceClose() {
 		this.cancel(true);
+		try {
+			DatagramSocket us = activeUdpSocket;
+			if (us != null) {
+				us.close();
+				activeUdpSocket = null;
+			}
+		} catch (Exception ignored) { }
 		try {
 			Socket s = activeSocket;
 			if (s != null) s.close();

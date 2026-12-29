@@ -59,6 +59,21 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1b. Ultra-Low-Latency Engine & UDP/TCP Transport (Default UDP) (v3.7.0)
+
+- **Default `UDP` Transport + `TCP` Switch (`Connection.java`, `BinarySerialiser.java`, `fastroller_pc.py`, `fastroller_gui.py`):**
+  - **Firewall-friendly UDP pinhole handshake:** Phone binds `DatagramSocket(port)` (same port `3141`), PC sends `b"HI"` over UDP after `<BINARY><UDP>` → phone replies `b"OK"` and streams fixed-size binary `DPAD` frames over pure UDP (zero head-of-line blocking on Wi-Fi!). TCP stays open solely for `<STOP>`, rumble, F1 25 telemetry, and haptic config.
+  - **Wrap-safe stale-packet drop:** Writes a `uint32` sequence number in `DPAD` header reserved bytes `40..43` so late/out-of-order Wi-Fi datagrams are discarded immediately.
+  - **USB (ADB) auto-compatibility:** Because `adb forward` is TCP-only, connecting over USB automatically uses ultra-low-latency TCP (`TCP (USB)` badge), while Wi-Fi defaults to **`UDP`**.
+  - Added **`Proto: [UDP ▼]`** dropdown (`UDP` / `TCP`, persisted per slot in `settings.json`), live transport badge (**`UDP`** / **`TCP (USB)`** / **`TCP`**), and live inter-arrival jitter readout (**`±X.X ms`**).
+- **Quick Wins (Zero Stutter + Faster Response):**
+  - **Android:** Lowered immediate touch/button send floor `minIntervalNs` from `4 ms` → **`1 ms`**, raised connection thread to **`THREAD_PRIORITY_URGENT_DISPLAY`**, set **`IPTOS_LOWDELAY` (`0x10`)** on both TCP & UDP sockets, and reused a single **`AnalogueData`** instance (zero per-frame GC allocation).
+  - **PC / Windows:** Enabled **`winmm.timeBeginPeriod(1)`** (`1 ms` Windows scheduler tick vs. default `15.6 ms`) + **`ABOVE_NORMAL_PRIORITY_CLASS`**, set **`IPTOS_LOWDELAY` (`0x10`)**, throttled GUI `on_state()` updates to `60 Hz`, and skipped `on_state()` completely while hidden in the system tray.
+- **Release artifacts (`Fastroller/releases/v3.7.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`984,741` bytes, SHA-256 `0C08A9B1F1729521A3880C89F152F13A8FB9C83D3D317EB44F8189DA7600D87D`, `uk.digitalsquid.fastroller`, `versionCode=236`, `3.7.0-fastroller`)
+  - `Fastroller.exe` (`15,712,141` bytes, SHA-256 `4F7F6683D3E08660AEAAE93BAE5C27A72402A0E7D0A88864673824A1E0369571`)
+  - `Fastroller-Setup.exe` (`22,092,607` bytes, SHA-256 `41667CB34E059F76272452BD7D98503C203224DFC0830C30F36CD16BFC5056F4`)
+
 ## 1a. Background Mode & Native Windows System Tray (v3.6.0)
 
 - **Zero-dependency Win32 System Tray (`WinSystemTray` in `fastroller_gui.py`):**
