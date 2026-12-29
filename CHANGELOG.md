@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 0v. Pointing Mouse Calibration Wizard & Fixed Yaw/Pitch Polarity (v3.4.0)
+
+- **Fixed Left/Right & Up/Down in Pointing Mouse (`MODE_ABSMOUSE`)** (`fastroller_pc.py`):
+  - Extracted raw integrated `raw_yaw` (`gzn`) and gimbal-free gravity `raw_pitch` (`atan2(ay, sqrt(ax² + az²))`) straight from the binary `DPAD` header (zero protocol break; APK stays compatible at `v3.3.3`).
+  - Default mapping now sends Left→Left, Right→Right, Up→Up, Down→Down with smooth EMA filtering (`alpha=0.35`) and responsive scroll (`1400`).
+- **Full-Screen 2-Corner Pointer Calibration Wizard** (`fastroller_gui.py`):
+  - Click **`Calibrate Pointer`** next to **`Re-center`** to point at **Top-Left** → **Bottom-Right** corner targets (capture with phone **`Left`** button, **`SPACE`**, **`ENTER`**, or button click).
+  - Automatically adapts to **any** screen resolution, aspect ratio, multi-monitor setup, sitting distance, or phone orientation — saved per player slot in `settings.json`.
+- **Release artifacts (`Fastroller/releases/v3.4.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.exe` (`15,672,805` bytes, SHA-256 `54EBAD37C2ED8429DEDEB9B5BED5A86E1D7B77CD8C8092F0C1FC5C7950804D66`).
+  - `Fastroller-Setup.exe` (`22,049,192` bytes, SHA-256 `3E7CCF5E2CEC67841D3615259FFDE3F10BAC8729FC886839C63F8826E72E398D`).
+  - `Fastroller.apk` (unchanged from `v3.3.3`, `980,645` bytes, SHA-256 `9F6A616875FDE240E1DBDFD1E016568BF0CC0F2D61D5CD784E9CB783397ACC14`).
+
 ## 0u. Instant `<DS4>` Handshake — Zero Xbox Flash on PS5 Layout (v3.3.3)
 
 - **Android handshake (`Connection.java`)**: sends `<DS4>` in the initial `<MODE>...<SUPPORTSBINARY><DS4>\n` line whenever opening a PlayStation / `TouchPanel` Joystick layout.

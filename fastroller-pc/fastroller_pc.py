@@ -275,6 +275,8 @@ class FrameData:
     contains_accel: bool = False
     contains_gyro: bool = False
     gyro_raw: float = 0.0
+    raw_yaw: float = 0.0                                   # raw integrated yaw (radians, left=+, right=-)
+    raw_pitch: float = 0.0                                 # raw gravity pitch (radians, up/down gimbal-free)
     reset: bool = False
     stopped: bool = False
 
@@ -304,6 +306,16 @@ class LiveConfig:
     telemetry_port: int = 20777
     telemetry_haptics: bool = True
     test_telemetry_start: float = 0.0
+    # Absolute pointing mouse calibration (2-corner Top-Left -> Bottom-Right in radians)
+    pointer_calibrated: bool = False
+    pointer_yaw_tl: float = 0.40
+    pointer_pitch_tl: float = 0.30
+    pointer_yaw_br: float = -0.40
+    pointer_pitch_br: float = -0.30
+    pointer_smoothing: float = 0.35
+    pointer_live_yaw: float = 0.0
+    pointer_live_pitch: float = 0.0
+    pointer_live_btn: bool = False
 
 
 @dataclass
@@ -659,10 +671,13 @@ def decode_binary_packet(
         x, y = accel_to_axes(ax, ay, az, tilt_angle, gamma_norm, deadzone)
         frame.axes.extend((x, y))
         frame.contains_accel = True
+        # Gimbal-free gravity pitch angle (radians) for accurate vertical pointing mouse
+        frame.raw_pitch = math.atan2(ay, math.sqrt(ax * ax + az * az))
     if has_gyro:
         half_rad = math.radians(rot_angle if rot_angle > 0 else 90.0) / 2.0
         g_val = gzn if has_accel else gz
         frame.gyro_raw = g_val
+        frame.raw_yaw = g_val
         frame.axes.append(clamp(g_val / half_rad))
         frame.contains_gyro = True
 
@@ -1214,6 +1229,26 @@ def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3
 # ---------------------------------------------------------------------------
 # Main session loop
 # ---------------------------------------------------------------------------
+def map_pointer_to_abs(yaw: float, pitch: float, cfg: LiveConfig, yaw_offset: float = 0.0) -> Tuple[int, int]:
+    """
+    Map raw (yaw, pitch) radians to Win32 virtual-desktop coordinates (0..65535, 0..65535)
+    using 2-corner Top-Left -> Bottom-Right calibration. Automatically handles left/right
+    and up/down polarity, monitor aspect ratio, resolution, and sitting distance.
+    """
+    dy = cfg.pointer_yaw_br - cfg.pointer_yaw_tl
+    dp = cfg.pointer_pitch_br - cfg.pointer_pitch_tl
+    if abs(dy) < 0.01:
+        dy = -0.80
+    if abs(dp) < 0.01:
+        dp = -0.60
+    u = ((yaw - yaw_offset) - cfg.pointer_yaw_tl) / dy
+    v = (pitch - cfg.pointer_pitch_tl) / dp
+    return (
+        int(clamp(u, 0.0, 1.0) * 65535.0),
+        int(clamp(v, 0.0, 1.0) * 65535.0),
+    )
+
+
 def apply_steering_override(
     frame: FrameData,
     cfg: LiveConfig,
@@ -1347,7 +1382,7 @@ def run_session(
             xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
 
     prev_frame = FrameData()
-    touch_smooth: deque[Tuple[float, float]] = deque(maxlen=2)
+    smooth_abs: Optional[Tuple[float, float]] = None
     gyro_x_offset = 0.0
     gyro_js_zero = 0.0
     tilt_js_zero = (0.0, 0.0)
@@ -1525,26 +1560,34 @@ def run_session(
                 if on_state is not None:
                     on_state(mode_label, frame, current_hz)
             elif mode_type == MODE_ABSMOUSE:
-                raw_x = raw_y = 0.0
-                if frame.contains_accel and frame.contains_gyro and len(frame.axes) >= 3:
-                    raw_x = frame.axes[2]
-                    if frame.reset or cfg.recenter_requested:
-                        gyro_x_offset = raw_x
-                        cfg.recenter_requested = False
-                    raw_y = -frame.axes[1]
-                elif len(frame.axes) >= 2:
-                    raw_x, raw_y = frame.axes[0], -frame.axes[1]
-                touch_smooth.append((raw_x - gyro_x_offset, raw_y))
-                sx = sum(p[0] for p in touch_smooth) / len(touch_smooth)
-                sy = sum(p[1] for p in touch_smooth) / len(touch_smooth)
-                abs_x = int((sx + 1.0) * 32767.5)
-                abs_y = int((-sy + 1.0) * 32767.5)
-                wheel = 0
-                if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
-                    wheel = int(frame.touchpad[0] / 6000) - int(prev_frame.touchpad[0] / 6000)
+                raw_yaw = frame.raw_yaw if frame.contains_gyro else (frame.axes[0] if len(frame.axes) > 0 else 0.0)
+                raw_pitch = frame.raw_pitch if frame.contains_accel else (frame.axes[1] if len(frame.axes) > 1 else 0.0)
+                cfg.pointer_live_yaw = raw_yaw
+                cfg.pointer_live_pitch = raw_pitch
                 bl = frame.buttons[0] if len(frame.buttons) > 0 else False
                 bm = frame.buttons[1] if len(frame.buttons) > 1 else False
                 br = frame.buttons[2] if len(frame.buttons) > 2 else False
+                cfg.pointer_live_btn = bl
+
+                if frame.reset or cfg.recenter_requested:
+                    mid_yaw = (cfg.pointer_yaw_tl + cfg.pointer_yaw_br) * 0.5
+                    gyro_x_offset = raw_yaw - mid_yaw
+                    cfg.recenter_requested = False
+
+                tx, ty = map_pointer_to_abs(raw_yaw, raw_pitch, cfg, yaw_offset=gyro_x_offset)
+                alpha = max(0.08, min(1.0, float(cfg.pointer_smoothing)))
+                if smooth_abs is None:
+                    smooth_abs = (float(tx), float(ty))
+                else:
+                    smooth_abs = (
+                        smooth_abs[0] + alpha * (tx - smooth_abs[0]),
+                        smooth_abs[1] + alpha * (ty - smooth_abs[1]),
+                    )
+                abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
+                abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))
+                wheel = 0
+                if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
+                    wheel = int(frame.touchpad[0] / 1400) - int(prev_frame.touchpad[0] / 1400)
                 winio.send_abs_mouse(abs_x, abs_y, bl, bm, br, wheel)
                 if on_state is not None:
                     on_state(mode_label, frame, current_hz)

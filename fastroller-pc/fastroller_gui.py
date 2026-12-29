@@ -13,6 +13,7 @@ import argparse
 from collections import deque
 from dataclasses import dataclass, field
 import json
+import math
 import os
 import sys
 import threading
@@ -267,6 +268,12 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             haptic_upshift=float(src.get("haptic_upshift", saved.get("haptic_upshift", 0.82) if sid == 1 else 0.82)),
             haptic_curb=float(src.get("haptic_curb", saved.get("haptic_curb", 0.51) if sid == 1 else 0.51)),
             haptic_offtrack=float(src.get("haptic_offtrack", saved.get("haptic_offtrack", 0.73) if sid == 1 else 0.73)),
+            pointer_calibrated=bool(src.get("pointer_calibrated", False)),
+            pointer_yaw_tl=float(src.get("pointer_yaw_tl", 0.40)),
+            pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
+            pointer_yaw_br=float(src.get("pointer_yaw_br", -0.40)),
+            pointer_pitch_br=float(src.get("pointer_pitch_br", -0.30)),
+            pointer_smoothing=float(src.get("pointer_smoothing", 0.35)),
             telemetry_enabled=bool(saved.get("telemetry_enabled", True)),
             telemetry_port=int(saved.get("telemetry_port", 20777)),
             telemetry_haptics=bool(saved.get("telemetry_haptics", True)),
@@ -310,6 +317,12 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "haptic_upshift": round(c.haptic_upshift, 3),
             "haptic_curb": round(c.haptic_curb, 3),
             "haptic_offtrack": round(c.haptic_offtrack, 3),
+            "pointer_calibrated": bool(c.pointer_calibrated),
+            "pointer_yaw_tl": round(c.pointer_yaw_tl, 5),
+            "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
+            "pointer_yaw_br": round(c.pointer_yaw_br, 5),
+            "pointer_pitch_br": round(c.pointer_pitch_br, 5),
+            "pointer_smoothing": round(c.pointer_smoothing, 3),
         }
     return out
 
@@ -621,7 +634,10 @@ class FastrollerGUI(tk.Tk):
         add_tip(self.btn_disconnect, "Stops reading from the phone and resets the virtual Xbox 360 controller to neutral.")
         btn_rec = tk.Button(btn_row, text="Re-center", bg=AMBER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=6, cursor="hand2", command=self._recenter)
         btn_rec.pack(side="right")
-        add_tip(btn_rec, "Sets your phone's current angle as straight-ahead (zeroes both Gyro and Tilt steering).")
+        add_tip(btn_rec, "Sets your phone's current angle as straight-ahead (zeroes both Gyro and Tilt steering, or centers pointing mouse).")
+        btn_cal = tk.Button(btn_row, text="Calibrate Pointer", bg=PURPLE, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=6, cursor="hand2", command=self._open_pointer_calibration)
+        btn_cal.pack(side="right", padx=(0, 6))
+        add_tip(btn_cal, "2-corner calibration (Top-Left -> Bottom-Right) for Pointing Mouse mode. Automatically fixes direction, aspect ratio, and ANY screen resolution.")
 
         self.lbl_adb = tk.Label(conn_card, text="ADB: checking...", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w", justify="left")
         self.lbl_adb.pack(fill="x", pady=(6, 0))
@@ -835,7 +851,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.3.3", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.4.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1213,6 +1229,132 @@ class FastrollerGUI(tk.Tk):
 
     def _recenter(self) -> None:
         self.live_cfg.recenter_requested = True
+
+    def _open_pointer_calibration(self) -> None:
+        """Full-screen 2-corner (Top-Left -> Bottom-Right) calibration wizard for AbsMouse pointing."""
+        cfg = self.live_cfg
+        ov = tk.Toplevel(self)
+        ov.title("Fastroller Pointer Calibration")
+        ov.configure(bg="#020617")
+        ov.attributes("-topmost", True)
+        ov.attributes("-fullscreen", True)
+        ov.attributes("-alpha", 0.94)
+        ov.focus_force()
+
+        sw = ov.winfo_screenwidth()
+        sh = ov.winfo_screenheight()
+        canvas = tk.Canvas(ov, bg="#020617", highlightthickness=0, width=sw, height=sh)
+        canvas.pack(fill="both", expand=True)
+
+        state = {
+            "step": 0,  # 0 = Top-Left, 1 = Bottom-Right
+            "yaw_tl": cfg.pointer_yaw_tl,
+            "pitch_tl": cfg.pointer_pitch_tl,
+            "prev_btn": cfg.pointer_live_btn,
+            "alive": True,
+        }
+
+        def draw_target() -> None:
+            canvas.delete("all")
+            if state["step"] == 0:
+                tx, ty = 28, 28
+                title = "STEP 1 OF 2  —  Point your phone at the TOP-LEFT corner target"
+            else:
+                tx, ty = sw - 28, sh - 28
+                title = "STEP 2 OF 2  —  Point your phone at the BOTTOM-RIGHT corner target"
+            # Glowing crosshair reticle
+            canvas.create_oval(tx - 24, ty - 24, tx + 24, ty + 24, outline="#22d3ee", width=3)
+            canvas.create_oval(tx - 8, ty - 8, tx + 8, ty + 8, fill="#22d3ee", outline="")
+            canvas.create_line(tx - 38, ty, tx + 38, ty, fill="#22d3ee", width=2)
+            canvas.create_line(tx, ty - 38, tx, ty + 38, fill="#22d3ee", width=2)
+
+            # Center instruction card
+            cx, cy = sw // 2, sh // 2
+            canvas.create_rectangle(cx - 320, cy - 110, cx + 320, cy + 110, fill="#0f172a", outline="#334155", width=2)
+            canvas.create_text(cx, cy - 68, text=title, fill="#ffffff", font=("Segoe UI", 14, "bold"))
+            canvas.create_text(cx, cy - 28, text="Tap 'Left' button on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
+            canvas.create_text(
+                cx, cy + 10,
+                text=f"Screen: {sw}×{sh}   |   Live Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   Pitch: {math.degrees(cfg.pointer_live_pitch):+6.1f}°",
+                fill="#34d399", font=("Consolas", 11, "bold"),
+            )
+            cal_txt = "Status: Calibrated ✓" if cfg.pointer_calibrated else "Status: Using defaults (not calibrated yet)"
+            canvas.create_text(cx, cy + 40, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
+
+        def close_ov(_e=None) -> None:
+            state["alive"] = False
+            try:
+                ov.destroy()
+            except Exception:
+                pass
+
+        def reset_defaults() -> None:
+            cfg.pointer_calibrated = False
+            cfg.pointer_yaw_tl, cfg.pointer_pitch_tl = 0.40, 0.30
+            cfg.pointer_yaw_br, cfg.pointer_pitch_br = -0.40, -0.30
+            self._schedule_save()
+            close_ov()
+            messagebox.showinfo("Pointer Reset", "Reset pointing mouse calibration to natural defaults.")
+
+        def capture(_e=None) -> None:
+            if not state["alive"]:
+                return
+            if state["step"] == 0:
+                state["yaw_tl"] = float(cfg.pointer_live_yaw)
+                state["pitch_tl"] = float(cfg.pointer_live_pitch)
+                state["step"] = 1
+                draw_target()
+            else:
+                y_br = float(cfg.pointer_live_yaw)
+                p_br = float(cfg.pointer_live_pitch)
+                if abs(y_br - state["yaw_tl"]) < 0.04 or abs(p_br - state["pitch_tl"]) < 0.04:
+                    messagebox.showwarning(
+                        "Angles Too Close",
+                        "Make sure your phone is connected in 'Mouse -> Pointing' mode and move noticeably between the two corners before capturing.",
+                        parent=ov,
+                    )
+                    state["step"] = 0
+                    draw_target()
+                    return
+                cfg.pointer_yaw_tl = state["yaw_tl"]
+                cfg.pointer_pitch_tl = state["pitch_tl"]
+                cfg.pointer_yaw_br = y_br
+                cfg.pointer_pitch_br = p_br
+                cfg.pointer_calibrated = True
+                self._schedule_save()
+                close_ov()
+                messagebox.showinfo(
+                    "Pointer Calibrated!",
+                    f"Saved calibration for {sw}×{sh}:\n"
+                    f"  Top-Left:     yaw={math.degrees(cfg.pointer_yaw_tl):+.1f}°, pitch={math.degrees(cfg.pointer_pitch_tl):+.1f}°\n"
+                    f"  Bottom-Right: yaw={math.degrees(cfg.pointer_yaw_br):+.1f}°, pitch={math.degrees(cfg.pointer_pitch_br):+.1f}°",
+                )
+
+        # Floating buttons in center card
+        bf = tk.Frame(ov, bg="#0f172a")
+        bf.place(relx=0.5, rely=0.5, y=72, anchor="center")
+        tk.Button(bf, text="Capture Corner (SPACE)", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=4, command=capture).pack(side="left", padx=6)
+        tk.Button(bf, text="Reset Defaults", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10), padx=12, pady=4, command=reset_defaults).pack(side="left", padx=6)
+        tk.Button(bf, text="Cancel (ESC)", bg=RED, fg=FG, relief="flat", font=("Segoe UI", 10), padx=12, pady=4, command=close_ov).pack(side="left", padx=6)
+
+        ov.bind("<space>", capture)
+        ov.bind("<Return>", capture)
+        ov.bind("<Escape>", close_ov)
+        ov.protocol("WM_DELETE_WINDOW", close_ov)
+
+        def poll() -> None:
+            if not state["alive"]:
+                return
+            btn_now = bool(cfg.pointer_live_btn)
+            if btn_now and not state["prev_btn"]:
+                capture()
+                if not state["alive"]:
+                    return
+            state["prev_btn"] = btn_now
+            draw_target()
+            ov.after(50, poll)
+
+        poll()
 
     def _adb_poll_loop(self) -> None:
         while not self._closing:
