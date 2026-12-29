@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2s. Anti-Aliased SDF Joystick/Button Sprites & Smooth Hover Polish (v4.3.4)
+
+- **PC UI (`fastroller_gui.py` — +4 KB, zero extra dependencies):**
+  - **Razor-smooth anti-aliased circles:** Pure-Python SDF RGBA PNG generators (`_render_aa_stick_well`, `_render_aa_knob`, `_render_aa_circle_btn` via built-in `zlib` + `struct` + `math`, cached as `tk.PhotoImage`) eliminate Tkinter/Win32 GDI's jagged `create_oval()` edges on both joystick wells (with subtle crosshairs + deadzone ring), thumb knobs (with subtle brighten while moving!), and all 15 round button indicators.
+  - **Subtle 110 ms hover animations:** Recursive `_install_hover_polish()` smoothly lifts button backgrounds on `<Enter>` and eases back on `<Leave>` (tracks active `P1–P4` color changes cleanly, 0% CPU once settled!), plus subtle border brighten on Community Layout cards.
+- **Verified:** All SDF sprites generated in **17.0 ms total** once (`well=2.5 KB`, `knob=408 B`, `btn=292 B`).
+- **Version Bump (`v4.3.4`):** PC `4.3.4`, Android `versionCode=257` / `4.3.4-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.3.4/` & root):**
+  - `Fastroller.exe` (`15,775,034` bytes, SHA-256 `B60129D6BC57C845DD964C20414676E7F504E9383B3146E8D886545601155F17`)
+  - `Fastroller-Setup.exe` (`22,171,706` bytes, SHA-256 `15FE9555DEE59F776E9C73D7353061CB1FC4983D12A5D6544A3A95A50344BE3D`)
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `8FCE000E80F4A42ACD71CFD2F4A2D5988E9F74E78A1CFA7521BD2980ABC9FE64`, `versionCode=257`, `4.3.4-fastroller`)
+
 ## 2r. Soft Dark Neutral PC Theme & Refined Joystick Polish (v4.3.3)
 
 - **PC UI (`fastroller_gui.py`):**

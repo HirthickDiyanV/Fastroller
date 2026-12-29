@@ -10,6 +10,7 @@ Fastroller PC Desktop App
 from __future__ import annotations
 
 import argparse
+import base64
 from collections import deque
 from dataclasses import dataclass, field
 import hashlib
@@ -18,6 +19,7 @@ import math
 import os
 import queue
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -29,6 +31,7 @@ from typing import Dict, List, Optional, Tuple
 import urllib.request
 import webbrowser
 from xml.sax.saxutils import escape as xml_escape
+import zlib
 
 import community_client as cc
 import fastroller_pc as fp
@@ -87,6 +90,159 @@ AMBER = "#c48b2d"
 RED = "#c94a4a"
 TEAL = "#2b8a82"
 PURPLE = "#6f60a8"
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python SDF Anti-Aliased PNG Sprites + Smooth Hover Polish (0 extra deps)
+# ---------------------------------------------------------------------------
+def _hex_to_rgb(h: str) -> Tuple[int, int, int]:
+    s = str(h or "#222226").lstrip("#")
+    if len(s) != 6:
+        return (34, 34, 38)
+    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+
+
+def _rgb_to_hex(rgb: Tuple[int, int, int]) -> str:
+    return f"#{max(0, min(255, rgb[0])):02x}{max(0, min(255, rgb[1])):02x}{max(0, min(255, rgb[2])):02x}"
+
+
+def _blend_hex(a: str, b: str, t: float) -> str:
+    t = max(0.0, min(1.0, t))
+    ra, ga, ba = _hex_to_rgb(a)
+    rb, gb, bb = _hex_to_rgb(b)
+    return _rgb_to_hex((
+        int(round(ra + (rb - ra) * t)),
+        int(round(ga + (gb - ga) * t)),
+        int(round(ba + (bb - ba) * t)),
+    ))
+
+
+def _png_chunk(tag: bytes, data: bytes) -> bytes:
+    return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+
+def _encode_rgba_png(w: int, h: int, rgba: bytearray) -> bytes:
+    raw = bytearray()
+    stride = w * 4
+    for y in range(h):
+        raw.append(0)
+        raw.extend(rgba[y * stride : (y + 1) * stride])
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + _png_chunk(b"IEND", b"")
+
+
+def _cov(dist: float) -> float:
+    # Smooth 1.15px anti-aliased edge coverage from signed distance
+    return max(0.0, min(1.0, 0.5 - dist / 1.15))
+
+
+def _render_aa_stick_well(r: int) -> bytes:
+    size = r * 2 + 6
+    cx = cy = (size - 1) * 0.5
+    fill = _hex_to_rgb("#141418")
+    rim = _hex_to_rgb("#43434e")
+    cross = _hex_to_rgb("#232329")
+    dz_col = _hex_to_rgb("#2a2a33")
+    dz_r = max(6.0, r * 0.16)
+    buf = bytearray(size * size * 4)
+    idx = 0
+    for y in range(size):
+        dy = y - cy
+        for x in range(size):
+            dx = x - cx
+            d = math.hypot(dx, dy)
+            outer_a = _cov(d - r)
+            if outer_a > 0.0:
+                cr, cg, cb = fill
+                # Subtle crosshairs inside well
+                if abs(dx) < 0.7 or abs(dy) < 0.7:
+                    ca = 0.75 * max(_cov(abs(dx) - 0.5), _cov(abs(dy) - 0.5)) * _cov(d - (r - 2.0))
+                    if ca > 0.0:
+                        cr = int(cr + (cross[0] - cr) * ca)
+                        cg = int(cg + (cross[1] - cg) * ca)
+                        cb = int(cb + (cross[2] - cb) * ca)
+                # Subtle inner deadzone ring
+                dz_a = _cov(abs(d - dz_r) - 0.6)
+                if dz_a > 0.0:
+                    cr = int(cr + (dz_col[0] - cr) * dz_a)
+                    cg = int(cg + (dz_col[1] - cg) * dz_a)
+                    cb = int(cb + (dz_col[2] - cb) * dz_a)
+                # Crisp anti-aliased outer rim (2px ring)
+                rim_a = _cov(abs(d - (r - 1.0)) - 1.0)
+                if rim_a > 0.0:
+                    cr = int(cr + (rim[0] - cr) * rim_a)
+                    cg = int(cg + (rim[1] - cg) * rim_a)
+                    cb = int(cb + (rim[2] - cb) * rim_a)
+                buf[idx] = cr
+                buf[idx + 1] = cg
+                buf[idx + 2] = cb
+                buf[idx + 3] = int(round(outer_a * 255))
+            idx += 4
+    return _encode_rgba_png(size, size, buf)
+
+
+def _render_aa_knob(r: int, active: bool) -> bytes:
+    size = r * 2 + 6
+    cx = cy = (size - 1) * 0.5
+    fill = _hex_to_rgb("#e8e8ee" if active else "#d4d4d8")
+    rim = _hex_to_rgb("#a1a1aa" if active else "#71717a")
+    dimple = _hex_to_rgb("#c4c4cc" if active else "#b4b4bc")
+    dim_r = max(3.5, r * 0.42)
+    buf = bytearray(size * size * 4)
+    idx = 0
+    for y in range(size):
+        dy = y - cy
+        for x in range(size):
+            dx = x - cx
+            d = math.hypot(dx, dy)
+            outer_a = _cov(d - r)
+            if outer_a > 0.0:
+                cr, cg, cb = fill
+                dim_a = _cov(d - dim_r)
+                if dim_a > 0.0:
+                    cr = int(cr + (dimple[0] - cr) * dim_a)
+                    cg = int(cg + (dimple[1] - cg) * dim_a)
+                    cb = int(cb + (dimple[2] - cb) * dim_a)
+                rim_a = _cov(abs(d - (r - 0.9)) - 0.9)
+                if rim_a > 0.0:
+                    cr = int(cr + (rim[0] - cr) * rim_a)
+                    cg = int(cg + (rim[1] - cg) * rim_a)
+                    cb = int(cb + (rim[2] - cb) * rim_a)
+                buf[idx] = cr
+                buf[idx + 1] = cg
+                buf[idx + 2] = cb
+                buf[idx + 3] = int(round(outer_a * 255))
+            idx += 4
+    return _encode_rgba_png(size, size, buf)
+
+
+def _render_aa_circle_btn(diameter: int, fill_hex: str, outline_hex: str) -> bytes:
+    size = diameter + 4
+    r = diameter * 0.5
+    cx = cy = (size - 1) * 0.5
+    fill = _hex_to_rgb(fill_hex)
+    rim = _hex_to_rgb(outline_hex)
+    buf = bytearray(size * size * 4)
+    idx = 0
+    for y in range(size):
+        dy = y - cy
+        for x in range(size):
+            dx = x - cx
+            d = math.hypot(dx, dy)
+            outer_a = _cov(d - r)
+            if outer_a > 0.0:
+                cr, cg, cb = fill
+                rim_a = _cov(abs(d - (r - 0.95)) - 0.95)
+                if rim_a > 0.0:
+                    cr = int(cr + (rim[0] - cr) * rim_a)
+                    cg = int(cg + (rim[1] - cg) * rim_a)
+                    cb = int(cb + (rim[2] - cb) * rim_a)
+                buf[idx] = cr
+                buf[idx + 1] = cg
+                buf[idx + 2] = cb
+                buf[idx + 3] = int(round(outer_a * 255))
+            idx += 4
+    return _encode_rgba_png(size, size, buf)
 
 
 def _app_data_dir() -> str:
@@ -1012,8 +1168,10 @@ class FastrollerGUI(tk.Tk):
         os.makedirs(LAYOUTS_ROOT, exist_ok=True)
         os.makedirs(os.path.join(LAYOUTS_ROOT, "default"), exist_ok=True)
 
+        self._aa_sprites: Dict[tuple, tk.PhotoImage] = {}
         self._configure_styles()
         self._build_ui()
+        self._install_hover_polish(self)
         self._ui_ready = True
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -1661,6 +1819,8 @@ class FastrollerGUI(tk.Tk):
         for row in self._comm_rows:
             card = tk.Frame(self.comm_inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
             card.pack(fill="x", padx=4, pady=4)
+            self._attach_card_hover(card)
+            self._install_hover_polish(card)
             pv = tk.Canvas(card, width=160, height=92, bg="#101013", highlightthickness=0)
             pv.pack(side="left", padx=(0, 12))
             payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
@@ -2849,21 +3009,113 @@ class FastrollerGUI(tk.Tk):
         for i, lbl in enumerate(labels):
             active = i < len(btns) and btns[i]
             x0 = sx + i * (bw + gap)
-            c.create_oval(x0, sy, x0 + bw, sy + bw, fill=colors[i] if active else "#1a1a1a", outline=colors[i] if active else "#52525b", width=2)
+            fcol = colors[i] if active else "#1a1a1f"
+            ocol = colors[i] if active else "#43434e"
+            spr = self._get_aa_btn_sprite(bw, fcol, ocol)
+            c.create_image(x0 + bw / 2, sy + bw / 2, image=spr)
             c.create_text(x0 + bw / 2, sy + bw / 2, text=lbl, fill="#101013" if active else MUTED, font=("Segoe UI", 8, "bold"))
 
+    def _get_aa_well_sprite(self, r: int) -> tk.PhotoImage:
+        key = ("well", int(r))
+        img = self._aa_sprites.get(key)
+        if img is None:
+            png = _render_aa_stick_well(int(r))
+            img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
+            self._aa_sprites[key] = img
+        return img
+
+    def _get_aa_knob_sprite(self, r: int, active: bool) -> tk.PhotoImage:
+        key = ("knob", int(r), bool(active))
+        img = self._aa_sprites.get(key)
+        if img is None:
+            png = _render_aa_knob(int(r), bool(active))
+            img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
+            self._aa_sprites[key] = img
+        return img
+
+    def _get_aa_btn_sprite(self, diameter: int, fill_hex: str, outline_hex: str) -> tk.PhotoImage:
+        key = ("btn", int(diameter), fill_hex, outline_hex)
+        img = self._aa_sprites.get(key)
+        if img is None:
+            png = _render_aa_circle_btn(int(diameter), fill_hex, outline_hex)
+            img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
+            self._aa_sprites[key] = img
+        return img
+
+    def _attach_button_hover(self, btn: tk.Button) -> None:
+        if getattr(btn, "_hover_bound", False):
+            return
+        btn._hover_bound = True  # type: ignore[attr-defined]
+        btn._hover_job = None    # type: ignore[attr-defined]
+        btn._hover_base = str(btn.cget("bg"))  # type: ignore[attr-defined]
+        btn._hover_t = 0.0       # type: ignore[attr-defined]
+
+        def step_anim(target_t: float) -> None:
+            job = getattr(btn, "_hover_job", None)
+            if job is not None:
+                try:
+                    btn.after_cancel(job)
+                except Exception:
+                    pass
+                btn._hover_job = None  # type: ignore[attr-defined]
+
+            def tick() -> None:
+                if not btn.winfo_exists():
+                    return
+                cur_t = float(getattr(btn, "_hover_t", 0.0))
+                delta = 0.24 if target_t > cur_t else -0.22
+                nxt_t = target_t if abs(target_t - cur_t) <= abs(delta) else cur_t + delta
+                btn._hover_t = nxt_t  # type: ignore[attr-defined]
+                base = str(getattr(btn, "_hover_base", PANEL))
+                try:
+                    if nxt_t <= 0.001:
+                        btn.config(bg=base)
+                    else:
+                        btn.config(bg=_blend_hex(base, "#e4e4e7", 0.14 * nxt_t))
+                except tk.TclError:
+                    return
+                if abs(target_t - nxt_t) > 0.001:
+                    btn._hover_job = btn.after(20, tick)  # type: ignore[attr-defined]
+                else:
+                    btn._hover_job = None  # type: ignore[attr-defined]
+
+            tick()
+
+        def on_enter(_e=None) -> None:
+            if str(btn.cget("state")) == "disabled":
+                return
+            cur_t = float(getattr(btn, "_hover_t", 0.0))
+            if cur_t <= 0.001:
+                btn._hover_base = str(btn.cget("bg"))  # type: ignore[attr-defined]
+            step_anim(1.0)
+
+        def on_leave(_e=None) -> None:
+            step_anim(0.0)
+
+        btn.bind("<Enter>", on_enter, add="+")
+        btn.bind("<Leave>", on_leave, add="+")
+
+    def _attach_card_hover(self, card: tk.Frame) -> None:
+        if getattr(card, "_card_hover_bound", False):
+            return
+        card._card_hover_bound = True  # type: ignore[attr-defined]
+        card.bind("<Enter>", lambda _e: card.config(highlightbackground="#4a4a55"), add="+")
+        card.bind("<Leave>", lambda _e: card.config(highlightbackground=BORDER), add="+")
+
+    def _install_hover_polish(self, widget: tk.Widget) -> None:
+        for child in widget.winfo_children():
+            if isinstance(child, tk.Button):
+                self._attach_button_hover(child)
+            elif child.winfo_children():
+                self._install_hover_polish(child)
+
     def _draw_stick(self, c: tk.Canvas, cx: int, cy: int, r: int, vx: float, vy: float, label: str) -> None:
-        c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#141418", outline="#3f3f48", width=2)
-        dz_r = max(6, int(r * 0.16))
-        c.create_oval(cx - dz_r, cy - dz_r, cx + dz_r, cy + dz_r, outline="#24242b", width=1)
-        c.create_line(cx - r, cy, cx + r, cy, fill="#232329")
-        c.create_line(cx, cy - r, cx, cy + r, fill="#232329")
+        c.create_image(cx, cy, image=self._get_aa_well_sprite(r))
         # XInput polarity: vy > 0 is UP, so invert canvas Y
         dx = max(-r + 12, min(r - 12, vx * (r - 12)))
         dy = max(-r + 12, min(r - 12, -vy * (r - 12)))
-        kx, ky = cx + dx, cy + dy
-        c.create_oval(kx - 12, ky - 12, kx + 12, ky + 12, fill="#d4d4d8", outline="#71717a", width=2)
-        c.create_oval(kx - 5, ky - 5, kx + 5, ky + 5, fill="#b4b4bc", outline="#a1a1aa", width=1)
+        moving = (vx * vx + vy * vy) > 0.004
+        c.create_image(cx + dx, cy + dy, image=self._get_aa_knob_sprite(12, moving))
         c.create_text(cx, cy + r + 18, text=f"{label}  ({vx:+.2f}, {vy:+.2f})", fill=MUTED, font=("Consolas", 8))
 
     def _draw_bar(self, c: tk.Canvas, x: int, y: int, w: int, h: int, val: float, label: str, color: str) -> None:
