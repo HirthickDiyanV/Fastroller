@@ -227,3 +227,14 @@ left join public.profiles p on p.id = l.author_id
 where l.is_hidden = false;
 
 grant select on public.layouts_feed to anon, authenticated;
+
+-- 7. Explicit table & sequence GRANTs (required on newer Supabase projects alongside RLS)
+grant usage on schema public to anon, authenticated;
+grant select on public.profiles to anon, authenticated;
+grant update on public.profiles to authenticated;
+grant select on public.layouts to anon, authenticated;
+grant insert, update, delete on public.layouts to authenticated;
+grant select on public.layout_likes to anon, authenticated;
+grant insert, delete on public.layout_likes to authenticated;
+grant insert on public.layout_reports to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

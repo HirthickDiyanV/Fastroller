@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2p. Fix Supabase GRANTs & Single-Line Android Tab Labels (v4.3.1)
+
+- **Supabase (`community/schema.sql`):** Added explicit table/sequence `GRANT` statements for `anon` and `authenticated` roles alongside RLS (fixes `HTTP 403 / 42501 permission denied for table layouts` on newer Supabase projects).
+- **Android (`DroidPad.java`):** Styled the 4 top-bar `TabWidget` tabs (`JOYSTICK`, `MOUSE`, `SLIDESHOW`, `COMMUNITY`) as crisp single-line `10.5sp` labels with compact horizontal padding — no more `SLIDESHO/W` or `COMMUNIT/Y` wrapping!
+- **Version Bump (`v4.3.1`):** Android `versionCode=254` / `4.3.1-fastroller`, PC `4.3.1`.
+- **Release artifacts (`Fastroller/releases/v4.3.1/` & root):**
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `FFCE28D0B0886F4E7004B3B67C147A4F3FF834D18D2973D85F366B0DE14B22B9`, `versionCode=254`, `4.3.1-fastroller`)
+  - `Fastroller.exe` (`15,769,716` bytes, SHA-256 `050CB1452972672F8A2030316641CC16606CABE4A79C910D1B4FE80AE7E0E7C7`)
+  - `Fastroller-Setup.exe` (`22,167,181` bytes, SHA-256 `2711819AA41F07A14412694233D528ADEE9B93202C6BE4200827472B0226F483`)
+
 ## 2o. Top-Level Android Community Tab + Direct In-App Google Sign-In & Share (v4.3.0)
 
 - **Android (`CommunityClient.java`, `CommunityActivity.java`, `DroidPad.java`, `AndroidManifest.xml`):**

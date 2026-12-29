@@ -155,6 +155,22 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		});
 
+		// Make all 4 tabs crisp single-line labels (no SLIDESHO/W or COMMUNIT/Y wrapping!)
+		try {
+			android.widget.TabWidget tw = tabHost.getTabWidget();
+			int padH = Math.round(2 * getResources().getDisplayMetrics().density);
+			for (int i = 0; i < tw.getChildCount(); i++) {
+				View tvWrap = tw.getChildTabViewAt(i);
+				tvWrap.setPadding(padH, tvWrap.getPaddingTop(), padH, tvWrap.getPaddingBottom());
+				TextView tv = (TextView) tvWrap.findViewById(android.R.id.title);
+				if (tv != null) {
+					tv.setSingleLine(true);
+					tv.setTextSize(10.5f);
+					tv.setPadding(0, 0, 0, 0);
+				}
+			}
+		} catch (Exception ignored) { }
+
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
 		if (layoutMakerBtn != null) {
 			layoutMakerBtn.setOnClickListener(this);
