@@ -11,7 +11,9 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v3.5.2)
+## Key Features (v3.6.0)
+
+- **Background Mode & System Tray (`v3.6.0`)** — zero-dependency native Windows tray icon (`Shell_NotifyIconW`); closing Fastroller (or clicking **Hide to Tray**) keeps controllers, F1 25 telemetry, rumble, and the Slideshow Laser active at ~0% CPU. Right-click the tray icon for **Open**, **Re-center**, **Slideshow Laser** toggle, or **Exit**. Pass `--tray` to start minimized!
 
 - **Multi-Controller Support (`P1–P4`)** — connect up to 4 phones simultaneously over USB (ADB) or Wi-Fi with zero extra overhead in single-player mode
 - **Xbox 360 & PlayStation DualShock 4 (`ViGEmBus`)** — instant `<DS4>` handshake with zero Xbox flash when using PS5 DualSense layouts, pixel-exact 2-finger absolute touchpad (`0..1919 × 0..941`) + click, optional Windows cursor control, and dual Xbox/PS5 button labels (`A / ✕`, `B / ○`, `X / □`, `Y / △`, etc.)

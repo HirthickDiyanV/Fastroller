@@ -21,6 +21,12 @@ Located in the **Slideshow Laser Pointer** card right below the Xbox 360 visuali
 
 All settings persist automatically per player slot (`P1–P4`) in `settings.json`.
 
+## Background Mode (System Tray)
+- Leave **Run in background** checked (default ON) to minimize Fastroller to the Windows System Tray when you close the window (`X`) or click **Hide to Tray**.
+- Controllers, F1 25 telemetry, rumble, and the Slideshow Laser keep running at ~0% CPU.
+- **Left-click** the tray icon to reopen; **right-click** for **Open**, **Re-center**, **Slideshow Laser** toggle, or **Exit Fastroller**.
+- Launch with `Fastroller.exe --tray` to start straight in the system tray (e.g. from Windows Startup).
+
 ## Running From Source
 ```powershell
 pip install --user vgamepad

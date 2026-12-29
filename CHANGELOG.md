@@ -59,6 +59,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1a. Background Mode & Native Windows System Tray (v3.6.0)
+
+- **Zero-dependency Win32 System Tray (`WinSystemTray` in `fastroller_gui.py`):**
+  - Built using pure `ctypes` + `shell32.Shell_NotifyIconW` (64-bit safe `argtypes`/`restype`, no `pystray`/`PIL` bloat) with `fastroller.ico`.
+  - Automatically restores the tray icon if Windows Explorer restarts (`WM_TASKBARCREATED`) and deletes it cleanly on Exit (`NIM_DELETE`).
+  - **Left-click / double-click** restores Fastroller to the front; **right-click** opens a native menu (**Open Fastroller**, **Re-center Pointer / Wheel**, **Slideshow Laser** checkmark toggle, **Exit Fastroller**).
+- **Top-bar Controls & `--tray` Flag (`fastroller_gui.py`):**
+  - Added **`Run in background`** checkbox (default ON, persisted in `settings.json` as `minimize_to_tray`) and **`Hide to Tray`** button right in the header banner.
+  - Clicking **`X`** hides Fastroller to the tray instead of killing active controllers, F1 25 telemetry, rumble, or the Slideshow Laser Pointer overlay (shows a one-time balloon hint).
+  - Pauses canvas redraws while hidden in the tray (`150 ms` idle poll) for near-0% background CPU usage.
+  - Added **`--tray`** / **`--minimized`** CLI flag for starting directly in the system tray (great for Windows Startup shortcuts).
+- **Release artifacts (`Fastroller/releases/v3.6.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.exe` (`15,707,815` bytes, SHA-256 `0D8CF00BA00501D34284C731A07AF1C1B4D32F71EEF02D98C08F93F9C607C652`)
+  - `Fastroller-Setup.exe` (`22,085,722` bytes, SHA-256 `A0B62495A177B37A528AAD68B98E3E5652ACE33DCE3C7FDD15167A6C0A764945`)
+  - `Fastroller.apk` (unchanged from `v3.5.0`, `980,645` bytes, SHA-256 `B5D23D5A49D734F028FC3DAE9FACB03D9E808782069897C64648CC7DB7E95BB9`)
+
 ## 0z. Visible Slideshow Laser Pointer Card (v3.5.2)
 
 - **UI Layout Fix (`fastroller_gui.py`):** Moved the **Slideshow Laser Pointer** controls out from the bottom of the left column (where it was clipped below `Off-Track Buzz %` at default window height) into a compact dedicated 2-row card directly beneath the Xbox 360 visualizer (`y = 536..624` in the default `1120×740` window, above F1 25 Telemetry) so **Enable**, **Color**, **Also move cursor**, **Preview Laser**, **Laser Radius (px)**, and **Pointer Stability %** are always 100% visible without scrolling.

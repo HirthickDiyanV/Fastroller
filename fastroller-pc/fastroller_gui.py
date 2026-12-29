@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 import json
 import math
 import os
+import queue
 import sys
 import threading
 import time
@@ -582,8 +583,311 @@ class LaserPointerOverlay:
             self._visible = False
 
 
+class WinSystemTray:
+    """
+    Zero-dependency native Windows System Tray icon using Shell_NotifyIconW.
+    Runs its Win32 message pump on a daemon thread and delivers actions via a
+    thread-safe callback (never calls Tkinter directly).
+    """
+
+    WM_USER_TRAY = 0x8000 + 20  # WM_APP + 20
+    WM_LBUTTONUP = 0x0202
+    WM_LBUTTONDBLCLK = 0x0203
+    WM_RBUTTONUP = 0x0205
+    WM_CLOSE = 0x0010
+    WM_DESTROY = 0x0002
+
+    NIM_ADD = 0x00000000
+    NIM_MODIFY = 0x00000001
+    NIM_DELETE = 0x00000002
+    NIF_MESSAGE = 0x00000001
+    NIF_ICON = 0x00000002
+    NIF_TIP = 0x00000004
+    NIF_INFO = 0x00000010
+    NIIF_INFO = 0x00000001
+
+    IMAGE_ICON = 1
+    LR_LOADFROMFILE = 0x0010
+    IDI_APPLICATION = 32512
+
+    MF_STRING = 0x0000
+    MF_CHECKED = 0x0008
+    MF_SEPARATOR = 0x0800
+    TPM_RIGHTBUTTON = 0x0002
+    TPM_RETURNCMD = 0x0100
+    TPM_NONOTIFY = 0x0080
+
+    CMD_OPEN = 1001
+    CMD_RECENTER = 1002
+    CMD_TOGGLE_LASER = 1003
+    CMD_EXIT = 1004
+
+    def __init__(self, icon_path: str, tip: str, on_action, is_laser_on=None) -> None:
+        self.icon_path = icon_path
+        self.tip = tip[:127]
+        self.on_action = on_action
+        self.is_laser_on = is_laser_on or (lambda: True)
+        self._hwnd = 0
+        self._hicon = 0
+        self._thread: Optional[threading.Thread] = None
+        self._ready = threading.Event()
+        self._stopping = False
+        self._ok = False
+
+    def start(self) -> bool:
+        if os.name != "nt":
+            return False
+        self._thread = threading.Thread(target=self._run, name="FastrollerTray", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=2.0)
+        return self._ok
+
+    def stop(self) -> None:
+        self._stopping = True
+        if self._hwnd:
+            try:
+                import ctypes
+                from ctypes import wintypes
+                user32 = ctypes.windll.user32
+                user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+                user32.PostMessageW(self._hwnd, self.WM_CLOSE, 0, 0)
+            except Exception:
+                pass
+        if self._thread is not None and self._thread.is_alive():
+            self._thread.join(timeout=1.5)
+
+    def show_balloon(self, title: str, message: str) -> None:
+        if not self._hwnd or os.name != "nt":
+            return
+        try:
+            import ctypes
+            shell32 = ctypes.windll.shell32
+            nid = self._make_nid()
+            nid.uFlags = self.NIF_INFO
+            nid.szInfoTitle = title[:63]
+            nid.szInfo = message[:255]
+            nid.dwInfoFlags = self.NIIF_INFO
+            shell32.Shell_NotifyIconW(self.NIM_MODIFY, ctypes.byref(nid))
+        except Exception:
+            pass
+
+    def _make_nid(self):
+        import ctypes
+        from ctypes import wintypes
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", wintypes.DWORD),
+                ("Data2", wintypes.WORD),
+                ("Data3", wintypes.WORD),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        class _NOTIFYICONDATAW(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("hWnd", wintypes.HWND),
+                ("uID", wintypes.UINT),
+                ("uFlags", wintypes.UINT),
+                ("uCallbackMessage", wintypes.UINT),
+                ("hIcon", wintypes.HICON),
+                ("szTip", wintypes.WCHAR * 128),
+                ("dwState", wintypes.DWORD),
+                ("dwStateMask", wintypes.DWORD),
+                ("szInfo", wintypes.WCHAR * 256),
+                ("uTimeoutOrVersion", wintypes.UINT),
+                ("szInfoTitle", wintypes.WCHAR * 64),
+                ("dwInfoFlags", wintypes.DWORD),
+                ("guidItem", _GUID),
+                ("hBalloonIcon", wintypes.HICON),
+            ]
+
+        nid = _NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(_NOTIFYICONDATAW)
+        nid.hWnd = self._hwnd
+        nid.uID = 1
+        return nid
+
+    def _add_icon(self) -> bool:
+        import ctypes
+        shell32 = ctypes.windll.shell32
+        nid = self._make_nid()
+        nid.uFlags = self.NIF_MESSAGE | self.NIF_ICON | self.NIF_TIP
+        nid.uCallbackMessage = self.WM_USER_TRAY
+        nid.hIcon = self._hicon
+        nid.szTip = self.tip
+        return bool(shell32.Shell_NotifyIconW(self.NIM_ADD, ctypes.byref(nid)))
+
+    def _delete_icon(self) -> None:
+        if not self._hwnd:
+            return
+        try:
+            import ctypes
+            shell32 = ctypes.windll.shell32
+            nid = self._make_nid()
+            shell32.Shell_NotifyIconW(self.NIM_DELETE, ctypes.byref(nid))
+        except Exception:
+            pass
+
+    def _show_menu(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        hmenu = user32.CreatePopupMenu()
+        if not hmenu:
+            return
+        try:
+            user32.AppendMenuW(hmenu, self.MF_STRING, self.CMD_OPEN, "Open Fastroller")
+            user32.SetMenuDefaultItem(hmenu, self.CMD_OPEN, 0)
+            user32.AppendMenuW(hmenu, self.MF_STRING, self.CMD_RECENTER, "Re-center Pointer / Wheel")
+            laser_flags = self.MF_STRING | (self.MF_CHECKED if self.is_laser_on() else 0)
+            user32.AppendMenuW(hmenu, laser_flags, self.CMD_TOGGLE_LASER, "Slideshow Laser")
+            user32.AppendMenuW(hmenu, self.MF_SEPARATOR, 0, None)
+            user32.AppendMenuW(hmenu, self.MF_STRING, self.CMD_EXIT, "Exit Fastroller")
+
+            pt = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(pt))
+            user32.SetForegroundWindow(self._hwnd)
+            cmd = user32.TrackPopupMenuEx(
+                hmenu,
+                self.TPM_RIGHTBUTTON | self.TPM_RETURNCMD | self.TPM_NONOTIFY,
+                pt.x,
+                pt.y,
+                self._hwnd,
+                None,
+            )
+            user32.PostMessageW(self._hwnd, 0, 0, 0)
+            if cmd == self.CMD_OPEN:
+                self.on_action("show")
+            elif cmd == self.CMD_RECENTER:
+                self.on_action("recenter")
+            elif cmd == self.CMD_TOGGLE_LASER:
+                self.on_action("toggle_laser")
+            elif cmd == self.CMD_EXIT:
+                self.on_action("exit")
+        finally:
+            user32.DestroyMenu(hmenu)
+
+    def _run(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        shell32 = ctypes.windll.shell32
+
+        LRESULT = ctypes.c_ssize_t
+        WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+        user32.DefWindowProcW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.DefWindowProcW.restype = LRESULT
+        kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+        user32.RegisterClassW.restype = wintypes.ATOM
+        user32.CreateWindowExW.argtypes = (
+            wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+        )
+        user32.CreateWindowExW.restype = wintypes.HWND
+        user32.LoadImageW.argtypes = (wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT)
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.LoadIconW.argtypes = (wintypes.HINSTANCE, ctypes.c_void_p)
+        user32.LoadIconW.restype = wintypes.HICON
+        user32.DestroyIcon.argtypes = (wintypes.HICON,)
+        user32.CreatePopupMenu.restype = wintypes.HMENU
+        user32.AppendMenuW.argtypes = (wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR)
+        user32.SetMenuDefaultItem.argtypes = (wintypes.HMENU, wintypes.UINT, wintypes.UINT)
+        user32.TrackPopupMenuEx.argtypes = (wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.HWND, ctypes.c_void_p)
+        user32.TrackPopupMenuEx.restype = wintypes.UINT
+        user32.DestroyMenu.argtypes = (wintypes.HMENU,)
+        user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+        user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.DestroyWindow.argtypes = (wintypes.HWND,)
+        user32.RegisterWindowMessageW.argtypes = (wintypes.LPCWSTR,)
+        user32.RegisterWindowMessageW.restype = wintypes.UINT
+        shell32.Shell_NotifyIconW.argtypes = (wintypes.DWORD, ctypes.c_void_p)
+        shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+
+        wm_taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
+
+        class _WNDCLASSW(ctypes.Structure):
+            _fields_ = [
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", WNDPROC),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HBRUSH),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+            ]
+
+        def wnd_proc(hwnd, msg, wparam, lparam):
+            if msg == self.WM_USER_TRAY:
+                ev = lparam & 0xFFFF
+                if ev in (self.WM_LBUTTONUP, self.WM_LBUTTONDBLCLK):
+                    self.on_action("show")
+                elif ev == self.WM_RBUTTONUP:
+                    self._show_menu()
+                return 0
+            if wm_taskbar_created and msg == wm_taskbar_created:
+                self._add_icon()
+                return 0
+            if msg == self.WM_CLOSE:
+                self._delete_icon()
+                user32.DestroyWindow(hwnd)
+                return 0
+            if msg == self.WM_DESTROY:
+                user32.PostQuitMessage(0)
+                return 0
+            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        self._wnd_proc_ref = WNDPROC(wnd_proc)
+        hinst = kernel32.GetModuleHandleW(None)
+        cls_name = f"FastrollerTrayWnd_{os.getpid()}_{id(self)}"
+        wc = _WNDCLASSW()
+        wc.lpfnWndProc = self._wnd_proc_ref
+        wc.hInstance = hinst
+        wc.lpszClassName = cls_name
+        user32.RegisterClassW(ctypes.byref(wc))
+
+        hwnd = user32.CreateWindowExW(0, cls_name, "FastrollerTray", 0, 0, 0, 0, 0, None, None, hinst, None)
+        if not hwnd:
+            self._ready.set()
+            return
+        self._hwnd = int(hwnd)
+
+        hicon = 0
+        if self.icon_path and os.path.isfile(self.icon_path):
+            hicon = user32.LoadImageW(None, self.icon_path, self.IMAGE_ICON, 16, 16, self.LR_LOADFROMFILE)
+        if not hicon:
+            hicon = user32.LoadIconW(None, ctypes.c_void_p(self.IDI_APPLICATION))
+        self._hicon = hicon
+
+        self._ok = self._add_icon()
+        self._ready.set()
+        if not self._ok:
+            user32.DestroyWindow(hwnd)
+            return
+
+        msg = wintypes.MSG()
+        while not self._stopping and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+        self._delete_icon()
+        if self._hicon and self.icon_path and os.path.isfile(self.icon_path):
+            try:
+                user32.DestroyIcon(self._hicon)
+            except Exception:
+                pass
+        self._hwnd = 0
+
+
 class FastrollerGUI(tk.Tk):
-    def __init__(self) -> None:
+    def __init__(self, start_in_tray: bool = False) -> None:
         super().__init__()
         self.title("Fastroller PC — Low-Latency Controller & Layout Maker")
         self.geometry("1120x740")
@@ -672,6 +976,18 @@ class FastrollerGUI(tk.Tk):
 
         self._laser_overlay = LaserPointerOverlay(self)
         self._laser_preview_until: float = 0.0
+        self._in_tray = False
+        self._tray_hint_shown = False
+        self._tray_queue: "queue.SimpleQueue[str]" = queue.SimpleQueue()
+        self._tray = WinSystemTray(
+            icon_path=ICON_ICO_PATH,
+            tip="Fastroller PC — Running in background",
+            on_action=self._tray_queue.put,
+            is_laser_on=lambda: bool(self.live_cfg.laser_enabled),
+        )
+        self._tray_ok = self._tray.start()
+        if start_in_tray and self._tray_ok:
+            self._hide_to_tray(show_balloon=False)
         self.after(33, self._ui_tick)
         self.after(60, self._laser_tick)
 
@@ -718,6 +1034,13 @@ class FastrollerGUI(tk.Tk):
         tk.Label(top, text="  Low-Latency ViGEmBus Receiver & Layout Maker", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(side="left", pady=(4, 0))
         self.lbl_status_pill = tk.Label(top, text="DISCONNECTED", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold"), padx=12, pady=4)
         self.lbl_status_pill.pack(side="right")
+        btn_tray = tk.Button(top, text="Hide to Tray", bg=PANEL, fg="#cbd5e1", relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=lambda: self._hide_to_tray(show_balloon=True))
+        btn_tray.pack(side="right", padx=(0, 8))
+        add_tip(btn_tray, "Hides Fastroller to the Windows System Tray. Controllers, F1 25 telemetry, rumble, and Slideshow Laser keep running in the background!")
+        self.var_min_to_tray = tk.BooleanVar(value=bool(self._saved.get("minimize_to_tray", True)))
+        cb_tray = tk.Checkbutton(top, text="Run in background", variable=self.var_min_to_tray, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
+        cb_tray.pack(side="right", padx=(0, 8))
+        add_tip(cb_tray, "When ON, clicking X hides Fastroller to the system tray instead of exiting. Right-click the tray icon -> Exit Fastroller to quit.")
 
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
@@ -1051,6 +1374,7 @@ class FastrollerGUI(tk.Tk):
             ("Virtual Pad (Xbox / DS4)", "Auto uses Xbox 360 (XInput) for Racing/Fighting/Xbox and upgrades to real Virtual DualShock 4 (VDS4Gamepad) with 2-finger absolute touchpad (0..1919×0..941) & click when using PS5 DualSense."),
             ("Mouse / Trackpad / Slideshow", "Switch tabs directly on your phone — Fastroller restarts the session cleanly with the new mode. Trackpad & Simple Mouse provide Left, Middle, Right, Scroll, and tap-to-click."),
             ("Slideshow + Laser", "Landscape presenter remote with big Next/Prev buttons, hold-to-shine LASER, hands-free Lock toggle, and Center reset. Reuses your Mouse by pointing calibration!"),
+            ("Background / System Tray", "With 'Run in background' ON (default), closing Fastroller (or clicking 'Hide to Tray') keeps controllers, telemetry, rumble, and Laser running in the tray at ~0% CPU. Launch with '--tray' to start minimized. Right-click the tray icon -> Exit Fastroller to quit."),
             ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
             ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
         ])
@@ -1080,7 +1404,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.5.2", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.6.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1381,6 +1705,7 @@ class FastrollerGUI(tk.Tk):
             "telemetry_enabled": bool(self.telemetry_listener.port and p1.live_cfg.telemetry_enabled),
             "telemetry_port": int(self.telemetry_listener.port),
             "telemetry_haptics": bool(p1.live_cfg.telemetry_haptics),
+            "minimize_to_tray": bool(self.var_min_to_tray.get()) if hasattr(self, "var_min_to_tray") else True,
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
         }
@@ -1787,6 +2112,26 @@ class FastrollerGUI(tk.Tk):
             self.players[slot_id].status_color = color
 
     def _ui_tick(self) -> None:
+        # Drain native Windows System Tray actions safely on the main Tk thread
+        while True:
+            try:
+                act = self._tray_queue.get_nowait()
+            except queue.Empty:
+                break
+            if act == "show":
+                self._restore_from_tray()
+            elif act == "recenter":
+                self._recenter()
+            elif act == "toggle_laser":
+                new_val = not self.live_cfg.laser_enabled
+                self.live_cfg.laser_enabled = new_val
+                if hasattr(self, "var_laser_en"):
+                    self.var_laser_en.set(new_val)
+                self._schedule_save()
+            elif act == "exit":
+                self._force_exit()
+                return
+
         sl = self._active_slot()
         with self._state_lock:
             st = sl.status_text
@@ -1811,6 +2156,11 @@ class FastrollerGUI(tk.Tk):
             self._refresh_usb_phone_combo()
         if do_save:
             self._schedule_save()
+
+        # Skip heavy GUI redraws while hidden in the tray (~0% background CPU)
+        if self._in_tray:
+            self.after(150, self._ui_tick)
+            return
 
         self._update_player_bar()
         self.lbl_status_pill.config(text=f"P{sl.slot_id}: {st}", fg=sc)
@@ -2896,9 +3246,39 @@ class FastrollerGUI(tk.Tk):
             f.write("\n".join(lines) + "\n")
         messagebox.showinfo("Exported", f"Exported XML layout to:\n{path}")
 
+    def _hide_to_tray(self, show_balloon: bool = False) -> None:
+        if not getattr(self, "_tray_ok", False):
+            self.iconify()
+            return
+        self._in_tray = True
+        self.withdraw()
+        if show_balloon and not self._tray_hint_shown:
+            self._tray_hint_shown = True
+            self._tray.show_balloon(
+                "Fastroller running in background",
+                "Controllers, telemetry, and laser stay active. Click the tray icon to reopen or right-click to Exit.",
+            )
+
+    def _restore_from_tray(self) -> None:
+        self._in_tray = False
+        self.deiconify()
+        self.lift()
+        self.attributes("-topmost", True)
+        self.after(150, lambda: self.attributes("-topmost", False))
+        self.focus_force()
+
     def _on_close(self) -> None:
+        if getattr(self, "_tray_ok", False) and hasattr(self, "var_min_to_tray") and self.var_min_to_tray.get():
+            self._save_settings()
+            self._hide_to_tray(show_balloon=True)
+            return
+        self._force_exit()
+
+    def _force_exit(self) -> None:
         self._save_settings()
         self._closing = True
+        if hasattr(self, "_tray"):
+            self._tray.stop()
         for sl in self.players.values():
             sl.stop_event.set()
         # Wait briefly so worker threads run finally: -> xbox.close()/ds4.close() and unplug ViGEmBus cleanly!
@@ -2913,5 +3293,5 @@ class FastrollerGUI(tk.Tk):
 
 
 if __name__ == "__main__":
-    app = FastrollerGUI()
+    app = FastrollerGUI(start_in_tray=("--tray" in sys.argv or "--minimized" in sys.argv))
     app.mainloop()
