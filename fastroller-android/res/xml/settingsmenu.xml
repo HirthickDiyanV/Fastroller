@@ -29,7 +29,7 @@
         <Preference
             android:key="guide_about"
             android:title="About Fastroller"
-            android:summary="Version 3.3.2 · Credits · Contact · License" />
+            android:summary="Version 3.3.3 · Credits · Contact · License" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="Controls">

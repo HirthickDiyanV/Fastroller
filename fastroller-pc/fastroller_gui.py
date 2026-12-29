@@ -835,7 +835,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.3.2", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.3.3", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),

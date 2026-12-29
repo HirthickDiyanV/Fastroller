@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 980,645 bytes | `E70F42214D199CA9E1C90FB6623E6D3C744FC9EF4764643853821D4D4E546204` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 980,645 bytes | `9F6A616875FDE240E1DBDFD1E016568BF0CC0F2D61D5CD784E9CB783397ACC14` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=233`, `versionName=3.3.2-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=234`, `versionName=3.3.3-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,15 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0u. Instant `<DS4>` Handshake — Zero Xbox Flash on PS5 Layout (v3.3.3)
+
+- **Android handshake (`Connection.java`)**: sends `<DS4>` in the initial `<MODE>...<SUPPORTSBINARY><DS4>\n` line whenever opening a PlayStation / `TouchPanel` Joystick layout.
+- **PC (`fastroller_pc.py`)**: checks `"<DS4>" in mode_line` in `Auto` mode and creates **only** `DS4Output()` from the very first millisecond (no Xbox 360 plug/unplug flash).
+- **Release artifacts (`Fastroller/releases/v3.3.3/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `9F6A616875FDE240E1DBDFD1E016568BF0CC0F2D61D5CD784E9CB783397ACC14`) — `versionCode=234`, `3.3.3-fastroller`.
+  - `Fastroller.exe` (`15,667,046` bytes, SHA-256 `8E63B68D3715BFB4CA2404AF36C202A691AA01D4A0C964E90580B3AD96A2F1AF`).
+  - `Fastroller-Setup.exe` (`22,045,702` bytes, SHA-256 `4A3A9A1F97EA44F9B1B56DC6B93CF1B555F7529F903A37B8C86A4F6B47BED006`).
 
 ## 0t. Clean Controller Disconnect on Exit (v3.3.2)
 

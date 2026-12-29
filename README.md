@@ -11,7 +11,7 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v3.3.2)
+## Key Features (v3.3.3)
 
 - **Multi-Controller Support (`P1–P4`)** — connect up to 4 phones over USB (ADB) or Wi-Fi with zero extra overhead in single-player mode
 - **Low-Latency Binary `DPAD` Protocol** — `TCP_NODELAY`, buffered reads, Gyroscope Wheel & Accelerometer Tilt steering

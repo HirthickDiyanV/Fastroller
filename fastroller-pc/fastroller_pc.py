@@ -1299,6 +1299,7 @@ def run_session(
     reader = BufferedSocketReader(sock)
     mode_line = reader.read_line()
     mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
+    wants_ds4 = "<DS4>" in mode_line
     mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
     mode_label = mode_names.get(mode_type, str(mode_type))
     print(f"[Connected] {host}:{port} | Mode: {mode_label} | axes={num_axes}, buttons={num_buttons}")
@@ -1337,7 +1338,7 @@ def run_session(
                 pass
 
     if mode_type == MODE_JS:
-        if cfg.controller_type == "ds4":
+        if cfg.controller_type == "ds4" or (cfg.controller_type == "auto" and wants_ds4):
             ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
             ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
             mode_label = "PS4 / PS5 DualSense (DS4)"

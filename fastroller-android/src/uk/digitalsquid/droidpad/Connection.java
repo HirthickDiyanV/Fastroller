@@ -167,9 +167,24 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		}
 		
 		try {
+			boolean wantsDs4 = false;
+			if (info.spec.getMode() == uk.digitalsquid.droidpad.buttons.ModeSpec.LAYOUTS_JS && info.spec.getLayout() != null) {
+				String title = info.spec.getLayout().getTitle();
+				if (title != null && (title.startsWith("PS5") || title.startsWith("PS4") || title.contains("DualSense") || title.contains("DualShock"))) {
+					wantsDs4 = true;
+				}
+				if (!wantsDs4) {
+					for (uk.digitalsquid.droidpad.buttons.Item it : info.spec.getLayout()) {
+						if (it instanceof uk.digitalsquid.droidpad.buttons.TouchPanel) {
+							wantsDs4 = true;
+							break;
+						}
+					}
+				}
+			}
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY>\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons).getBytes());
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY>%s\n",
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
