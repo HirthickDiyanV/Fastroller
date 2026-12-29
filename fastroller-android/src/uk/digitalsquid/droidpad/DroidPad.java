@@ -561,6 +561,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				.setPositiveButton("Edit Copy", new DialogInterface.OnClickListener() {
 					@Override public void onClick(DialogInterface dialog, int which) {
 						Intent ed = new Intent(DroidPad.this, LayoutEditorActivity.class);
+						ed.putExtra(LayoutEditorActivity.EXTRA_PRESET_NAME, layout.getTitle());
 						startActivity(ed);
 					}
 				})

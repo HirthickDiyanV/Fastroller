@@ -68,6 +68,7 @@ import android.widget.Toast;
 public class LayoutEditorActivity extends Activity implements LogTag {
 
 	public static final String EXTRA_EDIT_FILE = "uk.digitalsquid.fastroller.EDIT_LAYOUT_FILE";
+	public static final String EXTRA_PRESET_NAME = "uk.digitalsquid.fastroller.PRESET_NAME";
 
 	private static final String[] AXIS_LABELS = {
 		"Default (by order)",
@@ -171,6 +172,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		uk.digitalsquid.droidpad.buttons.Item.applyTheme(isWhite);
 
 		loadDefaultRacingTemplate();
+		String presetName = getIntent() != null ? getIntent().getStringExtra(EXTRA_PRESET_NAME) : null;
+		if (presetName != null) {
+			if (presetName.startsWith("Fighting Pad")) loadFightingPadTemplate();
+			else if (presetName.startsWith("Xbox Controller")) loadXboxTemplate();
+			else if (presetName.startsWith("PS5 DualSense")) loadPs5Template();
+		}
 
 		String editPath = getIntent() != null ? getIntent().getStringExtra(EXTRA_EDIT_FILE) : null;
 		boolean hasEditFile = editPath != null && new File(editPath).isFile();
@@ -1459,6 +1466,24 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					c.drawText("-> " + it.xbox, cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
 				}
+			} else if (it.type.equals("panel")) {
+				float rad = Math.min(20f, Math.min(r.width(), r.height()) * 0.22f);
+				c.drawRoundRect(r, rad, rad, pCard);
+				c.drawRoundRect(r, rad, rad, pBorder);
+				int oldAlpha = pBorder.getAlpha();
+				float oldSw = pBorder.getStrokeWidth();
+				pBorder.setAlpha(65);
+				pBorder.setStrokeWidth(1f);
+				for (int gi = 1; gi < 10; gi++) {
+					float gx = r.left + gi * (r.width() / 10f);
+					c.drawLine(gx, r.top + 4f, gx, r.bottom - 4f, pBorder);
+				}
+				for (int gj = 1; gj < 6; gj++) {
+					float gy = r.top + gj * (r.height() / 6f);
+					c.drawLine(r.left + 4f, gy, r.right - 4f, gy, pBorder);
+				}
+				pBorder.setAlpha(oldAlpha);
+				pBorder.setStrokeWidth(oldSw);
 			} else {
 				float rad = Math.min(22f, Math.min(r.width(), r.height()) * 0.26f);
 				c.drawRoundRect(r, rad, rad, (testMode && it.testOn) ? pGlow : pCard);

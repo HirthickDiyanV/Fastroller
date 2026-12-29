@@ -806,7 +806,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.2.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.2.1", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -2088,6 +2088,15 @@ class FastrollerGUI(tk.Tk):
                 c.create_oval(cx + pw / 2 - ph + 2, cy + 2 - ph / 2 + 2, cx + pw / 2 - 2, cy + 2 + ph / 2 - 2, fill="#05111a", outline="")
                 if it.get("xbox"):
                     c.create_text(cx, y1 - 10, text=f"-> {it['xbox']}", fill="#22d3ee", font=("Consolas", 8, "bold"))
+            elif t == "panel":
+                c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#0b1822", outline="#0e7490", width=2)
+                for gi in range(1, 10):
+                    gx = x0 + gi * (x1 - x0) / 10.0
+                    c.create_line(gx, y0 + 4, gx, y1 - 4, fill="#163242")
+                for gj in range(1, 6):
+                    gy = y0 + gj * (y1 - y0) / 6.0
+                    c.create_line(x0 + 4, gy, x1 - 4, gy, fill="#163242")
+                c.create_text(cx, cy, text="TOUCHPAD", fill="#94a3b8", font=("Segoe UI", 8, "bold"))
             else:
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#0b1822", outline="#0e7490", width=2)
                 lbl = f"{it['text']}*" if (t == "button" and it.get("reset")) else it["text"]

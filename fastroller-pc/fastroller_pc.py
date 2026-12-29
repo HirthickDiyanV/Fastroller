@@ -1295,6 +1295,12 @@ def run_session(
                     reset=frame.reset,
                 )
                 xbox.send(mapped)
+                # Also forward PS5/custom TouchPanel swipes directly to PC cursor while in Joystick mode!
+                if len(frame.touchpad) >= 2 and len(prev_frame.touchpad) >= 2:
+                    tdx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.035)
+                    tdy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.035)
+                    if tdx or tdy:
+                        winio.send_mouse(tdx, tdy, False, False, False, 0)
                 if on_state is not None:
                     on_state(mode_label, mapped, current_hz)
             elif mode_type == MODE_MOUSE:

@@ -72,7 +72,26 @@ public class TouchPanel extends Item implements LogTag {
 	}
 
 	@Override
-	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) { }
+	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
+		float oldStroke = pThinBorder.getStrokeWidth();
+		int oldAlpha = pThinBorder.getAlpha();
+		pThinBorder.setStrokeWidth(1f);
+		pThinBorder.setAlpha(isWhiteTheme ? 55 : 65);
+		int cols = 10;
+		int rows = 6;
+		float stepX = area.width() / cols;
+		float stepY = area.height() / rows;
+		for (int i = 1; i < cols; i++) {
+			float x = area.left + i * stepX;
+			c.drawLine(x, area.top + 4f, x, area.bottom - 4f, pThinBorder);
+		}
+		for (int j = 1; j < rows; j++) {
+			float y = area.top + j * stepY;
+			c.drawLine(area.left + 4f, y, area.right - 4f, y, pThinBorder);
+		}
+		pThinBorder.setStrokeWidth(oldStroke);
+		pThinBorder.setAlpha(oldAlpha);
+	}
 
 	@Override
 	public String getOutputString() {

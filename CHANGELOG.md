@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 976,549 bytes | `02099AE91DF15F92D052A066F556EA90FD8196B90852E0AA0777E79D2714D03A` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 980,645 bytes | `1E3A0757D39F8CF26FCFDF572B2002E3E3CD74943EA52FCB8536E83D03F531B5` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=229`, `versionName=3.2.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=230`, `versionName=3.2.1-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0q. Hot-Swap Layout Switching & Working PS5 Touchpad (v3.2.1)
+
+- **Fixed layout switching stuck on previous layout** (`BGService.java`): `onModeChosen()` now immediately hot-swaps `this.spec.setLayout(...)` and `screenData` when switching between Joystick layouts (Racing Wheel / Fighting Pad / Xbox Controller / PS5 DualSense) during an active session instead of silently returning the old layout.
+- **Fixed `Edit Copy` on built-in presets** (`DroidPad.java`, `LayoutEditorActivity.java`): passes `EXTRA_PRESET_NAME` so long-pressing Fighting Pad / Xbox / PS5 opens that exact preset instead of defaulting to Racing Wheel.
+- **Working PS5 Touchpad + Grid Rendering** (`TouchPanel.java`, `LayoutEditorActivity.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - Rendered crisp 10×6 monochrome grid lines inside `TouchPanel` on Android & PC editor preview.
+  - Wired `frame.touchpad` deltas straight to PC cursor movement (`winio.send_mouse`) while in Joystick mode (`MODE_JS`).
+- **Release artifacts (`Fastroller/releases/v3.2.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `1E3A0757D39F8CF26FCFDF572B2002E3E3CD74943EA52FCB8536E83D03F531B5`) — `versionCode=230`, `3.2.1-fastroller`.
+  - `Fastroller.exe` (`15,659,149` bytes, SHA-256 `B0F863870236285AAE42B0D1ED24C554FBD92D00743461798E4E5EC4D14C732F`).
+  - `Fastroller-Setup.exe` (`22,034,042` bytes, SHA-256 `EFA685F7584F1C72A446F10EE47E4C3118EA4F4B9FF7C078B948DE949C28F49F`).
 
 ## 0p. Fighting/Xbox/PS5 Presets, Multi-Input Combos, Per-Event Haptics, Update Interval Guide & `.mlo` Import (v3.2.0)
 

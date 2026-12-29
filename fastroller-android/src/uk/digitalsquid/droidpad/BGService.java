@@ -209,7 +209,18 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		if(closed) { // Closed idle connection successfully
 			this.spec = createNewConnection(spec);
 			return spec;
-		} else { // Connection running, user can't change spec.
+		} else {
+			// If a session is already running in the same mode (e.g. switching Racing -> Fighting -> Xbox -> PS5),
+			// hot-swap the active layout immediately instead of getting stuck on the old layout!
+			if (this.spec != null && spec != null && this.spec.getMode() == spec.getMode()) {
+				this.spec.setLayout(spec.getLayout());
+				this.screenData = spec.getLayout();
+				if (activeConnectionInfo != null) {
+					activeConnectionInfo.spec = this.spec;
+					activeConnectionInfo.notifyInputChanged();
+				}
+				return this.spec;
+			}
 			return this.spec;
 		}
 	}
