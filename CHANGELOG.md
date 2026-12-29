@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2c. Show Current Version Near Updates Button (v4.1.2)
+
+- **PC UI (`fastroller_gui.py`):** Added a subtle **`v4.1.2`** label directly next to the top-bar **`Updates`** button (`[Updates] v4.1.2`) so the running version is always visible when checking or testing updates.
+- **Android UI (`SettingsMenu.java`):** Updated **Settings → Updates → Check for updates now** summary to dynamically display **`Current: v4.1.2-fastroller · Download & install latest APK`**.
+- **Version Bump (`v4.1.2`):** Bumped PC `APP_VERSION` / `Fastroller-Setup.iss` to **`4.1.2`** and Android `versionCode=242` / `versionName="4.1.2-fastroller"`. *(Installed `Fastroller.exe` left untouched per user request so auto-update can be tested live.)*
+- **Release artifacts (`Fastroller/releases/v4.1.2/` & root):**
+  - `Fastroller.exe` (`15,721,346` bytes, SHA-256 `53CC5FB8FA02A1098592CAAD836C81173E9C6CD0ABDB7C0F6AA5589532BB4485`)
+  - `Fastroller-Setup.exe` (`22,108,252` bytes, SHA-256 `63931DAA559F4F9E698A17C08B2F6F01D3F9A207F5C488C277B58097BB90FCD2`)
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `80F2D4B9B8A75BAD795DD440343263D4CB40908586326DDC5C89CA34966EF85E`, `versionCode=242`, `4.1.2-fastroller`)
+
 ## 2b. Fix PC Auto-Updater Quoting Bug (v4.1.1)
 
 - **Fixed `Windows cannot find '\\'` during silent PC auto-update (`fastroller_gui.py`):**

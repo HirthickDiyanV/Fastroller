@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
 
-APP_VERSION = "4.1.1"
+APP_VERSION = "4.1.2"
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
 
 
@@ -1097,8 +1097,10 @@ class FastrollerGUI(tk.Tk):
         cb_tray = tk.Checkbutton(top, text="Run in background", variable=self.var_min_to_tray, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))
         cb_tray.pack(side="right", padx=(0, 8))
         add_tip(cb_tray, "When ON, clicking X hides Fastroller to the system tray instead of exiting. Right-click the tray icon -> Exit Fastroller to quit.")
+        self.lbl_version = tk.Label(top, text=f"v{APP_VERSION}", bg=BG, fg="#94a3b8", font=("Segoe UI", 8))
+        self.lbl_version.pack(side="right", padx=(0, 8), pady=(1, 0))
         self.btn_check_upd = tk.Button(top, text="Updates", bg=PANEL, fg="#93c5fd", relief="flat", font=("Segoe UI", 9), padx=9, pady=3, cursor="hand2", command=lambda: self._check_for_updates(manual=True))
-        self.btn_check_upd.pack(side="right", padx=(0, 6))
+        self.btn_check_upd.pack(side="right", padx=(0, 4))
         add_tip(self.btn_check_upd, f"Check GitHub Releases for updates (current: v{APP_VERSION}).")
         self.var_auto_update = tk.BooleanVar(value=bool(self._saved.get("auto_update", True)))
         cb_upd = tk.Checkbutton(top, text="Auto-update", variable=self.var_auto_update, command=self._schedule_save, bg=BG, fg=MUTED, selectcolor=PANEL, activebackground=BG, activeforeground=FG, font=("Segoe UI", 9))

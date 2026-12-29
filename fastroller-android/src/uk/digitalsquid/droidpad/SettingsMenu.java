@@ -86,6 +86,10 @@ public class SettingsMenu extends PreferenceActivity {
         if (aboutPref != null) {
             aboutPref.setSummary("Version " + AppUpdater.getCurrentVersionName(this) + " · Credits · Contact · License");
         }
+        Preference checkUpdPref = findPreference("pref_check_updates");
+        if (checkUpdPref != null) {
+            checkUpdPref.setSummary("Current: v" + AppUpdater.getCurrentVersionName(this) + " · Download & install latest APK");
+        }
         bindClick("pref_check_updates", new OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
