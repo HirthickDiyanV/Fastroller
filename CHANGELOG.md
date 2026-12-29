@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1d. WinGet-Ready Silent Installer & GPL-3.0 Root License (v3.7.2)
+
+- **Silent Installer Fixes (`Fastroller-Setup.iss`):**
+  - Added `skipifsilent` on the bundled `ViGEmBusSetup_x64.msi` `[Run]` step so WinGet installs `ViGEm.ViGEmBus` cleanly via package dependency without triggering a blocking UAC dialog during silent sandbox validation (interactive double-click installs still install the bundled MSI automatically).
+  - Added `PrepareToInstall` hook calling `adb.exe kill-server` and stopping `Fastroller.exe`/`adb.exe` before copying files (fixed silent upgrade **Exit Code 5** caused by background `adb.exe` locking files).
+  - Tested real-world silent upgrade: **`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER` → Exit Code `0` in `5.5s`!**
+- **Repo root `LICENSE`:** Added GPL-3.0 license file at repository root so GitHub & WinGet display `GPL-3.0`.
+- **WinGet manifests (`HirthickDiyanV.Fastroller` `3.7.2`, schema `1.9.0`):** Validated cleanly with `winget validate` (includes `Dependencies: ViGEm.ViGEmBus`).
+- **Release artifacts (`Fastroller/releases/v3.7.2/` & root):**
+  - `Fastroller-Setup.exe` (`22,093,034` bytes, SHA-256 `08DF437FB0E9ED0E906DE26D17E760EC1F5E48CB3BA9C2D87E2ACA1F357B59D6`)
+  - `Fastroller.exe` (unchanged from `v3.7.1`, `15,712,444` bytes, SHA-256 `7534D05A9B0E9A5069E688835708EAD02CBC138536AA05CF3C248261E5AA57B5`)
+  - `Fastroller.apk` (unchanged from `v3.7.0`, `984,741` bytes, SHA-256 `0C08A9B1F1729521A3880C89F152F13A8FB9C83D3D317EB44F8189DA7600D87D`)
+
 ## 1c. Contextual UDP/TCP Selector (Wi-Fi Only) (v3.7.1)
 
 - **UI Polish (`fastroller_gui.py`):** Show **`Proto: [UDP ▼]`** **only** when **Wi-Fi IP** is selected (completely hidden on **USB (ADB)**), and display the live badge cleanly as **`USB`** / **`USB: --`** on USB instead of `TCP (USB)`.

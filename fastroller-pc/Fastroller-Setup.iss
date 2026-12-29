@@ -2,7 +2,7 @@
 ; Bundles: Fastroller.exe + modern ADB + ViGEmBusSetup_x64.msi + Fastroller.apk
 
 #define MyAppName "Fastroller"
-#define MyAppVersion "3.7.1"
+#define MyAppVersion "3.7.2"
 #define MyAppPublisher "Fastroller (based on DroidPad by William Shackleton)"
 #define MyAppExeName "Fastroller.exe"
 #define RootDir "c:\Users\hirth\Downloads\DroidPad"
@@ -49,8 +49,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 Name: "{autoprograms}\{#MyAppName} - Android APK Folder"; Filename: "{app}"
 
 [Run]
-; Install ViGEmBus driver (only when user leaves checkbox ticked — skips silently if already current)
-Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\ViGEmBusSetup_x64.msi"" /passive /norestart"; StatusMsg: "Installing ViGEmBus virtual Xbox 360 controller driver..."; Flags: waituntilterminated runascurrentuser shellexec skipifdoesntexist; Tasks: installvigem; Check: ShouldInstallViGEm
+; Install ViGEmBus driver on interactive double-click installs (skipped when silent so WinGet installs ViGEm.ViGEmBus cleanly without UAC hang)
+Filename: "msiexec.exe"; Parameters: "/i ""{tmp}\ViGEmBusSetup_x64.msi"" /passive /norestart"; StatusMsg: "Installing ViGEmBus virtual Xbox 360 controller driver..."; Flags: waituntilterminated runascurrentuser shellexec skipifdoesntexist skipifsilent; Tasks: installvigem; Check: ShouldInstallViGEm
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
@@ -58,4 +58,17 @@ function ShouldInstallViGEm(): Boolean;
 begin
   { Check standard ViGEmBus uninstall key / service; install if missing }
   Result := not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\ViGEmBus');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  { Gracefully stop ADB daemon so silent upgrades via WinGet never hit Exit Code 5 }
+  if FileExists(ExpandConstant('{app}\adb\adb.exe')) then
+    Exec(ExpandConstant('{app}\adb\adb.exe'), 'kill-server', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM Fastroller.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM adb.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(400);
 end;
