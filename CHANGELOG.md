@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 980,645 bytes | `1E3A0757D39F8CF26FCFDF572B2002E3E3CD74943EA52FCB8536E83D03F531B5` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 980,645 bytes | `F2346C1DADD701CFCA6CBC238F30F1C4E2B7A887F028C9F50E9B232B302DF58D` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=230`, `versionName=3.2.1-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=231`, `versionName=3.3.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0r. Native PS4/PS5 DualSense Touchpad (`VDS4Gamepad`) & Fixed Mouse / Trackpad / Slideshow Switching (v3.3.0)
+
+- **Native 2-Finger PlayStation Touchpad (`VDS4Gamepad`)** (`Item.java`, `BinarySerialiser.java`, `TouchPanel.java`, `ButtonView.java`, `Button.java`, `LayoutEditorActivity.java`, `fastroller_pc.py`, `fastroller_gui.py`):
+  - `TouchPanel` tracks true **2-finger absolute coordinates (`0..1919 × 0..941`)**, live glowing contact dots, and tap-to-click (`DS4_SPECIAL_BUTTON_TOUCHPAD`).
+  - Zero-break binary wire encoding: pixel-exact Finger 1 packed in `Element.data3` (11b X + 10b Y + `f1Down` + `tpClick`); optional Finger 2 emitted as `FLAG_TRACKPAD | FLAG_TP_F2` (`0x100`) only when a second finger touches.
+  - Added dedicated **`TP_CLICK`** button target code `20` (`Touchpad Click (PS4/PS5)`).
+  - Added **`DS4Output`** (`vgamepad.VDS4Gamepad`) and per-slot **`Virtual Pad`** selector (`Auto (DS4 for PS5 Touchpad)` | `Xbox 360 (XInput)` | `PS4 / PS5 DualSense (DS4)`) + live **`TP:`** status badge on PC.
+- **Fixed `Joystick ↔ Mouse ↔ Trackpad ↔ Slideshow` Mode Switching** (`Connection.java`, `SecureConnection.java`, `BGService.java`):
+  - Added `forceClose()` on both `Connection` & `SecureConnection`. Switching between different modes now cleanly restarts the socket immediately so PC reconnects with the new `<MODE>` (no manual disconnect needed).
+- **Improved Mouse & Trackpad Feel** (`TouchPanel.java`, `fastroller_pc.py`):
+  - Continuous non-jumping relative cursor deltas on `TouchPanel`, tuned pointer speed (`0.045`), responsive scroll divisor (`6000 → 1400`), and tap-to-click left click (`Left`/`Middle`/`Right`/`Scroll`).
+- **Release artifacts (`Fastroller/releases/v3.3.0/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `F2346C1DADD701CFCA6CBC238F30F1C4E2B7A887F028C9F50E9B232B302DF58D`) — `versionCode=231`, `3.3.0-fastroller`.
+  - `Fastroller.exe` (`15,664,591` bytes, SHA-256 `F603F6542FBF2DFA6ABBCC30231666586688967013365BDA9FA5E2520AB3D359`).
+  - `Fastroller-Setup.exe` (`22,041,940` bytes, SHA-256 `D48BFF280B3F02E1EF19A309E5E37792F7865EB03D496CD89F0D99B3E9BF1C81`).
 
 ## 0q. Hot-Swap Layout Switching & Working PS5 Touchpad (v3.2.1)
 

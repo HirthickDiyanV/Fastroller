@@ -127,11 +127,14 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		HudWidget.drawHudContent(c, tmpRect, "hud_pod", true, t.speed, t.gear, t.rpmPct, t.rpmBits, t.ersPct, t.ersMode, t.flags, pHudFill, pHudBorder, pLed, pHudText, tmpRect);
 	}
 
-	private void processPoint(float x, float y, boolean up) {
+	private boolean processPoint(float x, float y, boolean up) {
 		x /= scale;
 		y /= scale;
+		boolean hit = false;
 		for (Item item : layout) {
+			if (item instanceof uk.digitalsquid.droidpad.buttons.TouchPanel) continue;
 			if (item.pointIsInArea(tmpScreenInfo, x, y)) {
+				hit = true;
 				if (!up) {
 					item.onMouseOn(tmpScreenInfo, x, y);
 				} else {
@@ -140,6 +143,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				}
 			}
 		}
+		return hit;
 	}
 	
 	private void resetItemSticky() {
@@ -164,14 +168,21 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		// Always rebuild active item states from currently-down pointers.
 		// This guarantees pedals/sliders ALWAYS snap back to 0 on release,
 		// even if the finger slid outside the control before lifting!
+		// Feed exact multi-touch pointers to TouchPanel(s) for true 2-finger PS4/PS5 touchpad + smooth trackpad
+		int skipIdx = (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP)
+				? actionIndex : -1;
+		for (Item item : layout) {
+			if (item instanceof uk.digitalsquid.droidpad.buttons.TouchPanel) {
+				item.onMultiTouch(tmpScreenInfo, event, actionCode == MotionEvent.ACTION_CANCEL ? -2 : skipIdx, scale);
+			}
+		}
+
 		if (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP) {
 			processPoint(event.getX(actionIndex), event.getY(actionIndex), true);
 		}
 
 		resetItemSticky();
 		if (actionCode != MotionEvent.ACTION_CANCEL) {
-			int skipIdx = (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP)
-					? actionIndex : -1;
 			for (int i = 0; i < event.getPointerCount(); i++) {
 				if (i == skipIdx) continue;
 				processPoint(event.getX(i), event.getY(i), false);

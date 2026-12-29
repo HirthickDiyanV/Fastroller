@@ -91,6 +91,7 @@ XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
     ("STEER (Enable/Disable Steering)", "STEER"),
     ("LT (Trigger Button)", "LT"),
     ("RT (Trigger Button)", "RT"),
+    ("Touchpad Click (PS4/PS5)", "TP_CLICK"),
 ]
 XBOX_LABEL_BY_KEY = {k: lbl for lbl, k in XBOX_BTN_OPTIONS}
 XBOX_KEY_BY_LABEL = {lbl: k for lbl, k in XBOX_BTN_OPTIONS}
@@ -234,6 +235,7 @@ class PlayerSlot:
     last_has_gyro: bool = False
     last_has_steer_sw: bool = False
     last_steer_on: bool = True
+    last_tp_text: str = "TP: --"
 
     def is_running(self) -> bool:
         return self.worker_thread is not None and self.worker_thread.is_alive()
@@ -250,6 +252,7 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             src = saved if (sid == 1 and not raw_players) else {}
         cfg = fp.LiveConfig(
             steering_mode=str(src.get("steering_mode", saved.get("steering_mode", "accel") if sid == 1 else "accel")),
+            controller_type=str(src.get("controller_type", "auto")),
             tilt_angle=float(src.get("tilt_angle", saved.get("tilt_angle", 120.0) if sid == 1 else 120.0)),
             rot_angle=float(src.get("rot_angle", saved.get("rot_angle", 90.0) if sid == 1 else 90.0)),
             gamma=float(src.get("gamma", saved.get("gamma", 0.0) if sid == 1 else 0.0)),
@@ -291,6 +294,7 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "local_port": int(sl.local_port),
             "remote_port": int(sl.remote_port),
             "steering_mode": c.steering_mode,
+            "controller_type": c.controller_type,
             "tilt_angle": round(c.tilt_angle, 2),
             "rot_angle": round(c.rot_angle, 2),
             "deadzone": round(c.deadzone, 4),
@@ -620,6 +624,21 @@ class FastrollerGUI(tk.Tk):
         self.lbl_adb = tk.Label(conn_card, text="ADB: checking...", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w", justify="left")
         self.lbl_adb.pack(fill="x", pady=(6, 0))
 
+        ctype_row = tk.Frame(conn_card, bg=PANEL)
+        ctype_row.pack(fill="x", pady=(6, 0))
+        tk.Label(ctype_row, text="Virtual Pad:", bg=PANEL, fg=MUTED).pack(side="left")
+        self._ctype_opts = {
+            "Auto (DS4 for PS5 Touchpad)": "auto",
+            "Xbox 360 (XInput)": "xbox",
+            "PS4 / PS5 DualSense (DS4)": "ds4",
+        }
+        self._ctype_lbl_by_key = {v: k for k, v in self._ctype_opts.items()}
+        self.var_ctype = tk.StringVar(value=self._ctype_lbl_by_key.get(p1.live_cfg.controller_type, "Auto (DS4 for PS5 Touchpad)"))
+        self.ctype_combo = ttk.Combobox(ctype_row, textvariable=self.var_ctype, values=list(self._ctype_opts.keys()), state="readonly", style="Dark.TCombobox", width=26)
+        self.ctype_combo.pack(side="left", padx=(6, 0), fill="x", expand=True)
+        self.ctype_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
+        add_tip(self.ctype_combo, "Auto uses Xbox 360 for Racing/Fighting/Xbox and switches to real Virtual DualShock 4 (2-finger 0..1919×0..941 touchpad + click) when a PS5 touchpad is touched.")
+
         # Steering & Sensitivity card
         steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
         steer_card.pack(fill="both", expand=True)
@@ -697,7 +716,9 @@ class FastrollerGUI(tk.Tk):
         self.lbl_gyro_badge = tk.Label(stats_card, text="GYRO: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
         self.lbl_gyro_badge.pack(side="left", padx=(12, 6))
         self.lbl_steer_badge = tk.Label(stats_card, text="STEER: ON", bg=BG, fg="#34d399", font=("Consolas", 9, "bold"), padx=8, pady=2)
-        self.lbl_steer_badge.pack(side="left", padx=(0, 8))
+        self.lbl_steer_badge.pack(side="left", padx=(0, 6))
+        self.lbl_tp_badge = tk.Label(stats_card, text="TP: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
+        self.lbl_tp_badge.pack(side="left", padx=(0, 8))
         self.lbl_hz = tk.Label(stats_card, text="0.0 Hz  (-- ms/pkt)", bg=PANEL, fg="#34d399", font=("Consolas", 10, "bold"))
         self.lbl_hz.pack(side="right")
 
@@ -777,6 +798,8 @@ class FastrollerGUI(tk.Tk):
             ("Swap Sticks", "Swaps Left Stick and Right Stick outputs on the virtual Xbox 360 controller."),
             ("Side-to-side lock (Y = 0)", "ON by default so forward/back pitch or stray sliders never mix into Left Stick Y during racing."),
             ("Phone Rumble (Xbox FFB)", "Sends game vibration motors to your phone over USB/Wi-Fi. Use Strength % to scale and Test Rumble to verify."),
+            ("Virtual Pad (Xbox / DS4)", "Auto uses Xbox 360 (XInput) for Racing/Fighting/Xbox and upgrades to real Virtual DualShock 4 (VDS4Gamepad) with 2-finger absolute touchpad (0..1919×0..941) & click when using PS5 DualSense."),
+            ("Mouse / Trackpad / Slideshow", "Switch tabs directly on your phone — Fastroller restarts the session cleanly with the new mode. Trackpad & Simple Mouse provide Left, Middle, Right, Scroll, and tap-to-click."),
             ("Upshift / Curb / Off-Track %", "Tune each F1 25 haptic cue individually from 0% (off) to 100% (max). Changes sync live to the phone."),
             ("Update Interval (Phone)", "10 ms (100 Hz, default): sweet spot; already uses SENSOR_DELAY_FASTEST (<= 15 ms). USB: try 5 ms (200 Hz). Wi-Fi or 2–4 phones: stay at 8–10 ms. Clamped at 1 ms min."),
         ])
@@ -806,7 +829,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.2.1", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.3.0", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -997,6 +1020,8 @@ class FastrollerGUI(tk.Tk):
             self.var_hap_up.set(sl.live_cfg.haptic_upshift * 100.0)
             self.var_hap_curb.set(sl.live_cfg.haptic_curb * 100.0)
             self.var_hap_off.set(sl.live_cfg.haptic_offtrack * 100.0)
+            if hasattr(self, "var_ctype"):
+                self.var_ctype.set(self._ctype_lbl_by_key.get(sl.live_cfg.controller_type, "Auto (DS4 for PS5 Touchpad)"))
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1143,6 +1168,8 @@ class FastrollerGUI(tk.Tk):
             self.live_cfg.haptic_upshift = float(self.var_hap_up.get()) / 100.0
             self.live_cfg.haptic_curb = float(self.var_hap_curb.get()) / 100.0
             self.live_cfg.haptic_offtrack = float(self.var_hap_off.get()) / 100.0
+        if hasattr(self, "var_ctype"):
+            self.live_cfg.controller_type = self._ctype_opts.get(self.var_ctype.get(), "auto")
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -1256,6 +1283,14 @@ class FastrollerGUI(tk.Tk):
                     sl.last_steer_on = frame.steer_enabled
                     sl.last_axes = [lx, ly, rx, ry, lt * 2.0 - 1.0, rt * 2.0 - 1.0]
                     sl.last_btns = btns
+                    if frame.tp_click:
+                        sl.last_tp_text = "TP: CLICK"
+                    elif frame.tp_f1 and frame.tp_f2:
+                        sl.last_tp_text = f"TP2: {frame.tp_f1[0]},{frame.tp_f1[1]}"
+                    elif frame.tp_f1:
+                        sl.last_tp_text = f"TP1: {frame.tp_f1[0]},{frame.tp_f1[1]}"
+                    else:
+                        sl.last_tp_text = "TP: --"
                     sl.status_text = "CONNECTED"
                     sl.status_color = "#34d399"
 
@@ -1320,6 +1355,7 @@ class FastrollerGUI(tk.Tk):
             has_gyro = sl.last_has_gyro
             has_sw = sl.last_has_steer_sw
             steer_on = sl.last_steer_on
+            tp_txt = sl.last_tp_text
             adb_txt = self._adb_status_text
             adb_col = self._adb_status_color
             refresh_phones = self._phone_list_dirty
@@ -1342,6 +1378,8 @@ class FastrollerGUI(tk.Tk):
             self.lbl_steer_badge.config(text="STEER: OFF", fg=AMBER)
         else:
             self.lbl_steer_badge.config(text="STEER: ON", fg="#34d399")
+        if hasattr(self, "lbl_tp_badge"):
+            self.lbl_tp_badge.config(text=tp_txt, fg="#22d3ee" if tp_txt != "TP: --" else MUTED)
         if hz > 0.1:
             self.lbl_hz.config(text=f"{hz:5.1f} Hz  ({1000.0 / hz:4.1f} ms/pkt)")
         else:

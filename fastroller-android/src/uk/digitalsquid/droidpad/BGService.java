@@ -210,8 +210,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 			this.spec = createNewConnection(spec);
 			return spec;
 		} else {
-			// If a session is already running in the same mode (e.g. switching Racing -> Fighting -> Xbox -> PS5),
-			// hot-swap the active layout immediately instead of getting stuck on the old layout!
+			// Same mode (e.g. Racing -> Fighting -> Xbox -> PS5): hot-swap layout instantly, zero reconnect!
 			if (this.spec != null && spec != null && this.spec.getMode() == spec.getMode()) {
 				this.spec.setLayout(spec.getLayout());
 				this.screenData = spec.getLayout();
@@ -221,7 +220,15 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 				}
 				return this.spec;
 			}
-			return this.spec;
+			// Different mode (e.g. Joystick <-> Mouse <-> Trackpad <-> Slideshow):
+			// force-close active socket and restart cleanly so PC reconnects with the new <MODE>!
+			if (connection != null) connection.forceClose();
+			if (secureConnection != null) secureConnection.forceClose();
+			connection = null;
+			secureConnection = null;
+			try { Thread.sleep(150); } catch (InterruptedException ignored) { }
+			this.spec = createNewConnection(spec);
+			return spec;
 		}
 	}
 	

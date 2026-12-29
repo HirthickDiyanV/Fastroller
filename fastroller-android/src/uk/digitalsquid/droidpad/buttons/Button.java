@@ -114,6 +114,7 @@ public class Button extends Item {
 		if (t.equals("STEER")) return 17;
 		if (t.equals("LT") || t.equals("L2")) return 18;
 		if (t.equals("RT") || t.equals("R2")) return 19;
+		if (t.equals("TP_CLICK") || t.equals("TOUCHPAD_CLICK") || t.equals("TOUCHPAD")) return 20;
 		return 0;
 	}
 

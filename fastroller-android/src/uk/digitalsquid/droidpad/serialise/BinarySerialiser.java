@@ -52,7 +52,10 @@ public class BinarySerialiser implements LogTag {
 		boolean hasVolDown = false;
 		if (layout != null) {
 			for (Item item : layout) {
-				if (item.isSendable()) elems++;
+				if (item.isSendable()) {
+					elems++;
+					elems += item.getExtraElementCount();
+				}
 			}
 			hasVolUp = layout.hasVolumeUpButton();
 			hasVolDown = layout.hasVolumeDownButton();
@@ -64,7 +67,10 @@ public class BinarySerialiser implements LogTag {
 		writeHeader(buf, analogue, elems);
 		if (layout != null) {
 			for(Item item : layout) {
-				if (item.isSendable()) item.writeBinary(buf);
+				if (item.isSendable()) {
+					item.writeBinary(buf);
+					item.writeExtraBinary(buf);
+				}
 			}
 			if (hasVolUp) {
 				buf.putInt(Item.FLAG_BUTTON);

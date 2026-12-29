@@ -25,6 +25,7 @@ public abstract class Item implements Serializable {
 	public static final int FLAG_HAS_Y_AXIS		= 0x20;
 	public static final int FLAG_IS_RESET		= 0x40;
 	public static final int FLAG_IS_PEDAL		= 0x80;
+	public static final int FLAG_TP_F2			= 0x100;
 	
 	protected static final int TEXT_SIZE = 14;
 	
@@ -146,6 +147,19 @@ public abstract class Item implements Serializable {
 	 */
 	public boolean isSendable() {
 		return true;
+	}
+
+	/** Optional extra binary elements (e.g. TouchPanel 2nd finger for PS4/PS5 DS4 touchpad). */
+	public int getExtraElementCount() {
+		return 0;
+	}
+
+	public void writeExtraBinary(ByteBuffer buf) {
+	}
+
+	/** Optional raw multi-touch hook (used by TouchPanel for true 2-finger absolute tracking). */
+	public boolean onMultiTouch(ScreenInfo info, android.view.MotionEvent ev, int skipIdx, float scale) {
+		return false;
 	}
 	
 	public abstract String getOutputString();

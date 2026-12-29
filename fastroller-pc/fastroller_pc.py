@@ -70,6 +70,7 @@ ITEM_FLAG_HAS_X_AXIS = 0x10
 ITEM_FLAG_HAS_Y_AXIS = 0x20
 ITEM_FLAG_IS_RESET = 0x40
 ITEM_FLAG_IS_PEDAL = 0x80
+ITEM_FLAG_TP_F2 = 0x100
 
 AXIS_CODE_TO_NAME = {
     1: "lx",
@@ -263,8 +264,11 @@ class FrameData:
     pedals: List[float] = field(default_factory=list)      # normalized [0, 1] spring-return pedals (LT/RT)
     mapped_axes: dict = field(default_factory=dict)        # explicit axis overrides: {"lx"|"ly"|"rx"|"ry"|"lt"|"rt": float}
     touchpad: List[int] = field(default_factory=list)      # raw trackpad units
+    tp_f1: Optional[Tuple[int, int]] = None                # DS4 pixel-exact finger 1 (0..1919, 0..941)
+    tp_f2: Optional[Tuple[int, int]] = None                # DS4 pixel-exact finger 2 (0..1919, 0..941)
+    tp_click: bool = False                                 # DS4 physical click / tap-to-click
     buttons: List[bool] = field(default_factory=list)
-    button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER, 18=LT, 19=RT
+    button_targets: List[int] = field(default_factory=list)  # 0=positional, 1..15=Xbox btn, 16=NONE, 17=STEER, 18=LT, 19=RT, 20=TP_CLICK
     button_combos: List[Tuple[int, ...]] = field(default_factory=list)  # optional multi-input chords packed in (d2, d3)
     has_steer_switch: bool = False
     steer_enabled: bool = True
@@ -278,6 +282,7 @@ class FrameData:
 @dataclass
 class LiveConfig:
     steering_mode: str = "accel"   # "accel" or "gyro"
+    controller_type: str = "auto"  # "auto" (DS4 on PS5 touchpad, else Xbox), "xbox", or "ds4"
     tilt_angle: float = 120.0
     rot_angle: float = 90.0
     gamma: float = 0.0
@@ -666,18 +671,20 @@ def decode_binary_packet(
             if e_flags & ITEM_FLAG_BUTTON:
                 pressed = bool(d1)
                 frame.buttons.append(pressed)
-                code = d2 if 0 <= d2 <= 19 else 0
+                code = d2 if 0 <= d2 <= 20 else 0
                 combo_codes = [code]
                 if d3 != 0:
                     for shift in (0, 8, 16):
                         extra = (d3 >> shift) & 0xFF
-                        if 1 <= extra <= 19 and extra not in combo_codes:
+                        if 1 <= extra <= 20 and extra not in combo_codes:
                             combo_codes.append(extra)
                 frame.button_targets.append(code)
                 frame.button_combos.append(tuple(combo_codes))
                 if 17 in combo_codes:
                     frame.has_steer_switch = True
                     frame.steer_enabled = pressed
+                if 20 in combo_codes and pressed:
+                    frame.tp_click = True
                 if (e_flags & ITEM_FLAG_IS_RESET) and pressed:
                     frame.reset = True
             if e_flags & ITEM_FLAG_SLIDER:
@@ -711,10 +718,18 @@ def decode_binary_packet(
                     else:
                         frame.axes.append(val_y)
             if e_flags & ITEM_FLAG_TRACKPAD:
-                if e_flags & ITEM_FLAG_HAS_X_AXIS:
-                    frame.touchpad.append(d1)
-                if e_flags & ITEM_FLAG_HAS_Y_AXIS:
-                    frame.touchpad.append(-d2)
+                if e_flags & ITEM_FLAG_TP_F2:
+                    frame.tp_f2 = (max(0, min(1919, int(d1))), max(0, min(941, int(d2))))
+                else:
+                    if e_flags & ITEM_FLAG_HAS_X_AXIS:
+                        frame.touchpad.append(d1)
+                    if e_flags & ITEM_FLAG_HAS_Y_AXIS:
+                        frame.touchpad.append(-d2)
+                    if d3 != 0:
+                        if d3 & (1 << 21):
+                            frame.tp_f1 = (max(0, min(1919, d3 & 0x7FF)), max(0, min(941, (d3 >> 11) & 0x3FF)))
+                        if d3 & (1 << 22):
+                            frame.tp_click = True
     return frame
 
 
@@ -738,8 +753,8 @@ def resolve_xbox_buttons(frame: FrameData) -> List[bool]:
             pos_idx += 1
             continue
         for code in c_list:
-            if code in (16, 17, 18, 19):
-                continue  # 16=NONE, 17=STEER, 18=LT trigger, 19=RT trigger (never press regular Xbox btn)
+            if code in (16, 17, 18, 19, 20):
+                continue  # 16=NONE, 17=STEER, 18=LT, 19=RT, 20=TP_CLICK (never press regular Xbox btn)
             if 1 <= code <= 15 and pressed:
                 resolved[code - 1] = True
     return resolved
@@ -866,6 +881,115 @@ class XboxOutput:
 
     def reset(self) -> None:
         self._last_state = None
+        self.pad.reset()
+        self.pad.update()
+
+    def register_rumble(self, callback) -> None:
+        def _cb(client, target, large_motor, small_motor, led_number, user_data):
+            try:
+                callback(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
+            except Exception:
+                pass
+        self._rumble_cb_ref = _cb
+        self.pad.register_notification(callback_function=_cb)
+
+    def unregister_rumble(self) -> None:
+        try:
+            self.pad.unregister_notification()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# Virtual DualShock 4 / PS5 DualSense Output (ViGEmBus VDS4Gamepad — Native 2-Finger Touchpad!)
+# ---------------------------------------------------------------------------
+class DS4Output:
+    """Real PlayStation virtual controller with 2-finger absolute touchpad (0..1919 x 0..941) & click."""
+
+    def __init__(self, swap_sticks: bool = False) -> None:
+        import vgamepad as vg
+
+        self.vg = vg
+        self.pad = vg.VDS4Gamepad()
+        self.swap_sticks = swap_sticks
+        # Map resolve_xbox_buttons indices 0..10 to DS4_BUTTONS (D-Pad handled via directional_pad)
+        self.btn_map = [
+            vg.DS4_BUTTONS.DS4_BUTTON_CROSS,          # 0: A / Cross
+            vg.DS4_BUTTONS.DS4_BUTTON_CIRCLE,         # 1: B / Circle
+            vg.DS4_BUTTONS.DS4_BUTTON_SQUARE,         # 2: X / Square
+            vg.DS4_BUTTONS.DS4_BUTTON_TRIANGLE,       # 3: Y / Triangle
+            vg.DS4_BUTTONS.DS4_BUTTON_SHOULDER_LEFT,  # 4: LB / L1
+            vg.DS4_BUTTONS.DS4_BUTTON_SHOULDER_RIGHT, # 5: RB / R1
+            vg.DS4_BUTTONS.DS4_BUTTON_SHARE,          # 6: BACK / Create / Share
+            vg.DS4_BUTTONS.DS4_BUTTON_OPTIONS,        # 7: START / Options
+            vg.DS4_BUTTONS.DS4_BUTTON_THUMB_LEFT,     # 8: L3
+            vg.DS4_BUTTONS.DS4_BUTTON_THUMB_RIGHT,    # 9: R3
+        ]
+        self._dpad_lut = {
+            (False, False, False, False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NONE,
+            (True,  False, False, False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTH,
+            (True,  False, False, True):  vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTHEAST,
+            (False, False, False, True):  vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_EAST,
+            (False, True,  False, True):  vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTHEAST,
+            (False, True,  False, False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTH,
+            (False, True,  True,  False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_SOUTHWEST,
+            (False, False, True,  False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_WEST,
+            (True,  False, True,  False): vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NORTHWEST,
+        }
+        self._last_state: Optional[tuple] = None
+        print("[ViGEmBus] Virtual DualShock 4 / PS5 controller connected (native touchpad enabled).")
+
+    def send(self, frame: FrameData) -> None:
+        lx, ly, rx, ry, lt, rt = resolve_xbox_axes(frame, self.swap_sticks)
+        btn_tuple = tuple(resolve_xbox_buttons(frame))
+        f1 = frame.tp_f1
+        f2 = frame.tp_f2
+        tp_click = bool(frame.tp_click)
+        state = (
+            round(lx * 127), round(ly * 127),
+            round(rx * 127), round(ry * 127),
+            round(lt * 255), round(rt * 255),
+            btn_tuple, f1, f2, tp_click,
+        )
+        if state == self._last_state:
+            return
+        self._last_state = state
+
+        # DS4 HID Y-axis is positive DOWN (opposite of XInput +1 = UP)
+        self.pad.left_joystick_float(x_value_float=lx, y_value_float=-ly)
+        self.pad.right_joystick_float(x_value_float=rx, y_value_float=-ry)
+        self.pad.left_trigger_float(value_float=lt)
+        self.pad.right_trigger_float(value_float=rt)
+
+        for idx, dbtn in enumerate(self.btn_map):
+            if btn_tuple[idx]:
+                self.pad.press_button(button=dbtn)
+            else:
+                self.pad.release_button(button=dbtn)
+
+        # PS / Guide special button (index 10)
+        if btn_tuple[10]:
+            self.pad.press_special_button(special_button=self.vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_PS)
+        else:
+            self.pad.release_special_button(special_button=self.vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_PS)
+
+        # Touchpad physical click button
+        if tp_click:
+            self.pad.press_special_button(special_button=self.vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_TOUCHPAD)
+        else:
+            self.pad.release_special_button(special_button=self.vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_TOUCHPAD)
+
+        # D-Pad hat (up=11, down=12, left=13, right=14)
+        dpad_dir = self._dpad_lut.get((btn_tuple[11], btn_tuple[12], btn_tuple[13], btn_tuple[14]), self.vg.DS4_DPAD_DIRECTIONS.DS4_BUTTON_DPAD_NONE)
+        self.pad.directional_pad(direction=dpad_dir)
+
+        # Native 2-finger absolute PlayStation touchpad (0..1919 x 0..941)
+        self.pad.touchpad(finger1=f1, finger2=f2)
+        self.pad.update()
+
+    def reset(self) -> None:
+        self._last_state = None
+        self.pad.touchpad(finger1=None, finger2=None)
         self.pad.reset()
         self.pad.update()
 
@@ -1138,6 +1262,7 @@ def run_session(
         sock.sendall(b"<BINARY>\n")
 
     xbox: Optional[XboxOutput] = None
+    ds4: Optional[DS4Output] = None
     winio = WinMouseKeyboard()
     last_rumble_sent = (0, 0)
     last_rumble_time = 0.0
@@ -1167,8 +1292,13 @@ def run_session(
                 pass
 
     if mode_type == MODE_JS:
-        xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
-        xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
+        if cfg.controller_type == "ds4":
+            ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+            ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
+            mode_label = "PS4 / PS5 DualSense (DS4)"
+        else:
+            xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+            xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
 
     prev_frame = FrameData()
     touch_smooth: deque[Tuple[float, float]] = deque(maxlen=2)
@@ -1277,13 +1407,27 @@ def run_session(
                 print("[Phone] Session stopped by user.")
                 break
 
-            if mode_type == MODE_JS and xbox is not None:
-                xbox.swap_sticks = cfg.swap_sticks
+            if mode_type == MODE_JS and (xbox is not None or ds4 is not None):
+                # In "auto" mode, automatically switch to real Virtual DualShock 4 (native 2-finger touchpad!)
+                # the instant a layout sends PlayStation touchpad contacts/clicks (e.g. PS5 DualSense).
+                if cfg.controller_type == "auto" and ds4 is None and (frame.tp_f1 is not None or frame.tp_f2 is not None or frame.tp_click):
+                    if xbox is not None:
+                        send_rumble_packet(0, 0, force=True)
+                        xbox.unregister_rumble()
+                        xbox.reset()
+                        xbox = None
+                    ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+                    ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
+                    mode_label = "PS4 / PS5 DualSense (DS4)"
                 lx, ly, rem_sliders, gyro_js_zero, tilt_js_zero = apply_steering_override(frame, cfg, gyro_js_zero, tilt_js_zero)
                 mapped = FrameData(
                     axes=[lx, ly] + rem_sliders,
                     pedals=frame.pedals,
                     mapped_axes=frame.mapped_axes,
+                    touchpad=frame.touchpad,
+                    tp_f1=frame.tp_f1,
+                    tp_f2=frame.tp_f2,
+                    tp_click=frame.tp_click,
                     buttons=frame.buttons,
                     button_targets=frame.button_targets,
                     button_combos=frame.button_combos,
@@ -1294,27 +1438,32 @@ def run_session(
                     gyro_raw=frame.gyro_raw,
                     reset=frame.reset,
                 )
-                xbox.send(mapped)
-                # Also forward PS5/custom TouchPanel swipes directly to PC cursor while in Joystick mode!
-                if len(frame.touchpad) >= 2 and len(prev_frame.touchpad) >= 2:
-                    tdx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.035)
-                    tdy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.035)
-                    if tdx or tdy:
-                        winio.send_mouse(tdx, tdy, False, False, False, 0)
+                if ds4 is not None:
+                    ds4.swap_sticks = cfg.swap_sticks
+                    ds4.send(mapped)
+                elif xbox is not None:
+                    xbox.swap_sticks = cfg.swap_sticks
+                    xbox.send(mapped)
+                    # In explicit Xbox mode, optionally let touchpad swipes glide the Windows cursor
+                    if len(frame.touchpad) >= 2 and len(prev_frame.touchpad) >= 2:
+                        tdx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.04)
+                        tdy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.04)
+                        if tdx or tdy:
+                            winio.send_mouse(tdx, tdy, False, False, False, 0)
                 if on_state is not None:
                     on_state(mode_label, mapped, current_hz)
             elif mode_type == MODE_MOUSE:
                 dx = dy = wheel = 0
                 if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
-                    dx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.025)
-                    dy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.025)
-                    wheel = int(frame.touchpad[2] / 6000) - int(prev_frame.touchpad[2] / 6000)
+                    dx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.045)
+                    dy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.045)
+                    wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
                 elif len(frame.axes) >= 2:
                     dx = int(frame.axes[0] * cfg.mouse_sensitivity * 25.0)
                     dy = int(frame.axes[1] * cfg.mouse_sensitivity * 25.0)
                     if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
-                        wheel = int(frame.touchpad[0] / 6000) - int(prev_frame.touchpad[0] / 6000)
-                bl = frame.buttons[0] if len(frame.buttons) > 0 else False
+                        wheel = int(frame.touchpad[0] / 1400) - int(prev_frame.touchpad[0] / 1400)
+                bl = (frame.buttons[0] if len(frame.buttons) > 0 else False) or frame.tp_click
                 bm = frame.buttons[1] if len(frame.buttons) > 1 else False
                 br = frame.buttons[2] if len(frame.buttons) > 2 else False
                 winio.send_mouse(dx, dy, bl, bm, br, wheel)
@@ -1380,6 +1529,10 @@ def run_session(
             send_rumble_packet(0, 0, force=True)
             xbox.unregister_rumble()
             xbox.reset()
+        if ds4 is not None:
+            send_rumble_packet(0, 0, force=True)
+            ds4.unregister_rumble()
+            ds4.reset()
         try:
             with send_lock:
                 sock.sendall(b"<STOP>\n")

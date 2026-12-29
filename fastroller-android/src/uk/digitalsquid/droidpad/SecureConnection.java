@@ -98,6 +98,7 @@ public class SecureConnection extends AsyncTask<ConnectionInfo, Progress, Void> 
 		Log.i(TAG, "Secure connection being created on " + info.securePort);
 		ServerSocket serverSocket = createServerSocket(info.securePort);
 		if(serverSocket == null) return null;
+		activeServerSocket = serverSocket;
 		Log.i(TAG, "Created ServerSocket");
 		
 		app = (App) info.callbacks.getApplication();
@@ -141,6 +142,7 @@ public class SecureConnection extends AsyncTask<ConnectionInfo, Progress, Void> 
 		Socket socket = acceptConnection(serverSocket);
 		TlsProtocolHandler protocol = null;
 		if(socket == null) return true;
+		activeSocket = socket;
 		Log.i(TAG, "Socket connection created");
 		
 		try {
@@ -399,6 +401,13 @@ public class SecureConnection extends AsyncTask<ConnectionInfo, Progress, Void> 
 	 * Closes the current connection if the thread is idling.
 	 * @return <code>true</code> if the attempt succeeded, <code>false</code> otherwise.
 	 */
+	private volatile Socket activeSocket = null;
+	private volatile ServerSocket activeServerSocket = null;
+	public void forceClose() {
+		this.cancel(true);
+		try { Socket s = activeSocket; if (s != null) s.close(); } catch (IOException ignored) { }
+		try { ServerSocket ss = activeServerSocket; if (ss != null) ss.close(); } catch (IOException ignored) { }
+	}
 	public boolean attemptClose() {
 		if(idling) {
 			this.cancel(true);

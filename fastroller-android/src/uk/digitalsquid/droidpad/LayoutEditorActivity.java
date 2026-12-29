@@ -92,11 +92,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		"None (Local Only)",
 		"STEER (Enable/Disable Steering)",
 		"LT (Left Trigger Button)",
-		"RT (Right Trigger Button)"
+		"RT (Right Trigger Button)",
+		"Touchpad Click (PS4/PS5)"
 	};
 	private static final String[] XBOX_BTN_KEYS = {
 		"", "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "L3", "R3", "GUIDE",
-		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER", "LT", "RT"
+		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER", "LT", "RT", "TP_CLICK"
 	};
 
 	private static class EditorItem {

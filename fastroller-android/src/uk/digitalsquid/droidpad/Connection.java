@@ -57,6 +57,8 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	
 	private ConnectionInfo info;
 	private boolean idling = true;
+	private volatile Socket activeSocket = null;
+	private volatile ServerSocket activeServerSocket = null;
 	
 	private final byte[] cmdTmp = new byte[12];
 	
@@ -72,6 +74,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		Log.i(TAG, "Normal connection being created on " + info.port);
 		ServerSocket serverSocket = createServerSocket(info.port, info.onlyBindLocalInsecure);
 		if(serverSocket == null) return null;
+		activeServerSocket = serverSocket;
 		Log.i(TAG, "Created ServerSocket");
 		
 		app = (App) info.callbacks.getApplication();
@@ -118,6 +121,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		idling = true;
 		Socket socket = acceptConnection(serverSocket);
 		if(socket == null) return true;
+		activeSocket = socket;
 		Log.i(TAG, "Socket connection created");
 		
 		try {
@@ -359,10 +363,24 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	public boolean attemptClose() {
 		if(idling) {
 			this.cancel(true);
-		} else {
-			// Don't
 		}
 		return idling;
+	}
+
+	/**
+	 * Immediately closes the active client socket and stops this listener so a new mode
+	 * (e.g. Joystick -> Mouse -> Slideshow) can bind and reconnect immediately.
+	 */
+	public void forceClose() {
+		this.cancel(true);
+		try {
+			Socket s = activeSocket;
+			if (s != null) s.close();
+		} catch (IOException ignored) { }
+		try {
+			ServerSocket ss = activeServerSocket;
+			if (ss != null) ss.close();
+		} catch (IOException ignored) { }
 	}
 	
 	/**
