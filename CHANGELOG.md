@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2t. Soft Dark Android Theme & Horizontal Tab Swipe (v4.3.5)
+
+- **Android Soft Dark & Soft Light theme (`AppTheme.java`, `CommunityActivity.java`):**
+  - Updated dark palette to match the PC **Soft Dark** look (`bg #0D0D0F`, `card #17171A`, `border #43434E`, `borderSoft #2A2A30`, `text #E4E4E7`, `textMuted #91919C`, `accent #2C2C33`, `onAccent #E4E4E7`, `track #232329`, `dash #AAE4E4E7`, `inputBg #141418`).
+  - Softened White/Light palette (`#F5F5F7` bg, `#EAEAEF` cards, `#18181B` text, `#27272A` accent, `#F4F4F5` on-accent) to avoid harsh pure black/white glare.
+  - Updated `CommunityActivity.java` cards, buttons, and desaturated delete button (`#c94a4a`) to read consistently from `AppTheme`.
+- **Android Horizontal Tab Swipe (`DroidPad.java`):**
+  - Added a `GestureDetector` in `dispatchTouchEvent()` so a horizontal swipe smoothly switches across **`JOYSTICK` ↔ `MOUSE` ↔ `SLIDESHOW` ↔ `COMMUNITY`** (`minDist = 75dp`, `minVel = 220dp/s`, `|dx| > |dy| * 1.75` to avoid conflicting with vertical scrolling, sending `ACTION_CANCEL` to cancel accidental taps/long-presses).
+- **Version Bump (`v4.3.5`):** PC `4.3.5`, Android `versionCode=258` / `4.3.5-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.3.5/` & root):**
+  - `Fastroller.exe` (`15,774,573` bytes, SHA-256 `EC03CA186E8E23A8235FB38446926594CFE4F67626602C17ABFD6A61AA47C6D4`)
+  - `Fastroller-Setup.exe` (`22,172,425` bytes, SHA-256 `3B018BA302585495E0636F88404085C6619717BE7E8F6D93923ED8F82836E686`)
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `BD6A4CBF08FC4AC135487569C2AB914C6B0F53DDA706A13936C87097A9957F0F`, `versionCode=258`, `4.3.5-fastroller`)
+
 ## 2s. Anti-Aliased SDF Joystick/Button Sprites & Smooth Hover Polish (v4.3.4)
 
 - **PC UI (`fastroller_gui.py` — +4 KB, zero extra dependencies):**

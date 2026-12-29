@@ -29,16 +29,16 @@ public final class AppTheme {
 		PreferenceManager.getDefaultSharedPreferences(ctx).edit().putString(PREF_KEY, v).commit();
 	}
 
-	public static int bg(boolean white) { return white ? 0xFFFFFFFF : 0xFF000000; }
-	public static int card(boolean white) { return white ? 0xFFF2F2F2 : 0xFF121212; }
-	public static int cardTranslucent(boolean white) { return white ? 0xE8F5F5F5 : 0xE80A0A0A; }
-	public static int border(boolean white) { return white ? 0xFF222222 : 0xFFFFFFFF; }
-	public static int borderSoft(boolean white) { return white ? 0xFFD0D0D0 : 0xFF333333; }
-	public static int text(boolean white) { return white ? 0xFF0A0A0A : 0xFFFFFFFF; }
-	public static int textMuted(boolean white) { return white ? 0xFF555555 : 0xFFA3A3A3; }
-	public static int accent(boolean white) { return white ? 0xFF000000 : 0xFFFFFFFF; }
-	public static int onAccent(boolean white) { return white ? 0xFFFFFFFF : 0xFF000000; }
-	public static int track(boolean white) { return white ? 0xFFD4D4D4 : 0xFF262626; }
-	public static int dash(boolean white) { return white ? 0xDD000000 : 0xDDFFFFFF; }
-	public static int inputBg(boolean white) { return white ? 0xFFEAEAEA : 0xFF080808; }
+	public static int bg(boolean white) { return white ? 0xFFF5F5F7 : 0xFF0D0D0F; }
+	public static int card(boolean white) { return white ? 0xFFEAEAEF : 0xFF17171A; }
+	public static int cardTranslucent(boolean white) { return white ? 0xE8EAEAEF : 0xE817171A; }
+	public static int border(boolean white) { return white ? 0xFF3F3F46 : 0xFF43434E; }
+	public static int borderSoft(boolean white) { return white ? 0xFFD4D4D8 : 0xFF2A2A30; }
+	public static int text(boolean white) { return white ? 0xFF18181B : 0xFFE4E4E7; }
+	public static int textMuted(boolean white) { return white ? 0xFF5C5C66 : 0xFF91919C; }
+	public static int accent(boolean white) { return white ? 0xFF27272A : 0xFF2C2C33; }
+	public static int onAccent(boolean white) { return white ? 0xFFF4F4F5 : 0xFFE4E4E7; }
+	public static int track(boolean white) { return white ? 0xFFD4D4D8 : 0xFF232329; }
+	public static int dash(boolean white) { return white ? 0xAA18181B : 0xAAE4E4E7; }
+	public static int inputBg(boolean white) { return white ? 0xFFE4E4E7 : 0xFF141418; }
 }

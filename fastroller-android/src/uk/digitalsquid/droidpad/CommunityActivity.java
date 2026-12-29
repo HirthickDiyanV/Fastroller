@@ -68,7 +68,9 @@ public class CommunityActivity extends Activity {
         int bg = AppTheme.bg(whiteTheme);
         int fg = AppTheme.text(whiteTheme);
         int muted = AppTheme.textMuted(whiteTheme);
-        int cardBg = whiteTheme ? Color.parseColor("#f2f2f2") : Color.parseColor("#141414");
+        int cardBg = AppTheme.card(whiteTheme);
+        int accentBg = AppTheme.accent(whiteTheme);
+        int onAccent = AppTheme.onAccent(whiteTheme);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -84,7 +86,7 @@ public class CommunityActivity extends Activity {
         userLabel.setTextSize(12f);
         top.addView(userLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        btnAuth = makeButton("Sign in with Google", fg, bg);
+        btnAuth = makeButton("Sign in with Google", accentBg, onAccent);
         btnAuth.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -226,7 +228,9 @@ public class CommunityActivity extends Activity {
         int fg = AppTheme.text(whiteTheme);
         int bg = AppTheme.bg(whiteTheme);
         int muted = AppTheme.textMuted(whiteTheme);
-        int cardBg = whiteTheme ? Color.parseColor("#f2f2f2") : Color.parseColor("#141414");
+        int cardBg = AppTheme.card(whiteTheme);
+        int accentBg = AppTheme.accent(whiteTheme);
+        int onAccent = AppTheme.onAccent(whiteTheme);
 
         if (rows.isEmpty()) {
             TextView empty = new TextView(this);
@@ -282,13 +286,13 @@ public class CommunityActivity extends Activity {
 
             LinearLayout acts = new LinearLayout(this);
             acts.setOrientation(LinearLayout.HORIZONTAL);
-            Button btnInst = makeButton("Install", fg, bg);
+            Button btnInst = makeButton("Install", accentBg, onAccent);
             btnInst.setOnClickListener(new OnClickListener() {
                 @Override public void onClick(View v) { installLayout(row); }
             });
             acts.addView(btnInst, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
 
-            Button btnLike = makeButton(liked ? "♥ Liked" : "♡ Like", bg, fg);
+            Button btnLike = makeButton(liked ? "♥ Liked" : "♡ Like", AppTheme.inputBg(whiteTheme), fg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.leftMargin = dp(6);
             btnLike.setOnClickListener(new OnClickListener() {
@@ -308,7 +312,7 @@ public class CommunityActivity extends Activity {
             acts.addView(btnLike, lp);
 
             if (isMine) {
-                Button btnDel = makeButton("Delete", bg, Color.parseColor("#f87171"));
+                Button btnDel = makeButton("Delete", AppTheme.inputBg(whiteTheme), Color.parseColor("#c94a4a"));
                 LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
                 dpLp.leftMargin = dp(6);
                 btnDel.setOnClickListener(new OnClickListener() {
@@ -332,7 +336,7 @@ public class CommunityActivity extends Activity {
                 });
                 acts.addView(btnDel, dpLp);
             } else if (signedIn) {
-                Button btnRep = makeButton("Report", bg, muted);
+                Button btnRep = makeButton("Report", AppTheme.inputBg(whiteTheme), muted);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f);
                 rp.leftMargin = dp(6);
                 btnRep.setOnClickListener(new OnClickListener() {

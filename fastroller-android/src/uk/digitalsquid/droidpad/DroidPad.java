@@ -50,9 +50,11 @@ import android.preference.PreferenceManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.LayoutInflater;
+import android.view.GestureDetector;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.ViewGroup;
@@ -183,6 +185,8 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		// Auto-check GitHub Releases once per launch (works over Wi-Fi/mobile data, no ADB needed!)
 		AppUpdater.check(this, false);
 		
+		setupTabSwipeGesture();
+
 		// Handle Google Sign-In OAuth 2.0 PKCE redirect (fastroller://auth?code=...)
 		handleAuthIntent(getIntent());
 
@@ -281,6 +285,50 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 	
+	private GestureDetector tabSwipeDetector;
+
+	private void setupTabSwipeGesture() {
+		final float density = getResources().getDisplayMetrics().density;
+		final float minDistPx = 75f * density;
+		final float minVelPx = 220f * density;
+		tabSwipeDetector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+			@Override
+			public boolean onFling(MotionEvent e1, MotionEvent e2, float velocityX, float velocityY) {
+				if (e1 == null || e2 == null || tabHost == null) return false;
+				float dx = e2.getX() - e1.getX();
+				float dy = e2.getY() - e1.getY();
+				if (Math.abs(dx) < minDistPx || Math.abs(velocityX) < minVelPx) return false;
+				// Require clearly horizontal swipe so vertical scrolling never triggers a tab switch
+				if (Math.abs(dx) <= Math.abs(dy) * 1.75f) return false;
+				int cur = tabHost.getCurrentTab();
+				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
+				if (dx < 0 && cur < count - 1) {
+					tabHost.setCurrentTab(cur + 1);
+					return true;
+				} else if (dx > 0 && cur > 0) {
+					tabHost.setCurrentTab(cur - 1);
+					return true;
+				}
+				return false;
+			}
+		});
+	}
+
+	@Override
+	public boolean dispatchTouchEvent(MotionEvent ev) {
+		if (tabSwipeDetector != null) {
+			if (tabSwipeDetector.onTouchEvent(ev)) {
+				// Cancel any in-progress child tap/long-press after a completed tab swipe
+				MotionEvent cancel = MotionEvent.obtain(ev);
+				cancel.setAction(MotionEvent.ACTION_CANCEL);
+				super.dispatchTouchEvent(cancel);
+				cancel.recycle();
+				return true;
+			}
+		}
+		return super.dispatchTouchEvent(ev);
+	}
+
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
