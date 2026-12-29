@@ -83,17 +83,17 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private static final String[] AXIS_KEYS = { "", "lx", "ly", "rx", "ry", "lt", "rt", "none" };
 	private static final String[] XBOX_BTN_LABELS = {
 		"Default (by order)",
-		"A", "B", "X", "Y",
-		"LB (Left Bumper)", "RB (Right Bumper)",
-		"BACK / View", "START / Menu",
+		"A / ✕ (Cross)", "B / ○ (Circle)", "X / □ (Square)", "Y / △ (Triangle)",
+		"LB / L1 (Left Bumper)", "RB / R1 (Right Bumper)",
+		"BACK / Create (Share)", "START / Options",
 		"L3 (Left Stick Click)", "R3 (Right Stick Click)",
-		"GUIDE",
+		"GUIDE / PS Button",
 		"D-Pad UP", "D-Pad DOWN", "D-Pad LEFT", "D-Pad RIGHT",
 		"None (Local Only)",
 		"STEER (Enable/Disable Steering)",
-		"LT (Left Trigger Button)",
-		"RT (Right Trigger Button)",
-		"Touchpad Click (PS4/PS5)"
+		"LT / L2 (Left Trigger Button)",
+		"RT / R2 (Right Trigger Button)",
+		"TP_CLICK (PS4/PS5 Touchpad Click)"
 	};
 	private static final String[] XBOX_BTN_KEYS = {
 		"", "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "L3", "R3", "GUIDE",
@@ -852,7 +852,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			Button comboBtn = makePickerButton("+ Multi-Input Combo (e.g. Y+B)...");
 			comboBtn.setOnClickListener(new View.OnClickListener() {
 				@Override public void onClick(View v) {
-					final String[] cKeys = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT" };
+					final String[] cKeys = { "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "TP_CLICK", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT" };
+					final String[] cLabels = { "A / ✕", "B / ○", "X / □", "Y / △", "LB / L1", "RB / R1", "LT / L2", "RT / R2", "BACK / CRT", "START / OPT", "L3", "R3", "GUIDE / PS", "TP_CLICK", "D-Pad UP", "D-Pad DOWN", "D-Pad LEFT", "D-Pad RIGHT" };
 					final boolean[] checked = new boolean[cKeys.length];
 					String cur = it.xbox != null ? it.xbox.toUpperCase(Locale.US) : "";
 					String[] curParts = cur.split("[+,]");
@@ -864,7 +865,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					}
 					new AlertDialog.Builder(LayoutEditorActivity.this)
 						.setTitle("Combine Multiple Inputs (max 4)")
-						.setMultiChoiceItems(cKeys, checked, new DialogInterface.OnMultiChoiceClickListener() {
+						.setMultiChoiceItems(cLabels, checked, new DialogInterface.OnMultiChoiceClickListener() {
 							@Override public void onClick(DialogInterface dialog, int which, boolean isChecked) {
 								checked[which] = isChecked;
 							}

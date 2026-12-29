@@ -72,26 +72,26 @@ PHONE_REMOTE_LAYOUT_DIR = "/sdcard/Android/data/uk.digitalsquid.fastroller/files
 
 XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
     ("Default (by order)", ""),
-    ("A", "A"),
-    ("B", "B"),
-    ("X", "X"),
-    ("Y", "Y"),
-    ("LB (Left Bumper)", "LB"),
-    ("RB (Right Bumper)", "RB"),
-    ("BACK / View", "BACK"),
-    ("START / Menu", "START"),
+    ("A / ✕ (Cross)", "A"),
+    ("B / ○ (Circle)", "B"),
+    ("X / □ (Square)", "X"),
+    ("Y / △ (Triangle)", "Y"),
+    ("LB / L1 (Left Bumper)", "LB"),
+    ("RB / R1 (Right Bumper)", "RB"),
+    ("BACK / Create (Share)", "BACK"),
+    ("START / Options", "START"),
     ("L3 (Left Stick Click)", "L3"),
     ("R3 (Right Stick Click)", "R3"),
-    ("GUIDE", "GUIDE"),
+    ("GUIDE / PS Button", "GUIDE"),
     ("D-Pad UP", "DPAD_UP"),
     ("D-Pad DOWN", "DPAD_DOWN"),
     ("D-Pad LEFT", "DPAD_LEFT"),
     ("D-Pad RIGHT", "DPAD_RIGHT"),
     ("None (Local Only)", "NONE"),
     ("STEER (Enable/Disable Steering)", "STEER"),
-    ("LT (Trigger Button)", "LT"),
-    ("RT (Trigger Button)", "RT"),
-    ("Touchpad Click (PS4/PS5)", "TP_CLICK"),
+    ("LT / L2 (Trigger Button)", "LT"),
+    ("RT / R2 (Trigger Button)", "RT"),
+    ("TP_CLICK (PS4/PS5 Touchpad Click)", "TP_CLICK"),
 ]
 XBOX_LABEL_BY_KEY = {k: lbl for lbl, k in XBOX_BTN_OPTIONS}
 XBOX_KEY_BY_LABEL = {lbl: k for lbl, k in XBOX_BTN_OPTIONS}
@@ -253,6 +253,7 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
         cfg = fp.LiveConfig(
             steering_mode=str(src.get("steering_mode", saved.get("steering_mode", "accel") if sid == 1 else "accel")),
             controller_type=str(src.get("controller_type", "auto")),
+            tp_moves_mouse=bool(src.get("tp_moves_mouse", True)),
             tilt_angle=float(src.get("tilt_angle", saved.get("tilt_angle", 120.0) if sid == 1 else 120.0)),
             rot_angle=float(src.get("rot_angle", saved.get("rot_angle", 90.0) if sid == 1 else 90.0)),
             gamma=float(src.get("gamma", saved.get("gamma", 0.0) if sid == 1 else 0.0)),
@@ -295,6 +296,7 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "remote_port": int(sl.remote_port),
             "steering_mode": c.steering_mode,
             "controller_type": c.controller_type,
+            "tp_moves_mouse": bool(c.tp_moves_mouse),
             "tilt_angle": round(c.tilt_angle, 2),
             "rot_angle": round(c.rot_angle, 2),
             "deadzone": round(c.deadzone, 4),
@@ -637,7 +639,11 @@ class FastrollerGUI(tk.Tk):
         self.ctype_combo = ttk.Combobox(ctype_row, textvariable=self.var_ctype, values=list(self._ctype_opts.keys()), state="readonly", style="Dark.TCombobox", width=26)
         self.ctype_combo.pack(side="left", padx=(6, 0), fill="x", expand=True)
         self.ctype_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
-        add_tip(self.ctype_combo, "Auto uses Xbox 360 for Racing/Fighting/Xbox and switches to real Virtual DualShock 4 (2-finger 0..1919×0..941 touchpad + click) when a PS5 touchpad is touched.")
+        add_tip(self.ctype_combo, "Auto uses Xbox 360 for Racing/Fighting/Xbox and switches cleanly (unplugging Xbox!) to real Virtual DualShock 4 when a PS5 touchpad is touched.")
+        self.var_tp_mouse = tk.BooleanVar(value=p1.live_cfg.tp_moves_mouse)
+        cb_tpm = tk.Checkbutton(conn_card, text="PS5 Touchpad also moves Windows mouse cursor", variable=self.var_tp_mouse, command=self._sync_cfg, bg=PANEL, fg="#22d3ee", selectcolor=BG, activebackground=PANEL, activeforeground="#22d3ee", font=("Segoe UI", 8))
+        cb_tpm.pack(anchor="w", pady=(3, 0))
+        add_tip(cb_tpm, "When ON, swiping the PS5 DualSense touchpad glides your Windows mouse cursor AND sends native 2-finger coordinates to games. Turn OFF for native-only PS5 games.")
 
         # Steering & Sensitivity card
         steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
@@ -829,7 +835,7 @@ class FastrollerGUI(tk.Tk):
         ])
 
         add_card("4. About Fastroller", "#ffffff", [
-            ("Fastroller v3.3.0", "Made With Love, Hirthick Diyan V"),
+            ("Fastroller v3.3.1", "Made With Love, Hirthick Diyan V"),
             ("Contact", "hirthickdiyan.v@gmail.com"),
             ("Overview", "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker."),
             ("Privacy", "Runs 100% locally over USB or Wi-Fi. No accounts, no tracking, no internet required."),
@@ -1022,6 +1028,8 @@ class FastrollerGUI(tk.Tk):
             self.var_hap_off.set(sl.live_cfg.haptic_offtrack * 100.0)
             if hasattr(self, "var_ctype"):
                 self.var_ctype.set(self._ctype_lbl_by_key.get(sl.live_cfg.controller_type, "Auto (DS4 for PS5 Touchpad)"))
+            if hasattr(self, "var_tp_mouse"):
+                self.var_tp_mouse.set(sl.live_cfg.tp_moves_mouse)
             running = sl.is_running()
             self.btn_connect.config(state="disabled" if running else "normal")
             self.btn_disconnect.config(state="normal" if running else "disabled")
@@ -1170,6 +1178,8 @@ class FastrollerGUI(tk.Tk):
             self.live_cfg.haptic_offtrack = float(self.var_hap_off.get()) / 100.0
         if hasattr(self, "var_ctype"):
             self.live_cfg.controller_type = self._ctype_opts.get(self.var_ctype.get(), "auto")
+        if hasattr(self, "var_tp_mouse"):
+            self.live_cfg.tp_moves_mouse = self.var_tp_mouse.get()
         if hasattr(self, "var_tel_en"):
             self.live_cfg.telemetry_enabled = self.var_tel_en.get()
         if hasattr(self, "var_tel_hap"):
@@ -1524,8 +1534,12 @@ class FastrollerGUI(tk.Tk):
         self._draw_stick(c, int(w * 0.27), int(h * 0.50), r, lx, ly, "LEFT STICK (STEER)")
         self._draw_stick(c, int(w * 0.73), int(h * 0.50), r, rx, ry, "RIGHT STICK")
 
-        # Buttons strip (exact Xbox 360 order matching resolve_xbox_buttons!)
-        labels = ["A", "B", "X", "Y", "LB", "RB", "BK", "ST", "L3", "R3", "GD", "▲", "▼", "◄", "►"]
+        # Buttons strip (dual Xbox / PlayStation labels matching resolve_xbox_buttons order!)
+        is_ds4 = ("DS4" in self._active_slot().last_mode) or (self._active_slot().live_cfg.controller_type == "ds4")
+        if is_ds4:
+            labels = ["✕", "○", "□", "△", "L1", "R1", "CR", "OP", "L3", "R3", "PS", "▲", "▼", "◄", "►"]
+        else:
+            labels = ["A", "B", "X", "Y", "LB", "RB", "BK", "ST", "L3", "R3", "GD", "▲", "▼", "◄", "►"]
         colors = [
             "#22c55e", "#ef4444", "#3b82f6", "#eab308",
             "#94a3b8", "#94a3b8", "#94a3b8", "#94a3b8",
@@ -2296,7 +2310,8 @@ class FastrollerGUI(tk.Tk):
                 self._draw_layout_canvas()
 
             def open_combo_picker() -> None:
-                c_keys = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"]
+                c_keys = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "BACK", "START", "L3", "R3", "GUIDE", "TP_CLICK", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"]
+                c_disp = {"A": "A / ✕", "B": "B / ○", "X": "X / □", "Y": "Y / △", "LB": "LB / L1", "RB": "RB / R1", "LT": "LT / L2", "RT": "RT / R2", "BACK": "BACK / CRT", "START": "START / OPT", "GUIDE": "GUIDE / PS"}
                 cur_set = {p.strip().upper() for p in combo_state["val"].replace(",", "+").split("+") if p.strip()}
                 cdlg = tk.Toplevel(dlg)
                 cdlg.title("Combine Multiple Inputs (max 4)")
@@ -2310,7 +2325,7 @@ class FastrollerGUI(tk.Tk):
                 for idx, ck in enumerate(c_keys):
                     bv = tk.BooleanVar(value=(ck in cur_set))
                     vars_map[ck] = bv
-                    tk.Checkbutton(grid_f, text=ck, variable=bv, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, width=10, anchor="w").grid(row=idx // 3, column=idx % 3, sticky="w", padx=4, pady=2)
+                    tk.Checkbutton(grid_f, text=c_disp.get(ck, ck), variable=bv, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, width=13, anchor="w").grid(row=idx // 3, column=idx % 3, sticky="w", padx=4, pady=2)
 
                 def apply_combo() -> None:
                     picked = [ck for ck in c_keys if vars_map[ck].get()][:4]

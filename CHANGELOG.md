@@ -47,9 +47,9 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 | Artifact | Size | SHA-256 | Signing |
 | --- | ---: | --- | --- |
 | `DroidPad-original.apk` | 931,426 bytes | `293787C14760CB7A74330424B139BBF70D248F54BFD9C0EECA70854D2567ADBC` | Debug key (v1 + v2, `min-api 7`) |
-| `Fastroller.apk` | 980,645 bytes | `F2346C1DADD701CFCA6CBC238F30F1C4E2B7A887F028C9F50E9B232B302DF58D` | Debug key (v1 + v2, `min-api 7`) |
+| `Fastroller.apk` | 980,645 bytes | `3354A48C07BA6D0DDA977C1BD5C31B1DECD84A8BEBB5E14009F569EA97E43AB3` | Debug key (v1 + v2, `min-api 7`) |
 
-- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=231`, `versionName=3.3.0-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
+- Package (`Fastroller.apk`): `uk.digitalsquid.fastroller` (`versionCode=232`, `versionName=3.3.1-fastroller`, `application-label='Fastroller'`, `minSdkVersion=7`, `targetSdkVersion=25`, `VIBRATE`) — installs side-by-side with `DroidPad-original.apk`.
 - Package (`DroidPad-original.apk`): `uk.digitalsquid.droidpad` (`versionCode=211`, `versionName=2.1.1`, `minSdkVersion=7`, `targetSdkVersion=25`).
 - Signer certificate SHA-256: `b076a3401906617113e2851e1072dc00ce216a1cbc76d3206b3c7e4552fe20c7` (`CN=Android Debug, O=Android, C=US`)
 - Compiled with portable Eclipse Temurin JDK 17 (`-source 1.7 -target 1.7`), `aapt`, `d8 --release --min-api 7`, `zipalign -c 4`, and `apksigner` (`build-tools;34.0.0`, `platforms;android-17`).
@@ -58,6 +58,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - PC client (`droidpad-pc`) and Windows kernel driver (`droidpad-pc-driver`) changes are **source-only** in this workspace (no C/C++ compiler or WDK installed here).
 
 ---
+
+## 0s. Landscape Trackpad/AbsMouse, Single-Controller DS4 Unplug & Dual PS5/Xbox Labels (v3.3.1)
+
+- **Landscape Trackpad & Pointing Mouse** (`App.java`): `Trackpad` (`8×5` widened grid layout) and `AbsMouse` now open in landscape orientation.
+- **Touchpad Moves Windows Mouse Cursor** (`fastroller_pc.py`, `fastroller_gui.py`):
+  - Added per-slot **`PS5 Touchpad also moves Windows mouse cursor`** toggle (default ON) using pixel-exact continuous `tp_f1` deltas in both DS4/PS5 and Trackpad (`MODE_MOUSE`) modes.
+- **No More Duplicate Xbox + PS5 Controller** (`fastroller_pc.py`):
+  - Added explicit `.close()` (`vigem_target_remove` + `vigem_target_free`) on `XboxOutput` and `DS4Output`, eliminating the GC reference cycle that left Xbox plugged in alongside DS4.
+- **Dual PlayStation & Xbox Button Labels** (`LayoutEditorActivity.java`, `fastroller_gui.py`):
+  - Added PS5 labels alongside Xbox ones (`A / ✕`, `B / ○`, `X / □`, `Y / △`, `LB / L1`, `RB / R1`, `LT / L2`, `RT / R2`, `BACK / CRT`, `START / OPT`, `GUIDE / PS`, `TP_CLICK`) in dropdowns, combo pickers, and the live PC controller visualizer.
+- **Release artifacts (`Fastroller/releases/v3.3.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`)**:
+  - `Fastroller.apk` (`980,645` bytes, SHA-256 `3354A48C07BA6D0DDA977C1BD5C31B1DECD84A8BEBB5E14009F569EA97E43AB3`) — `versionCode=232`, `3.3.1-fastroller`.
+  - `Fastroller.exe` (`15,665,938` bytes, SHA-256 `5320197F03E1D8A197E77370BCAF8C187F5E009086A36CE79772F608A0993931`).
+  - `Fastroller-Setup.exe` (`22,043,224` bytes, SHA-256 `EA94DF4C109E20022D5FB7B0A5B438D490A850EDAADBD6D1790DFCF25EBDC760`).
 
 ## 0r. Native PS4/PS5 DualSense Touchpad (`VDS4Gamepad`) & Fixed Mouse / Trackpad / Slideshow Switching (v3.3.0)
 

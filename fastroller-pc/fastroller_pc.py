@@ -283,6 +283,7 @@ class FrameData:
 class LiveConfig:
     steering_mode: str = "accel"   # "accel" or "gyro"
     controller_type: str = "auto"  # "auto" (DS4 on PS5 touchpad, else Xbox), "xbox", or "ds4"
+    tp_moves_mouse: bool = True    # Forward DS4/PS5 touchpad swipes to Windows mouse cursor too
     tilt_angle: float = 120.0
     rot_angle: float = 90.0
     gamma: float = 0.0
@@ -894,10 +895,32 @@ class XboxOutput:
         self.pad.register_notification(callback_function=_cb)
 
     def unregister_rumble(self) -> None:
+        self._rumble_cb_ref = None
         try:
             self.pad.unregister_notification()
         except Exception:
             pass
+
+    def close(self) -> None:
+        """Immediately unplug the virtual Xbox 360 / DS4 controller from ViGEmBus (no waiting for GC)."""
+        self.unregister_rumble()
+        try:
+            self.reset()
+        except Exception:
+            pass
+        pad = getattr(self, "pad", None)
+        if pad is not None:
+            try:
+                from vgamepad.win import vigem_client as vcli
+                if getattr(pad, "_devicep", None) is not None and getattr(pad, "_busp", None) is not None:
+                    vcli.vigem_target_remove(pad._busp, pad._devicep)
+                    vcli.vigem_target_free(pad._devicep)
+                    pad._devicep = None
+                    pad._busp = None
+                    pad.cmp_func = None
+            except Exception:
+                pass
+            self.pad = None
 
 
 # ---------------------------------------------------------------------------
@@ -1003,10 +1026,32 @@ class DS4Output:
         self.pad.register_notification(callback_function=_cb)
 
     def unregister_rumble(self) -> None:
+        self._rumble_cb_ref = None
         try:
             self.pad.unregister_notification()
         except Exception:
             pass
+
+    def close(self) -> None:
+        """Immediately unplug the virtual Xbox 360 / DS4 controller from ViGEmBus (no waiting for GC)."""
+        self.unregister_rumble()
+        try:
+            self.reset()
+        except Exception:
+            pass
+        pad = getattr(self, "pad", None)
+        if pad is not None:
+            try:
+                from vgamepad.win import vigem_client as vcli
+                if getattr(pad, "_devicep", None) is not None and getattr(pad, "_busp", None) is not None:
+                    vcli.vigem_target_remove(pad._busp, pad._devicep)
+                    vcli.vigem_target_free(pad._devicep)
+                    pad._devicep = None
+                    pad._busp = None
+                    pad.cmp_func = None
+            except Exception:
+                pass
+            self.pad = None
 
 
 # ---------------------------------------------------------------------------
@@ -1413,8 +1458,7 @@ def run_session(
                 if cfg.controller_type == "auto" and ds4 is None and (frame.tp_f1 is not None or frame.tp_f2 is not None or frame.tp_click):
                     if xbox is not None:
                         send_rumble_packet(0, 0, force=True)
-                        xbox.unregister_rumble()
-                        xbox.reset()
+                        xbox.close()
                         xbox = None
                     ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
                     ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
@@ -1441,20 +1485,30 @@ def run_session(
                 if ds4 is not None:
                     ds4.swap_sticks = cfg.swap_sticks
                     ds4.send(mapped)
+                    if cfg.tp_moves_mouse and frame.tp_f1 is not None and prev_frame.tp_f1 is not None:
+                        tdx = int((frame.tp_f1[0] - prev_frame.tp_f1[0]) * cfg.mouse_sensitivity * 0.85)
+                        tdy = int((frame.tp_f1[1] - prev_frame.tp_f1[1]) * cfg.mouse_sensitivity * 0.85)
+                        if tdx or tdy:
+                            winio.send_mouse(tdx, tdy, False, False, False, 0)
                 elif xbox is not None:
                     xbox.swap_sticks = cfg.swap_sticks
                     xbox.send(mapped)
-                    # In explicit Xbox mode, optionally let touchpad swipes glide the Windows cursor
-                    if len(frame.touchpad) >= 2 and len(prev_frame.touchpad) >= 2:
-                        tdx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.04)
-                        tdy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.04)
+                    if cfg.tp_moves_mouse and frame.tp_f1 is not None and prev_frame.tp_f1 is not None:
+                        tdx = int((frame.tp_f1[0] - prev_frame.tp_f1[0]) * cfg.mouse_sensitivity * 0.85)
+                        tdy = int((frame.tp_f1[1] - prev_frame.tp_f1[1]) * cfg.mouse_sensitivity * 0.85)
                         if tdx or tdy:
                             winio.send_mouse(tdx, tdy, False, False, False, 0)
                 if on_state is not None:
                     on_state(mode_label, mapped, current_hz)
             elif mode_type == MODE_MOUSE:
                 dx = dy = wheel = 0
-                if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
+                if frame.tp_f1 is not None and prev_frame.tp_f1 is not None:
+                    # Pixel-exact continuous tracking on Trackpad TouchPanel (zero jump!)
+                    dx = int((frame.tp_f1[0] - prev_frame.tp_f1[0]) * cfg.mouse_sensitivity * 0.95)
+                    dy = int((frame.tp_f1[1] - prev_frame.tp_f1[1]) * cfg.mouse_sensitivity * 0.95)
+                    if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
+                        wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
+                elif len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
                     dx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.045)
                     dy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.045)
                     wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
@@ -1527,12 +1581,10 @@ def run_session(
             print()
         if xbox is not None:
             send_rumble_packet(0, 0, force=True)
-            xbox.unregister_rumble()
-            xbox.reset()
+            xbox.close()
         if ds4 is not None:
             send_rumble_packet(0, 0, force=True)
-            ds4.unregister_rumble()
-            ds4.reset()
+            ds4.close()
         try:
             with send_lock:
                 sock.sendall(b"<STOP>\n")
