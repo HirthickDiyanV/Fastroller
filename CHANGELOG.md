@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2q. Monochrome Black & White PC Theme + White Joystick Center (v4.3.2)
+
+- **PC UI (`fastroller_gui.py`):**
+  - Switched the entire PC app background from navy slate (`#0f172a` / `#1e293b` / `#162032`) to sleek matte **Black & Charcoal** (`#000000` / `#111111` / `#1a1a1a`, border `#2e2e2e`), matching the Android monochrome theme and Fastroller icon.
+  - Changed the live virtual **joystick center knob** from blue to crisp **pure white** (`#ffffff` fill, `#d4d4d4` outline) and trigger bars (`LT` / `RT`) to clean white.
+  - Replaced all blue/cyan chrome highlights (`#38bdf8`, `#93c5fd`, `#60a5fa`, `#22d3ee`, `#0e7490`) with crisp neutral white/gray accents (`#ffffff` / `#e5e5e5` / `#3f3f46`).
+- **Version Bump (`v4.3.2`):** PC `4.3.2`, Android `versionCode=255` / `4.3.2-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.3.2/` & root):**
+  - `Fastroller.exe` (`15,770,355` bytes, SHA-256 `BBE661D3CA1A45696E1B650865B33598016FAB87B47909AC9E5B538B772C8A44`)
+  - `Fastroller-Setup.exe` (`22,167,514` bytes, SHA-256 `1D5FC2B172F1B87A3192D8E428E7A66012DE88220D282FA06E6661231F30916B`)
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `20D909C30F4A11DA8850A13DB1291C60D9CEE18E82EC063C64D21E86E33B3CEA`, `versionCode=255`, `4.3.2-fastroller`)
+
 ## 2p. Fix Supabase GRANTs & Single-Line Android Tab Labels (v4.3.1)
 
 - **Supabase (`community/schema.sql`):** Added explicit table/sequence `GRANT` statements for `anon` and `authenticated` roles alongside RLS (fixes `HTTP 403 / 42501 permission denied for table layouts` on newer Supabase projects).
