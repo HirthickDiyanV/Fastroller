@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1i. Draggable & Smart Auto-Docking Settings Panel (v3.9.1)
+
+- **Android Layout Editor (`LayoutEditorActivity.java`):**
+  - Made the floating button/slider/toggle settings panel **smoothly draggable** by its header bar (`Drag bar to move`, raw-coordinate delta clamped safely inside screen bounds, `minSdk 7` safe via `FrameLayout.LayoutParams`).
+  - Added **smart auto-docking**: tapping a control on the left side opens the settings panel on the **right**, and tapping a control on the right opens it on the **left**, so it stays clear of the element you're editing right from the start!
+- **Release artifacts (`Fastroller/releases/v3.9.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`984,741` bytes, SHA-256 `B6805B6D0CDCDDEB1E5A8C7355F23589BEFA23AABDBCD8A1ACBE96881EBA2864`, `uk.digitalsquid.fastroller`, `versionCode=240`, `3.9.1-fastroller`)
+  - `Fastroller-Setup.exe` (`22,096,530` bytes, SHA-256 `C495A2E189C9E291E7B8505BA818BC5F9490F94AE91E8D3BF91A352924E715D4`)
+  - `Fastroller.exe` (unchanged from `v3.9.0`, `15,715,593` bytes, SHA-256 `6CAD569170611DFB2B8CA9291DBBC55D212E81F1B864A2559AC3BC1C898AD671`)
+
 ## 1h. Editor Pedal Preview, Customizable Top Rest Space & Below-Screen Drag (v3.9.0)
 
 - **Customizable Empty Top Space (`topHoldPct`, `0–45%`, default `16%`):**

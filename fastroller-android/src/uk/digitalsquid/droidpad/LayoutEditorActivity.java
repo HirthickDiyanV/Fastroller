@@ -190,10 +190,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		canvasView = new EditorCanvas(this);
 		root.addView(canvasView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-		// Left-docked glassmorphic settings panel host (Ref SS/update 2)
+		// Floating draggable glassmorphic settings panel host
 		settingsHost = new FrameLayout(this);
 		settingsHost.setVisibility(View.GONE);
-		FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(340), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT);
+		FrameLayout.LayoutParams spLp = new FrameLayout.LayoutParams(dp(340), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.LEFT | Gravity.TOP);
 		spLp.setMargins(dp(8), dp(8), 0, dp(8));
 		root.addView(settingsHost, spLp);
 
@@ -714,12 +714,59 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		titleTv.setTextColor(AppTheme.text(isWhite));
 		titleTv.setTextSize(15);
 		TextView subTv = new TextView(this);
-		subTv.setText(it.type.equals("slider") ? "Axis" : it.text);
+		subTv.setText((it.type.equals("slider") ? "Axis" : it.text) + "  •  Drag bar to move");
 		subTv.setTextColor(AppTheme.textMuted(isWhite));
-		subTv.setTextSize(11);
+		subTv.setTextSize(10);
 		titleBox.addView(titleTv);
 		titleBox.addView(subTv);
 		header.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+		// Make the header bar smoothly draggable so users can uncover any control behind the panel
+		header.setOnTouchListener(new View.OnTouchListener() {
+			float startRawX, startRawY;
+			int startLeft, startTop;
+
+			@Override
+			public boolean onTouch(View v, MotionEvent event) {
+				FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) settingsHost.getLayoutParams();
+				View parent = (View) settingsHost.getParent();
+				int action = event.getAction() & MotionEvent.ACTION_MASK;
+				if (action == MotionEvent.ACTION_DOWN) {
+					startRawX = event.getRawX();
+					startRawY = event.getRawY();
+					startLeft = lp.leftMargin;
+					startTop = lp.topMargin;
+					return true;
+				} else if (action == MotionEvent.ACTION_MOVE) {
+					int pw = (parent != null) ? parent.getWidth() : settingsHost.getWidth();
+					int ph = (parent != null) ? parent.getHeight() : settingsHost.getHeight();
+					int maxL = Math.max(0, pw - settingsHost.getWidth());
+					int maxT = Math.max(0, ph - Math.min(settingsHost.getHeight(), ph) + ph / 2);
+					lp.gravity = Gravity.LEFT | Gravity.TOP;
+					lp.leftMargin = Math.max(0, Math.min(maxL, startLeft + Math.round(event.getRawX() - startRawX)));
+					lp.topMargin = Math.max(0, Math.min(maxT, startTop + Math.round(event.getRawY() - startRawY)));
+					lp.bottomMargin = dp(8);
+					settingsHost.setLayoutParams(lp);
+					return true;
+				}
+				return false;
+			}
+		});
+
+		// Smart auto-dock: open opposite the control so it isn't covered initially (still freely draggable!)
+		View rootP = (View) settingsHost.getParent();
+		if (rootP != null && rootP.getWidth() > dp(380)) {
+			FrameLayout.LayoutParams slp = (FrameLayout.LayoutParams) settingsHost.getLayoutParams();
+			slp.gravity = Gravity.LEFT | Gravity.TOP;
+			if (it.x + it.w * 0.5f < 0.45f) {
+				slp.leftMargin = Math.max(dp(8), rootP.getWidth() - dp(340) - dp(8));
+			} else {
+				slp.leftMargin = dp(8);
+			}
+			slp.topMargin = dp(8);
+			slp.bottomMargin = dp(8);
+			settingsHost.setLayoutParams(slp);
+		}
 
 		Button closeBtn = new Button(this);
 		closeBtn.setText("X");
