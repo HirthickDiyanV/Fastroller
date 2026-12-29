@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2w. Built-in Presets in PC Layout Maker & Flat Palette Buttons (v4.4.2)
+
+- **Built-in presets & `Classic Joysticks` folder now visible on PC (`fastroller_gui.py`):**
+  - Added `make_builtin_phone_layouts()` mirroring Android `App.java`'s 4 built-in presets (**Racing Wheel**, **Fighting Pad**, **Xbox Controller**, **PS5 DualSense**) plus all 8 **`Classic Joysticks`** layouts in the folder dropdown and list (tagged `• Built-in`). Double-click any preset to preview, customize, and save straight to your phone.
+- **Flat color-change palette buttons (`fastroller_gui.py`):**
+  - Replaced sunken 3D `tk.Radiobutton(indicatoron=0)` controls in both the main control palette (`Button`, `Toggle`, `Pedal 0-100%`, `Joystick`, `Slider X`, `Trackpad`) and the **F1 25 HUD** palette with crisp flat `tk.Button` widgets that simply highlight in color when selected (high-contrast across all 6 themes, updates live on theme switch).
+- **Android swipe cooldown fix (`DroidPad.java` — included from `versionCode=261`):**
+  - Zero cooldown between consecutive swipes: touching down during an in-flight slide immediately settles it via `finishActiveTabAnim()` (token-guarded) and accepts the next swipe instantly (`195ms` snappy Push).
+- **Version Bump (`v4.4.2`):** PC `4.4.2`, Android `versionCode=262` / `4.4.2-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.4.2/` & root):**
+  - `Fastroller.exe` (`15,794,880` bytes, SHA-256 `C5CF72701CB64234A17394422B54A635F85780FF8C329BDFA95E2ECED3657B0D`)
+  - `Fastroller-Setup.exe` (`22,194,972` bytes, SHA-256 `5858AC7BA18A259BC953FC84DF69EA5D10CFF1AE2819F76178CB9E537FCB208A`)
+  - `Fastroller.apk` (`1,005,221` bytes, SHA-256 `BFC5ABF23695BECEC3A6023D01BC9D8413428C095A93853E6CDF6BDC020E10AC`, `versionCode=262`, `4.4.2-fastroller`)
+
 ## 2v. Snappier Short Swipes & Live 1:1 Phone Layout Mirroring (v4.4.1)
 
 - **Snappier Short Horizontal Swipes (`DroidPad.java`):**

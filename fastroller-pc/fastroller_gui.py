@@ -404,6 +404,80 @@ AXIS_LABEL_BY_KEY = {k: lbl for lbl, k in AXIS_OPTIONS}
 AXIS_KEY_BY_LABEL = {lbl: k for lbl, k in AXIS_OPTIONS}
 
 
+def _classic_grid(x: int, y: int, w: int, h: int, kind: str, text: str) -> Dict:
+    return {
+        "type": kind,
+        "orientation": "both" if kind != "slider" else ("x" if w > h else ("y" if h > w else "both")),
+        "text": text,
+        "x": round(x / 4.0, 4),
+        "y": round(y / 5.0, 4),
+        "width": round(w / 4.0, 4),
+        "height": round(h / 5.0, 4),
+        "pedal": False,
+        "autoReset": True,
+        "autoResetPos": 0.0,
+        "axis": "",
+        "axisX": "",
+        "axisY": "",
+        "reset": False,
+        "xbox": "",
+    }
+
+
+def make_builtin_phone_layouts() -> List[Dict]:
+    """Mirror of built-in Joystick layouts generated inside Android App.java (4 root + 8 Classic Joysticks)."""
+    c1 = [_classic_grid(0, 0, 4, 3, "button", "1"), _classic_grid(0, 3, 4, 2, "button", "2")]
+    c2 = [_classic_grid(0, 0, 4, 2, "button", "1"), _classic_grid(0, 2, 2, 3, "button", "2"), _classic_grid(2, 2, 2, 3, "button", "3")]
+    c3 = [_classic_grid(0, 0, 2, 2, "button", "1"), _classic_grid(2, 0, 2, 2, "button", "2"), _classic_grid(0, 2, 2, 3, "button", "3"), _classic_grid(2, 2, 2, 3, "button", "4")]
+    c4 = [_classic_grid(0, 0, 2, 2, "button", "1"), _classic_grid(2, 0, 2, 2, "button", "2"), _classic_grid(0, 2, 2, 3, "button", "3"), _classic_grid(2, 2, 2, 2, "button", "4"), _classic_grid(2, 4, 2, 1, "button", "5")]
+    c5 = [
+        _classic_grid(1, 0, 2, 1, "button", "1"), _classic_grid(1, 1, 2, 2, "slider", ""),
+        _classic_grid(0, 1, 1, 2, "slider", ""), _classic_grid(3, 0, 1, 1, "button", "2"),
+        _classic_grid(0, 0, 1, 1, "button", "3"), _classic_grid(3, 1, 1, 2, "button", "4"),
+        _classic_grid(0, 3, 1, 1, "button", "5"), _classic_grid(1, 3, 1, 1, "toggle", "6"),
+        _classic_grid(2, 3, 1, 1, "toggle", "7"), _classic_grid(3, 3, 1, 1, "button", "8"),
+        _classic_grid(0, 4, 1, 1, "toggle", "9"), _classic_grid(1, 4, 2, 1, "button", "10"),
+        _classic_grid(3, 4, 1, 1, "button", "11"),
+    ]
+    c6 = [
+        _classic_grid(0, 1, 4, 3, "slider", ""),
+        _classic_grid(0, 4, 1, 1, "button", "1"), _classic_grid(1, 4, 2, 1, "button", "2"),
+        _classic_grid(3, 4, 1, 1, "button", "3"), _classic_grid(0, 0, 1, 1, "button", "4"),
+        _classic_grid(1, 0, 1, 1, "button", "5"), _classic_grid(2, 0, 1, 1, "button", "6"),
+        _classic_grid(3, 0, 1, 1, "button", "7"),
+    ]
+    c7 = [
+        _classic_grid(0, 1, 4, 3, "slider", ""),
+        _classic_grid(0, 4, 1, 1, "button", "1"), _classic_grid(1, 4, 2, 1, "button", "2"),
+        _classic_grid(3, 4, 1, 1, "toggle", "3"), _classic_grid(0, 0, 1, 1, "toggle", "4"),
+        _classic_grid(1, 0, 1, 1, "button", "5"), _classic_grid(2, 0, 1, 1, "button", "6"),
+        _classic_grid(3, 0, 1, 1, "toggle", "7"),
+    ]
+    c8 = [
+        _classic_grid(1, 1, 2, 2, "slider", ""),
+        _classic_grid(1, 0, 2, 1, "slider", ""), _classic_grid(0, 1, 1, 2, "slider", ""),
+        _classic_grid(1, 3, 2, 1, "slider", ""), _classic_grid(3, 1, 1, 2, "slider", ""),
+        _classic_grid(0, 3, 1, 1, "button", "1"), _classic_grid(3, 3, 1, 1, "button", "2"),
+        _classic_grid(0, 4, 1, 1, "button", "3"), _classic_grid(1, 4, 1, 1, "button", "4"),
+        _classic_grid(2, 4, 1, 1, "button", "5"), _classic_grid(3, 4, 1, 1, "button", "6"),
+        _classic_grid(0, 0, 1, 1, "toggle", "7"), _classic_grid(3, 0, 1, 1, "toggle", "8"),
+    ]
+    return [
+        {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
+        {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
+        {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
+        {"name": "PS5 DualSense", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_ps5_items()},
+        {"name": "Classic Joystick 1 (2 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c1},
+        {"name": "Classic Joystick 2 (3 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c2},
+        {"name": "Classic Joystick 3 (4 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c3},
+        {"name": "Classic Joystick 4 (5 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c4},
+        {"name": "Classic Joystick 5 (Stick + 11 Btns)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c5},
+        {"name": "Classic Joystick 6 (Large Stick + 7)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c6},
+        {"name": "Classic Joystick 7 (Large Stick + Toggles)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c7},
+        {"name": "Classic Joystick 8 (Crosshair + 4 Sliders)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c8},
+    ]
+
+
 def make_default_racing_items() -> List[Dict]:
     """Zero-overlap 16-control Racing Wheel layout (synced with Android App.java / LayoutEditorActivity.java)."""
     return [
@@ -1247,6 +1321,8 @@ class FastrollerGUI(tk.Tk):
             if str(v).strip()
         }
         self._lm_phone_files: List[str] = []
+        self._lm_entry_meta: List[Tuple[str, object]] = []
+        self._lm_tool_btns: Dict[str, Tuple[tk.Button, bool]] = {}
         self._known_adb_serials: List[str] = []
         self._adb_connected_map: Dict[str, str] = {}
         self._syncing_serials = set()
@@ -1382,6 +1458,8 @@ class FastrollerGUI(tk.Tk):
         if hasattr(self, "lbl_version"):
             self.lbl_version.config(bg=BG, fg=MUTED)
         self._update_player_bar()
+        if hasattr(self, "_lm_tool_btns") and self._lm_tool_btns:
+            self._lm_refresh_tool_buttons()
         if hasattr(self, "lm_canvas"):
             try:
                 self._lm_redraw()
@@ -2343,6 +2421,7 @@ class FastrollerGUI(tk.Tk):
 
         palette = tk.Frame(right_pane, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=8, pady=6)
         palette.pack(fill="x", pady=(0, 6))
+        self._lm_tool_btns = {}
         for label, key in [
             ("Button", "button:both:0"),
             ("Toggle", "toggle:both:0"),
@@ -2351,18 +2430,21 @@ class FastrollerGUI(tk.Tk):
             ("Slider X", "slider:x:0"),
             ("Trackpad", "panel:both:0"),
         ]:
-            tk.Radiobutton(
-                palette, text=label, value=key, variable=self.lm_tool,
-                indicatoron=0, bg=CARD, fg=FG, selectcolor=ACCENT, relief="flat",
-                padx=9, pady=4, cursor="hand2",
-            ).pack(side="left", padx=2)
+            b = tk.Button(
+                palette, text=label, bg=CARD, fg=FG, relief="flat", bd=0,
+                highlightthickness=0, activebackground=ACCENT, activeforeground=FG,
+                padx=10, pady=5, cursor="hand2", font=("Segoe UI", 9),
+                command=lambda k=key: self._lm_select_tool(k),
+            )
+            b.pack(side="left", padx=2)
+            self._lm_tool_btns[key] = (b, False)
 
-        tk.Button(palette, text="Add", bg=TEAL, fg=FG, relief="flat", padx=12, pady=4, command=self._lm_add_selected).pack(side="left", padx=6)
-        tk.Button(palette, text="Clear", bg=RED, fg=FG, relief="flat", padx=10, pady=4, command=self._lm_clear).pack(side="right", padx=2)
+        tk.Button(palette, text="Add", bg=TEAL, fg=FG, relief="flat", bd=0, padx=12, pady=5, cursor="hand2", command=self._lm_add_selected).pack(side="left", padx=6)
+        tk.Button(palette, text="Clear", bg=RED, fg=FG, relief="flat", bd=0, padx=10, pady=5, cursor="hand2", command=self._lm_clear).pack(side="right", padx=2)
 
-        hud_palette = tk.Frame(right_pane, bg=PANEL, highlightbackground="#3f3f46", highlightthickness=1, padx=8, pady=4)
+        hud_palette = tk.Frame(right_pane, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=8, pady=4)
         hud_palette.pack(fill="x", pady=(0, 6))
-        tk.Label(hud_palette, text="F1 25 HUD:", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(2, 6))
+        tk.Label(hud_palette, text="F1 25 HUD:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(2, 6))
         for label, key in [
             ("RPM LEDs", "hud_rpm:x:0"),
             ("HUD Pod", "hud_pod:both:0"),
@@ -2370,11 +2452,14 @@ class FastrollerGUI(tk.Tk):
             ("Speed", "hud_speed:both:0"),
             ("ERS Bar", "hud_ers:x:0"),
         ]:
-            tk.Radiobutton(
-                hud_palette, text=label, value=key, variable=self.lm_tool,
-                indicatoron=0, bg=CARD, fg="#a5f3fc", selectcolor=TEAL, relief="flat",
-                padx=8, pady=3, cursor="hand2", font=("Segoe UI", 9),
-            ).pack(side="left", padx=2)
+            b = tk.Button(
+                hud_palette, text=label, bg=CARD, fg="#5eead4", relief="flat", bd=0,
+                highlightthickness=0, activebackground=TEAL, activeforeground="#ffffff",
+                padx=9, pady=4, cursor="hand2", font=("Segoe UI", 9),
+                command=lambda k=key: self._lm_select_tool(k),
+            )
+            b.pack(side="left", padx=2)
+            self._lm_tool_btns[key] = (b, True)
 
         self.lm_canvas = tk.Canvas(right_pane, bg="#06161d", highlightthickness=1, highlightbackground=BORDER)
         self.lm_canvas.pack(fill="both", expand=True)
@@ -2386,8 +2471,31 @@ class FastrollerGUI(tk.Tk):
 
         tk.Label(parent, text="Drag controls freely. Click a gear icon (or right-click) to remap Xbox buttons, Axis X/Y, Pedal mode, HUD type, or delete. See 'Help & Guides' tab for the full walkthrough.", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=10, pady=(0, 4))
         self.lm_tool.set("button:both:0")
+        self._lm_refresh_tool_buttons()
         self._lm_refresh_phone_list()
         self._draw_layout_canvas()
+
+    def _lm_select_tool(self, key: str) -> None:
+        self.lm_tool.set(key)
+        self._lm_refresh_tool_buttons()
+
+    def _lm_refresh_tool_buttons(self) -> None:
+        cur = self.lm_tool.get()
+        is_light = _THEME.get("is_light") == "1"
+        for key, (btn, is_hud) in self._lm_tool_btns.items():
+            sel = (key == cur)
+            if is_hud:
+                bg = TEAL if sel else CARD
+                fg = "#ffffff" if sel else ("#0f766e" if is_light else "#5eead4")
+            else:
+                bg = FG if sel else CARD
+                fg = BG if sel else FG
+            font = ("Segoe UI", 9, "bold") if sel else ("Segoe UI", 9)
+            try:
+                btn.config(bg=bg, fg=fg, activebackground=bg, activeforeground=fg, font=font)
+                btn._hover_base = bg  # type: ignore[attr-defined]
+            except Exception:
+                pass
 
     def _load_settings(self) -> Dict:
         try:
@@ -3537,7 +3645,8 @@ class FastrollerGUI(tk.Tk):
             self.lm_phone_hint.config(text=f"○ Offline · {short_id}", fg=AMBER)
 
         subfolders = self._lm_list_folders(dev)
-        combo_vals = ["[All Folders]", "(Root)"] + subfolders
+        all_folders = sorted(set(subfolders) | {"Classic Joysticks"})
+        combo_vals = ["[All Folders]", "(Root)"] + all_folders
         if hasattr(self, "lm_folder_combo"):
             self.lm_folder_combo["values"] = combo_vals
             if self.lm_folder_filter.get() not in combo_vals:
@@ -3559,8 +3668,27 @@ class FastrollerGUI(tk.Tk):
                 if f.lower().endswith(".json") and os.path.isfile(full):
                     found.append((sf, full))
 
-        self._lm_phone_files = [p for _sf, p in found]
+        self._lm_phone_files = []
+        self._lm_entry_meta = []
         self.lm_layout_listbox.delete(0, "end")
+
+        # 1. Built-in presets matching Android App.java (4 root + Classic Joysticks folder)
+        builtins = make_builtin_phone_layouts()
+        for preset in builtins:
+            pf = str(preset.get("folder", ""))
+            if flt == "(Root)" and pf:
+                continue
+            if flt not in ("[All Folders]", "(Root)") and pf != flt:
+                continue
+            label = str(preset["name"])
+            if pf and flt == "[All Folders]":
+                label = f"[{pf}] {label}  • Built-in"
+            else:
+                label = f"{label}  • Built-in"
+            self.lm_layout_listbox.insert("end", label)
+            self._lm_entry_meta.append(("builtin", preset))
+
+        # 2. Custom synced JSON files & folders from the phone
         for sf, full in found:
             label = os.path.basename(full)
             try:
@@ -3574,19 +3702,27 @@ class FastrollerGUI(tk.Tk):
             if sf and flt == "[All Folders]":
                 label = f"[{sf}] {label}"
             self.lm_layout_listbox.insert("end", label)
+            self._lm_phone_files.append(full)
+            self._lm_entry_meta.append(("file", full))
 
-    def _lm_selected_file(self) -> Optional[str]:
+    def _lm_selected_meta(self) -> Optional[Tuple[str, object]]:
         sel = self.lm_layout_listbox.curselection()
         if not sel:
             return None
         idx = int(sel[0])
-        if 0 <= idx < len(self._lm_phone_files):
-            return self._lm_phone_files[idx]
+        if 0 <= idx < len(self._lm_entry_meta):
+            return self._lm_entry_meta[idx]
+        return None
+
+    def _lm_selected_file(self) -> Optional[str]:
+        m = self._lm_selected_meta()
+        if m and m[0] == "file":
+            return str(m[1])
         return None
 
     def _lm_show_layout_ctx_menu(self, event: tk.Event) -> None:
         idx = self.lm_layout_listbox.nearest(event.y)
-        if idx >= 0 and idx < len(self._lm_phone_files):
+        if 0 <= idx < len(self._lm_entry_meta):
             self.lm_layout_listbox.selection_clear(0, "end")
             self.lm_layout_listbox.selection_set(idx)
             self.lm_layout_listbox.activate(idx)
@@ -3832,9 +3968,21 @@ class FastrollerGUI(tk.Tk):
             messagebox.showwarning("Saved Locally Only", f"Saved to {dev}'s panel:\n{path}\n\n{msg}")
 
     def _lm_edit_selected_file(self) -> None:
-        path = self._lm_selected_file()
-        if path:
-            self._lm_load_from_path(path)
+        m = self._lm_selected_meta()
+        if not m:
+            return
+        if m[0] == "builtin":
+            p = dict(m[1])  # type: ignore[arg-type]
+            self.lm_name.set(str(p.get("name", "Preset")))
+            self.lm_mode.set(str(p.get("mode", "joystick")))
+            self.lm_steering.set(str(p.get("steering", "accel")))
+            self.lm_landscape.set(bool(p.get("horizontal", True)))
+            self.lm_items = [dict(it) for it in p.get("items", [])]
+            self._lm_current_file = None
+            self._lm_current_folder = str(p.get("folder", ""))
+            self._draw_layout_canvas()
+            return
+        self._lm_load_from_path(str(m[1]))
 
     def _lm_duplicate_selected_file(self) -> None:
         path = self._lm_selected_file()
