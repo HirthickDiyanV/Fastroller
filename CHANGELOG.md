@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2r. Soft Dark Neutral PC Theme & Refined Joystick Polish (v4.3.3)
+
+- **PC UI (`fastroller_gui.py`):**
+  - Replaced harsh `#000000`/`#FFFFFF` (21:1 glare) with a calm layered **Soft Dark** palette (`BG #0d0d0f`, `PANEL #17171a`, `CARD #222226`, `BORDER #2a2a30`, `FG #e4e4e7`, `MUTED #91919c`, `ACCENT #2c2c33`).
+  - Desaturated functional status colors (`GREEN #2ea86f`, `AMBER #c48b2d`, `RED #c94a4a`, `TEAL #2b8a82`, `PURPLE #6f60a8`).
+  - Refined joystick visualizer: `#101013` canvas, `#141418` wells with subtle deadzone ring, soft `#d4d4d8` thumb knobs with `#71717a` rim + inner dimple, and soft `#b4b4bc` trigger bars.
+- **Version Bump (`v4.3.3`):** PC `4.3.3`, Android `versionCode=256` / `4.3.3-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.3.3/` & root):**
+  - `Fastroller.exe` (`15,770,906` bytes, SHA-256 `BAF6902C308A0233C43D22B44B46C6EDB5E14AC1DB0DF74EA3BC5FCE70709420`)
+  - `Fastroller-Setup.exe` (`22,167,332` bytes, SHA-256 `A6C9CF1FD4CBA1E7E51BD19BD953BAE22A1B9D8EB092C3FF9F5BC170DFB3046E`)
+  - `Fastroller.apk` (`1,001,125` bytes, SHA-256 `A7F911208752E46F47408601D30075EA0876C951CC720DEDA2D5BA4E3ED39057`, `versionCode=256`, `4.3.3-fastroller`)
+
 ## 2q. Monochrome Black & White PC Theme + White Joystick Center (v4.3.2)
 
 - **PC UI (`fastroller_gui.py`):**

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-      package="uk.digitalsquid.droidpad" android:versionCode="255" android:versionName="4.3.2-fastroller">
+      package="uk.digitalsquid.droidpad" android:versionCode="256" android:versionName="4.3.3-fastroller">
     <uses-sdk android:minSdkVersion="7" android:targetSdkVersion="25"/>
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true"/>
 	
