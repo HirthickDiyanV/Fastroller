@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
 
-APP_VERSION = "4.1.4"
+APP_VERSION = fp.APP_VERSION
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
 
 
@@ -1309,8 +1309,17 @@ class FastrollerGUI(tk.Tk):
         right = tk.Frame(parent, bg=BG, padx=6, pady=8)
         right.grid(row=1, column=1, sticky="nsew")
 
+        self.ver_banner = tk.Frame(right, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=10, pady=5)
+        self.lbl_ver_notice = tk.Label(self.ver_banner, text="", bg="#451a03", fg="#fde68a", font=("Segoe UI", 9, "bold"), anchor="w")
+        self.lbl_ver_notice.pack(side="left", fill="x", expand=True)
+        self.btn_ver_upd = tk.Button(self.ver_banner, text="Check Updates", bg="#78350f", fg="#fef3c7", relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", command=lambda: self._check_for_updates(manual=True))
+        self.btn_ver_upd.pack(side="right", padx=(8, 0))
+        self._ver_banner_shown = False
+        self._last_incompat_notice = ""
+
         stats_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=10)
         stats_card.pack(fill="x", pady=(0, 10))
+        self.stats_card = stats_card
         self.lbl_mode = tk.Label(stats_card, text="Mode: Idle", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold"))
         self.lbl_mode.pack(side="left")
         self.lbl_gyro_badge = tk.Label(stats_card, text="GYRO: --", bg=BG, fg=MUTED, font=("Consolas", 9, "bold"), padx=8, pady=2)
@@ -2288,6 +2297,29 @@ class FastrollerGUI(tk.Tk):
                 self.lbl_net_badge.config(text=f"{sl.live_cfg.transport_mode.upper()}: --", fg=MUTED)
             else:
                 self.lbl_net_badge.config(text="USB: --", fg=MUTED)
+        if hasattr(self, "ver_banner"):
+            v_notice = sl.live_cfg.version_notice
+            v_incompat = sl.live_cfg.version_incompatible
+            if v_notice:
+                bg_b = "#450a0a" if v_incompat else "#451a03"
+                bd_b = "#ef4444" if v_incompat else "#f59e0b"
+                fg_b = "#fecaca" if v_incompat else "#fde68a"
+                bt_bg = "#7f1d1d" if v_incompat else "#78350f"
+                self.ver_banner.config(bg=bg_b, highlightbackground=bd_b)
+                self.lbl_ver_notice.config(text=f"⚠ {v_notice}", bg=bg_b, fg=fg_b)
+                self.btn_ver_upd.config(bg=bt_bg, fg=fg_b)
+                if not self._ver_banner_shown:
+                    self.ver_banner.pack(fill="x", pady=(0, 8), before=self.stats_card)
+                    self._ver_banner_shown = True
+                if v_incompat and v_notice != self._last_incompat_notice:
+                    self._last_incompat_notice = v_notice
+                    messagebox.showwarning("Incompatible Version", v_notice)
+            else:
+                self._last_incompat_notice = ""
+                if self._ver_banner_shown:
+                    self.ver_banner.pack_forget()
+                    self._ver_banner_shown = False
+
         if hz > 0.1:
             jit = sl.live_cfg.jitter_ms
             self.lbl_hz.config(text=f"{hz:5.1f} Hz ({1000.0 / hz:4.1f} ms ±{jit:3.1f})")

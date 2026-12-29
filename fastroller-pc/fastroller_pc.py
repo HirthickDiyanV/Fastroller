@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
+APP_VERSION = "4.1.5"
+PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
 MODE_MOUSE = 3
@@ -329,6 +331,11 @@ class LiveConfig:
     transport_mode: str = "udp"
     active_transport: str = "--"
     jitter_ms: float = 0.0
+    # Handshake version / protocol check state
+    phone_app_version: str = ""
+    phone_proto_version: int = 0
+    version_notice: str = ""
+    version_incompatible: bool = False
     # Slideshow Laser Pointer overlay settings & live state (reuses pointer calibration)
     laser_enabled: bool = True
     laser_color: str = "red"
@@ -674,6 +681,55 @@ def parse_mode_line(line: str) -> Tuple[int, int, int, int, bool]:
     num_buttons = parts[2] if len(parts) > 2 else 0
     supports_binary = "<SUPPORTSBINARY>" in line
     return mode_type, num_raw, num_axes, num_buttons, supports_binary
+
+
+def parse_version_tags(line: str) -> Tuple[str, int]:
+    """Extract optional <APPVER=...> and <PROTO=...> tags from the phone handshake line."""
+    m_ver = re.search(r"<APPVER=([^>]+)>", line)
+    m_proto = re.search(r"<PROTO=(\d+)>", line)
+    app_ver = m_ver.group(1).strip() if m_ver else ""
+    proto = int(m_proto.group(1)) if m_proto else 0
+    return app_ver, proto
+
+
+def _parse_semver_tuple(ver: str) -> Tuple[int, ...]:
+    nums = re.findall(r"\d+", str(ver or ""))
+    return tuple(int(n) for n in nums[:4]) if nums else (0,)
+
+
+def evaluate_version_match(phone_ver: str, phone_proto: int, pc_ver: str = APP_VERSION, pc_proto: int = PROTOCOL_VERSION) -> Tuple[bool, str]:
+    """
+    Returns (incompatible, notice).
+    - incompatible=True ONLY when both advertise PROTO and they differ (breaking wire change).
+    - Same PROTO with different app versions connects normally with a gentle warning notice.
+    """
+    if phone_proto > 0 and phone_proto != pc_proto:
+        older = "Phone" if phone_proto < pc_proto else "PC"
+        return (
+            True,
+            f"Protocol mismatch (Phone P{phone_proto} vs PC P{pc_proto}) — update {older} app to connect.",
+        )
+    if not phone_ver:
+        return (
+            False,
+            f"Legacy Phone app (no version tag) · PC v{pc_ver} — update Phone app for latest features.",
+        )
+    pv = _parse_semver_tuple(phone_ver)
+    cv = _parse_semver_tuple(pc_ver)
+    max_len = max(len(pv), len(cv))
+    pv_pad = pv + (0,) * (max_len - len(pv))
+    cv_pad = cv + (0,) * (max_len - len(cv))
+    if pv_pad < cv_pad:
+        return (
+            False,
+            f"Phone v{phone_ver} is older than PC v{pc_ver} — update Phone app (Settings → Updates).",
+        )
+    if pv_pad > cv_pad:
+        return (
+            False,
+            f"PC v{pc_ver} is older than Phone v{phone_ver} — click Updates to upgrade PC.",
+        )
+    return (False, "")
 
 
 def decode_text_line(line: str, tilt_angle: float, gamma_norm: float, deadzone: float) -> FrameData:
@@ -1452,6 +1508,24 @@ def run_session(
     reader = BufferedSocketReader(sock)
     mode_line = reader.read_line()
     mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
+    phone_ver, phone_proto = parse_version_tags(mode_line)
+    incompatible, notice = evaluate_version_match(phone_ver, phone_proto)
+    cfg.phone_app_version = phone_ver
+    cfg.phone_proto_version = phone_proto
+    cfg.version_incompatible = incompatible
+    cfg.version_notice = notice
+    if notice:
+        print(f"[Version] {notice}")
+    if incompatible:
+        try:
+            sock.sendall(b"<STOP>\n")
+        except OSError:
+            pass
+        try:
+            sock.close()
+        except OSError:
+            pass
+        raise RuntimeError(notice)
     wants_ds4 = "<DS4>" in mode_line
     supports_udp = "<UDP>" in mode_line
     is_usb = host in ("127.0.0.1", "localhost", "::1")
@@ -1879,6 +1953,10 @@ def run_session(
         cfg.laser_active = False
         cfg.active_transport = "--"
         cfg.jitter_ms = 0.0
+        if not cfg.version_incompatible:
+            cfg.phone_app_version = ""
+            cfg.phone_proto_version = 0
+            cfg.version_notice = ""
         _set_win_low_latency(False)
         if udp_sock is not None:
             try:

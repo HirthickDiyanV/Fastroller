@@ -59,6 +59,21 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2f. Handshake Version & Protocol Mismatch Check (v4.1.5)
+
+- **Android (`Connection.java`):** Appends `<APPVER=...><PROTO=1>` once to the initial TCP handshake line (zero ongoing latency overhead).
+- **PC (`fastroller_pc.py`):**
+  - Single-source `APP_VERSION = "4.1.5"` and `PROTOCOL_VERSION = 1` (imported by `fastroller_gui.py`).
+  - Added `parse_version_tags()` and `evaluate_version_match()`:
+    - **Same `PROTO`, different app version (or legacy phone with no tag):** Connects normally and surfaces a gentle non-blocking notice telling the user which side is older.
+    - **Different `PROTO` (breaking wire-format change):** Sends `<STOP>`, closes the socket cleanly, and alerts the user which side needs updating.
+- **PC UI (`fastroller_gui.py`):** Added a sleek dynamic version-mismatch banner directly above the live stats bar (hidden when matched/disconnected; amber warning on minor mismatch, red alert + popup on `PROTO` mismatch, with a **Check Updates** button).
+- **Version Bump (`v4.1.5`):** Android `versionCode=244` / `4.1.5-fastroller`, PC `4.1.5`.
+- **Release artifacts (`Fastroller/releases/v4.1.5/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `2316D4CBE4D39DF4A00327026182C32C0F954BA38ADD389A1E3402C1E2C903AF`, `versionCode=244`, `4.1.5-fastroller`)
+  - `Fastroller.exe` (`15,725,671` bytes, SHA-256 `3A1288EC5B13141F4810ED683805BCC081F5D68B160173DE021490C705262410`)
+  - `Fastroller-Setup.exe` (`22,111,950` bytes, SHA-256 `AA352D44FC8917F5CA5DE5ED0C4418664036B4441A545A0EE689AE3701842BA5`)
+
 ## 2e. Fix Android "Install Unknown Apps" Loop (v4.1.4)
 
 - **Fixed infinite "Allow App Installs" loop on Android 15 / Xiaomi HyperOS (`AppUpdater.java`):**

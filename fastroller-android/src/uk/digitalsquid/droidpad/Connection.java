@@ -193,9 +193,11 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 					}
 				}
 			}
+			String appVer = AppUpdater.getCurrentVersionName(app);
+			if (appVer == null || appVer.length() == 0) appVer = "0.0.0";
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP>%s\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons, wantsDs4 ? "<DS4>" : "").getBytes());
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1>%s\n",
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
