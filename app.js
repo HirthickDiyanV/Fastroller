@@ -67,40 +67,86 @@
 
   function renderPreviewSvg(payload) {
     const horiz = payload?.horizontal !== false;
-    const vw = horiz ? 160 : 90;
-    const vh = horiz ? 90 : 160;
+    const vw = horiz ? 480 : 270;
+    const vh = horiz ? 270 : 480;
     const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", `0 0 ${vw} ${vh}`);
-    const bg = document.createElementNS(ns, "rect");
-    bg.setAttribute("x", "1"); bg.setAttribute("y", "1");
-    bg.setAttribute("width", String(vw - 2)); bg.setAttribute("height", String(vh - 2));
-    bg.setAttribute("rx", "4");
-    bg.setAttribute("fill", "#0c0c0c"); bg.setAttribute("stroke", "#2e2e2e");
-    svg.appendChild(bg);
+    const mk = (tag, attrs) => {
+      const el = document.createElementNS(ns, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      return el;
+    };
+    const svg = mk("svg", { viewBox: `0 0 ${vw} ${vh}`, preserveAspectRatio: "xMidYMid meet" });
+    svg.appendChild(mk("rect", {
+      x: 1, y: 1, width: vw - 2, height: vh - 2, rx: 12,
+      fill: "#0d0d0f", stroke: "#43434e", "stroke-width": 2,
+    }));
+
+    const addLabel = (txt, cx, cy, mw, mh, color) => {
+      const s = String(txt || "").trim();
+      if (!s) return;
+      let fs = Math.max(10, Math.min(24, mh * 0.42));
+      const est = s.length * fs * 0.62;
+      if (est > mw - 6 && est > 0) fs = Math.max(8, fs * ((mw - 6) / est));
+      const tEl = mk("text", {
+        x: cx, y: cy, fill: color,
+        "font-size": fs.toFixed(1), "font-weight": "700",
+        "font-family": "Segoe UI, system-ui, sans-serif",
+        "text-anchor": "middle", "dominant-baseline": "central",
+      });
+      tEl.textContent = s.length > 10 ? s.slice(0, 10) : s;
+      svg.appendChild(tEl);
+    };
 
     for (const it of (payload?.items || [])) {
       const x = (Number(it.x) || 0) * vw;
       const y = (Number(it.y) || 0) * vh;
-      const w = (Number(it.width) || 0.1) * vw;
-      const h = (Number(it.height) || 0.12) * vh;
+      const w = Math.max(10, (Number(it.width) || 0.1) * vw);
+      const h = Math.max(10, (Number(it.height) || 0.12) * vh);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
       const t = String(it.type || "");
-      if (t === "slider" && !it.pedal && it.orientation === "both") {
-        const c = document.createElementNS(ns, "circle");
-        c.setAttribute("cx", String(x + w / 2));
-        c.setAttribute("cy", String(y + h / 2));
-        c.setAttribute("r", String(Math.min(w, h) * 0.45));
-        c.setAttribute("fill", "#1a1a1a"); c.setAttribute("stroke", "#e5e5e5"); c.setAttribute("stroke-width", "1.2");
-        svg.appendChild(c);
+      const pedal = Boolean(it.pedal);
+      const ori = String(it.orientation || "both");
+      const label = String(it.text || "").trim() || String(it.xbox || "").trim();
+
+      if (t === "slider" && !pedal && ori === "both") {
+        const r = Math.min(w, h) * 0.45;
+        svg.appendChild(mk("circle", { cx, cy, r, fill: "#17171a", stroke: "#e4e4e7", "stroke-width": 2.2 }));
+        svg.appendChild(mk("line", { x1: cx - r * 0.72, y1: cy, x2: cx + r * 0.72, y2: cy, stroke: "#2a2a30", "stroke-width": 1.6 }));
+        svg.appendChild(mk("line", { x1: cx, y1: cy - r * 0.72, x2: cx, y2: cy + r * 0.72, stroke: "#2a2a30", "stroke-width": 1.6 }));
+        const kr = Math.max(6, r * 0.30);
+        svg.appendChild(mk("circle", { cx, cy, r: kr, fill: "#91919c" }));
+        const ax = String(it.axisX || "").toUpperCase();
+        if (ax === "LX" || ax === "RX") addLabel(ax === "LX" ? "LS" : "RS", cx, cy, kr * 2.2, kr * 1.8, "#0d0d0f");
+      } else if (t === "panel") {
+        svg.appendChild(mk("rect", { x, y, width: w, height: h, rx: 8, fill: "#17171a", stroke: "#e4e4e7", "stroke-width": 2 }));
+        addLabel(label || "TOUCHPAD", cx, cy, w, h, "#91919c");
+      } else if (t === "hud_rpm") {
+        svg.appendChild(mk("rect", { x, y, width: w, height: h, rx: 4, fill: "#17171a", stroke: "#2a2a30" }));
+        const dots = 10;
+        const step = w / dots;
+        const dr = Math.max(2.5, Math.min(h * 0.36, step * 0.30));
+        for (let k = 0; k < dots; k++) {
+          svg.appendChild(mk("circle", {
+            cx: x + step * (k + 0.5), cy, r: dr,
+            fill: k < 4 ? "#2ea86f" : (k < 8 ? "#c94a4a" : "#e4e4e7"),
+          }));
+        }
+      } else if (t.startsWith("hud_")) {
+        svg.appendChild(mk("rect", { x, y, width: w, height: h, rx: 5, fill: "#17171a", stroke: "#91919c", "stroke-width": 1.5 }));
+        addLabel(label || "HUD", cx, cy, w, h, "#91919c");
+      } else if (pedal) {
+        svg.appendChild(mk("rect", { x, y, width: w, height: h, rx: 8, fill: "#17171a", stroke: "#e4e4e7", "stroke-width": 2.2 }));
+        svg.appendChild(mk("rect", { x: cx - 4, y: y + h * 0.16, width: 8, height: h * 0.70, rx: 4, fill: "#43434e" }));
+        addLabel(label || "PEDAL", cx, cy, w, h * 0.34, "#e4e4e7");
       } else {
-        const r = document.createElementNS(ns, "rect");
-        r.setAttribute("x", String(x)); r.setAttribute("y", String(y));
-        r.setAttribute("width", String(w)); r.setAttribute("height", String(h));
-        r.setAttribute("rx", t.startsWith("hud_") ? "2" : "4");
-        r.setAttribute("fill", t.startsWith("hud_") ? "#111" : "#1f1f1f");
-        r.setAttribute("stroke", it.pedal ? "#ffffff" : "#888888");
-        r.setAttribute("stroke-width", "1");
-        svg.appendChild(r);
+        svg.appendChild(mk("rect", {
+          x, y, width: w, height: h, rx: 8,
+          fill: "#17171a",
+          stroke: t === "toggle" ? "#e4e4e7" : "#91919c",
+          "stroke-width": t === "toggle" ? 2.2 : 1.6,
+        }));
+        addLabel(label, cx, cy, w, h, "#e4e4e7");
       }
     }
     return svg;
