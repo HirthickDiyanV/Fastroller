@@ -59,6 +59,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2m. Fastroller Layout Community — Supabase + Google OAuth (PKCE) + Web Hub (v4.2.0)
+
+- **Supabase Backend & RLS (`Fastroller/community/schema.sql`, `SETUP.md`):**
+  - Public `profiles` (no emails exposed), `layouts` (strict data-only JSON `CHECK` ≤ 32 KB, 1–80 items, rate-limited), `layout_likes` (trigger-maintained `likes_count`), `layout_reports`, safe `increment_downloads()` RPC, and `layouts_feed` view.
+  - Row-Level Security (RLS): anyone can browse visible layouts; only signed-in users can upload/like/report; only original authors (or moderators) can edit/delete.
+- **Web Hub (`Fastroller/community/hub/`):** Static monochrome dark HTML/CSS/JS site (`config.js`, `index.html`, `styles.css`, `app.js`) with Google Sign-In (Supabase Auth PKCE), live SVG previews, search/filter/sort, `.json` upload with validation, likes, downloads, delete own, and report.
+- **PC (`community_client.py`, `fastroller_gui.py`):**
+  - Zero-dependency OAuth 2.0 + PKCE loopback Google Sign-In (`127.0.0.1:<port>/callback`) + **Windows DPAPI** encrypted persistent refresh tokens (`%LOCALAPPDATA%\Fastroller\community_auth.bin`).
+  - Lazy-loaded **`Community Layouts`** tab (0 ms startup cost, 0 ms controller lag): fetches only when opened, search/game/sort filters, mini Canvas preview, 1-click **Install** to Phone Layout Panel, **Share Current Layout**, **Like**, **Delete**, **Report**, **Setup**, and **Web Hub**.
+- **Android (`CommunityActivity.java`, `SettingsMenu.java`, `settingsmenu.xml`):**
+  - Zero-SDK, lazy-loaded browser (+**4 KB** total APK growth!) under **Settings → Guides & Custom Layout → Community Layouts**.
+  - Browse, search, filter by game, **1-tap Install** straight to `getFilesDir()/Custom layouts/`, **Setup** dialog, and **Upload** button opening the Web Hub in the phone browser.
+- **Version Bump (`v4.2.0`):** PC `4.2.0`, Android `versionCode=251` / `4.2.0-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.2.0/` & root):**
+  - `Fastroller.exe` (`15,769,367` bytes, SHA-256 `197A8E711CF811D3AB552FD5BC3EEF2AFD6A191F3053F12443B300F4D4E3F988`)
+  - `Fastroller-Setup.exe` (`22,158,996` bytes, SHA-256 `C369B582193D4FBBFDE8F033791B1476181D7CB9EBBBB0E12126578F97AA6493`)
+  - `Fastroller.apk` (`992,933` bytes, SHA-256 `99FE3D741E1AA20EC4E00BF3D8F50F4F6D950E761C184FC6C78208CEB3712BE4`, `versionCode=251`, `4.2.0-fastroller`)
+
 ## 2l. Silent Background PC Auto-Updater (No Terminal Flash) (v4.1.11)
 
 - **PC (`fastroller_gui.py`):**

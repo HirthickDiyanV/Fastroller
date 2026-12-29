@@ -106,6 +106,14 @@ public class SettingsMenu extends PreferenceActivity {
             }
         });
 
+        bindClick("guide_community_layouts", new OnPreferenceClickListener() {
+            @Override
+            public boolean onPreferenceClick(Preference p) {
+                startActivity(new Intent(SettingsMenu.this, CommunityActivity.class));
+                return true;
+            }
+        });
+
         bindClick("guide_custom_layout", new OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {

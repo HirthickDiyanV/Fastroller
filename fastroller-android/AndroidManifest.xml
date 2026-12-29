@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-      package="uk.digitalsquid.droidpad" android:versionCode="250" android:versionName="4.1.11-fastroller">
+      package="uk.digitalsquid.droidpad" android:versionCode="251" android:versionName="4.2.0-fastroller">
     <uses-sdk android:minSdkVersion="7" android:targetSdkVersion="25"/>
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true"/>
 	
@@ -19,6 +19,7 @@
 		<activity android:name="uk.digitalsquid.droidpad.SettingsMenu" android:icon="@drawable/icon" android:launchMode="singleTop" android:label="Settings" android:exported="false"></activity>
 		<activity android:name="uk.digitalsquid.droidpad.AboutActivity" android:icon="@drawable/icon" android:label="@string/about_title" android:exported="false"></activity>
 		<activity android:name="uk.digitalsquid.droidpad.LayoutEditorActivity" android:icon="@drawable/icon" android:label="Custom Layout Maker" android:exported="false"></activity>
+		<activity android:name="uk.digitalsquid.droidpad.CommunityActivity" android:icon="@drawable/icon" android:label="Community Layouts" android:exported="false"></activity>
 		<activity android:theme="@style/main" android:name="uk.digitalsquid.droidpad.DroidPad" android:label="@string/app_name" android:exported="true">
 		    <intent-filter>
 		        <action android:name="android.intent.action.MAIN"/>

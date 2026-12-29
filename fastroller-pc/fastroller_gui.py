@@ -27,8 +27,10 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Dict, List, Optional, Tuple
 import urllib.request
+import webbrowser
 from xml.sax.saxutils import escape as xml_escape
 
+import community_client as cc
 import fastroller_pc as fp
 
 APP_VERSION = fp.APP_VERSION
@@ -1112,14 +1114,21 @@ class FastrollerGUI(tk.Tk):
 
         tab_conn = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
+        tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
+        self._tab_community = tab_community
+        self._community_loaded_once = False
+        self._community = cc.CommunityClient()
         self.notebook.add(tab_conn, text="  Controller & Connection  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
+        self.notebook.add(tab_community, text="  Community Layouts  ")
         self.notebook.add(tab_help, text="  Help & Guides  ")
 
         self._build_controller_tab(tab_conn)
         self._build_layout_tab(tab_layout)
+        self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
+        self.notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed)
 
     def _build_controller_tab(self, parent: tk.Frame) -> None:
         parent.columnconfigure(0, weight=5)
@@ -1433,6 +1442,346 @@ class FastrollerGUI(tk.Tk):
         if tip:
             add_tip(lbl, tip)
             add_tip(s, tip)
+
+    # ------------------------------------------------------------------
+    # Tab 3: Lazy-Loaded Community Layouts (0 ms startup, 0 ms input lag)
+    # ------------------------------------------------------------------
+    def _build_community_tab(self, parent: tk.Frame) -> None:
+        self._comm_game = tk.StringVar(value="All")
+        self._comm_sort = tk.StringVar(value="newest")
+        self._comm_search = tk.StringVar(value="")
+        self._comm_rows: List[dict] = []
+        self._comm_likes: set = set()
+        self._comm_busy = False
+
+        top = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
+        top.pack(fill="x", padx=6, pady=(8, 6))
+        tk.Label(top, text="Community Layouts", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(side="left")
+        self.lbl_comm_user = tk.Label(top, text="Not signed in", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
+        self.lbl_comm_user.pack(side="left", padx=(12, 0))
+
+        self.btn_comm_signout = tk.Button(top, text="Sign Out", bg=CARD, fg=MUTED, relief="flat", padx=9, pady=3, cursor="hand2", command=self._comm_sign_out)
+        self.btn_comm_auth = tk.Button(top, text="Sign in with Google", bg=ACCENT, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=11, pady=3, cursor="hand2", command=self._comm_sign_in)
+        self.btn_comm_auth.pack(side="right", padx=(4, 0))
+        self.btn_comm_upload = tk.Button(top, text="+ Share Current Layout", bg="#0f766e", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=3, cursor="hand2", command=self._comm_upload_dialog)
+        self.btn_comm_upload.pack(side="right", padx=4)
+        tk.Button(top, text="Setup", bg=CARD, fg="#93c5fd", relief="flat", padx=9, pady=3, cursor="hand2", command=self._comm_setup_dialog).pack(side="right", padx=4)
+        tk.Button(top, text="Web Hub", bg=CARD, fg="#cbd5e1", relief="flat", padx=9, pady=3, cursor="hand2", command=self._comm_open_hub).pack(side="right", padx=4)
+
+        flt = tk.Frame(parent, bg=BG, padx=6, pady=2)
+        flt.pack(fill="x")
+        ent_s = tk.Entry(flt, textvariable=self._comm_search, bg=PANEL, fg=FG, insertbackground=FG, relief="flat", highlightthickness=1, highlightbackground=BORDER, font=("Segoe UI", 9))
+        ent_s.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 8))
+        ent_s.bind("<Return>", lambda _e: self._comm_refresh())
+        tk.Label(flt, text="Game:", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 4))
+        cb_g = ttk.Combobox(flt, textvariable=self._comm_game, values=cc.GAME_TAGS, state="readonly", width=11, style="Dark.TCombobox")
+        cb_g.pack(side="left", padx=(0, 8))
+        cb_g.bind("<<ComboboxSelected>>", lambda _e: self._comm_refresh())
+        tk.Label(flt, text="Sort:", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 4))
+        cb_so = ttk.Combobox(flt, textvariable=self._comm_sort, values=("newest", "likes", "downloads"), state="readonly", width=10, style="Dark.TCombobox")
+        cb_so.pack(side="left", padx=(0, 8))
+        cb_so.bind("<<ComboboxSelected>>", lambda _e: self._comm_refresh())
+        tk.Button(flt, text="Refresh", bg=PANEL, fg=FG, relief="flat", padx=12, pady=3, cursor="hand2", command=self._comm_refresh).pack(side="left")
+
+        self.lbl_comm_status = tk.Label(parent, text="Open this tab anytime to browse & share layouts (0 ms overhead while playing).", bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.lbl_comm_status.pack(fill="x", padx=10, pady=(4, 4))
+
+        wrap = tk.Frame(parent, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=6, pady=(0, 6))
+        self.comm_canvas = tk.Canvas(wrap, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.comm_canvas.yview)
+        self.comm_inner = tk.Frame(self.comm_canvas, bg=BG)
+        self.comm_inner.bind("<Configure>", lambda _e: self.comm_canvas.configure(scrollregion=self.comm_canvas.bbox("all")))
+        self._comm_win = self.comm_canvas.create_window((0, 0), window=self.comm_inner, anchor="nw")
+        self.comm_canvas.bind("<Configure>", lambda e: self.comm_canvas.itemconfigure(self._comm_win, width=e.width))
+        self.comm_canvas.configure(yscrollcommand=sb.set)
+        self.comm_canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+
+    def _on_notebook_tab_changed(self, _ev=None) -> None:
+        try:
+            cur = self.notebook.nametowidget(self.notebook.select())
+        except Exception:
+            return
+        if cur is self._tab_community and not self._community_loaded_once:
+            self._community_loaded_once = True
+            self._community.load_saved_session()
+            self._comm_update_auth_ui()
+            self._comm_refresh()
+
+    def _comm_update_auth_ui(self) -> None:
+        if self._community.is_signed_in():
+            self.lbl_comm_user.config(text=f"Signed in as {self._community.display_name}", fg="#34d399")
+            self.btn_comm_auth.pack_forget()
+            if not self.btn_comm_signout.winfo_ismapped():
+                self.btn_comm_signout.pack(side="right", padx=(4, 0))
+        else:
+            self.lbl_comm_user.config(text="Browsing as guest (sign in to upload/like)", fg=MUTED)
+            self.btn_comm_signout.pack_forget()
+            if not self.btn_comm_auth.winfo_ismapped():
+                self.btn_comm_auth.pack(side="right", padx=(4, 0))
+
+    def _comm_open_hub(self) -> None:
+        url = self._community.hub_url or "https://github.com/HirthickDiyanV/Fastroller"
+        webbrowser.open(url)
+
+    def _comm_setup_dialog(self) -> None:
+        cfg = self._community.reload_config()
+        dlg = tk.Toplevel(self)
+        dlg.title("Community Backend Setup")
+        dlg.configure(bg=PANEL)
+        dlg.geometry("490x260")
+        dlg.transient(self)
+        dlg.grab_set()
+        tk.Label(dlg, text="Connect your Supabase project (see community/SETUP.md)", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+        v_url = tk.StringVar(value=cfg.get("supabase_url", ""))
+        v_key = tk.StringVar(value=cfg.get("supabase_anon_key", ""))
+        v_hub = tk.StringVar(value=cfg.get("hub_url", ""))
+        for lbl, var in (("Supabase URL (https://xxx.supabase.co):", v_url), ("Public anon key (NEVER service_role!):", v_key), ("Web Hub URL (optional):", v_hub)):
+            tk.Label(dlg, text=lbl, bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=14)
+            tk.Entry(dlg, textvariable=var, bg=BG, fg=FG, insertbackground=FG, relief="flat", highlightthickness=1, highlightbackground=BORDER).pack(fill="x", padx=14, pady=(2, 8), ipady=3)
+
+        def save_and_reload() -> None:
+            cc.save_config(v_url.get(), v_key.get(), v_hub.get())
+            self._community.reload_config()
+            dlg.destroy()
+            self._comm_refresh()
+
+        br = tk.Frame(dlg, bg=PANEL)
+        br.pack(fill="x", padx=14, pady=(4, 12))
+        tk.Button(br, text="Save & Connect", bg=GREEN, fg=FG, relief="flat", padx=14, pady=4, command=save_and_reload).pack(side="right", padx=(6, 0))
+        tk.Button(br, text="Cancel", bg=BORDER, fg=FG, relief="flat", padx=12, pady=4, command=dlg.destroy).pack(side="right")
+
+    def _comm_sign_in(self) -> None:
+        if not self._community.is_configured():
+            self._comm_setup_dialog()
+            return
+        self.lbl_comm_status.config(text="Opening Google sign-in in your browser...", fg="#93c5fd")
+
+        def done(ok: bool, msg: str) -> None:
+            def ui() -> None:
+                self._comm_update_auth_ui()
+                self.lbl_comm_status.config(text=msg, fg="#34d399" if ok else RED)
+                if ok:
+                    self._comm_refresh()
+                else:
+                    messagebox.showwarning("Google Sign-In", msg)
+            self.after(0, ui)
+
+        self._community.sign_in_with_google(done)
+
+    def _comm_sign_out(self) -> None:
+        self._community.sign_out()
+        self._comm_likes.clear()
+        self._comm_update_auth_ui()
+        self.lbl_comm_status.config(text="Signed out. Refresh token deleted from Windows DPAPI store.", fg=MUTED)
+        self._comm_render_cards()
+
+    def _comm_refresh(self) -> None:
+        if self._comm_busy:
+            return
+        if not self._community.is_configured():
+            self.lbl_comm_status.config(text="Community backend not configured yet — click 'Setup' (see community/SETUP.md).", fg=AMBER)
+            self._comm_rows = []
+            self._comm_render_cards(unconfigured=True)
+            return
+        self._comm_busy = True
+        self.lbl_comm_status.config(text="Loading community layouts...", fg="#93c5fd")
+        game = self._comm_game.get()
+        sort = self._comm_sort.get()
+        search = self._comm_search.get()
+
+        def worker() -> None:
+            try:
+                rows, likes = self._community.fetch_feed(game, sort, search)
+                self.after(0, lambda: self._comm_on_feed(rows, likes, None))
+            except Exception as exc:
+                self.after(0, lambda: self._comm_on_feed([], set(), str(exc)))
+
+        threading.Thread(target=worker, name="FastrollerCommFeed", daemon=True).start()
+
+    def _comm_on_feed(self, rows: List[dict], likes: set, err: Optional[str]) -> None:
+        self._comm_busy = False
+        if err:
+            self.lbl_comm_status.config(text=f"Error: {err}", fg=RED)
+            return
+        self._comm_rows = rows
+        self._comm_likes = likes
+        self.lbl_comm_status.config(text=f"{len(rows)} layout{'s' if len(rows) != 1 else ''} loaded", fg="#34d399")
+        self._comm_render_cards()
+
+    def _comm_draw_preview(self, canvas: tk.Canvas, payload: dict) -> None:
+        horiz = payload.get("horizontal", True) is not False
+        w, h = 156, 88
+        if not horiz:
+            w, h = 50, 88
+        ox = (160 - w) / 2
+        oy = (92 - h) / 2
+        canvas.create_rectangle(ox, oy, ox + w, oy + h, fill="#09090b", outline="#3f3f46")
+        for it in (payload.get("items") or []):
+            try:
+                x = ox + float(it.get("x", 0)) * w
+                y = oy + float(it.get("y", 0)) * h
+                iw = max(3, float(it.get("width", 0.1)) * w)
+                ih = max(3, float(it.get("height", 0.12)) * h)
+                t = str(it.get("type", ""))
+                if t == "slider" and not it.get("pedal") and it.get("orientation") == "both":
+                    r = min(iw, ih) * 0.45
+                    cx, cy = x + iw / 2, y + ih / 2
+                    canvas.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#18181b", outline="#e4e4e7")
+                else:
+                    col = "#ffffff" if it.get("pedal") else "#a1a1aa"
+                    canvas.create_rectangle(x, y, x + iw, y + ih, fill="#18181b", outline=col)
+            except Exception:
+                continue
+
+    def _comm_render_cards(self, unconfigured: bool = False) -> None:
+        for ch in self.comm_inner.winfo_children():
+            ch.destroy()
+        if unconfigured:
+            box = tk.Frame(self.comm_inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=20, pady=20)
+            box.pack(fill="x", padx=4, pady=12)
+            tk.Label(box, text="Set up Fastroller Layout Community", bg=PANEL, fg=FG, font=("Segoe UI", 12, "bold")).pack(anchor="w")
+            tk.Label(
+                box,
+                text=(
+                    "1. Create a free Supabase project and run community/schema.sql\n"
+                    "2. Enable Google Sign-In in Supabase Auth (OAuth 2.0 + PKCE)\n"
+                    "3. Click 'Setup' above and paste your Supabase URL + public anon key.\n\n"
+                    "Sessions stay encrypted in Windows DPAPI and zero requests run until you open this tab."
+                ),
+                bg=PANEL, fg=MUTED, justify="left", font=("Segoe UI", 9),
+            ).pack(anchor="w", pady=(8, 12))
+            tk.Button(box, text="Open Setup", bg=ACCENT, fg=FG, relief="flat", padx=14, pady=5, cursor="hand2", command=self._comm_setup_dialog).pack(anchor="w")
+            return
+        if not self._comm_rows:
+            tk.Label(self.comm_inner, text="No layouts found. Be the first to share one!", bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(pady=30)
+            return
+
+        for row in self._comm_rows:
+            card = tk.Frame(self.comm_inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=8)
+            card.pack(fill="x", padx=4, pady=4)
+            pv = tk.Canvas(card, width=160, height=92, bg="#000000", highlightthickness=0)
+            pv.pack(side="left", padx=(0, 12))
+            payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
+            self._comm_draw_preview(pv, payload)
+
+            mid = tk.Frame(card, bg=PANEL)
+            mid.pack(side="left", fill="both", expand=True)
+            tk.Label(mid, text=str(row.get("name", "Untitled")), bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"), anchor="w").pack(fill="x")
+            meta_txt = f"{row.get('game_tag', 'Other')}  ·  {'Landscape' if row.get('horizontal', True) else 'Portrait'}  ·  by {row.get('author_name', 'Player')}  ·  ♥ {row.get('likes_count', 0)}  ↓ {row.get('downloads', 0)}"
+            tk.Label(mid, text=meta_txt, bg=PANEL, fg="#93c5fd", font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", pady=(1, 4))
+            tk.Label(mid, text=str(row.get("description") or "No description provided."), bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=540).pack(fill="x")
+
+            right = tk.Frame(card, bg=PANEL)
+            right.pack(side="right", padx=(10, 0))
+            lid = str(row.get("id", ""))
+            tk.Button(right, text="Install", bg="#0f766e", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=12, pady=4, cursor="hand2", command=lambda r=row: self._comm_install(r)).pack(fill="x", pady=2)
+            liked = lid in self._comm_likes
+            tk.Button(right, text="♥ Liked" if liked else "♡ Like", bg=CARD, fg="#fde68a" if liked else FG, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda i=lid, lk=liked: self._comm_toggle_like(i, lk)).pack(fill="x", pady=2)
+            if self._community.is_signed_in() and str(row.get("author_id", "")) == self._community.user_id:
+                tk.Button(right, text="Delete", bg=CARD, fg=RED, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda r=row: self._comm_delete(r)).pack(fill="x", pady=2)
+            elif self._community.is_signed_in():
+                tk.Button(right, text="Report", bg=CARD, fg=MUTED, relief="flat", padx=10, pady=2, cursor="hand2", command=lambda i=lid: self._comm_report(i)).pack(fill="x", pady=2)
+
+    def _comm_install(self, row: dict) -> None:
+        try:
+            payload = cc.validate_layout_payload(row.get("payload") or {})
+            dest_dir = self._lm_phone_dir()
+            fname = f"{self._lm_slug(payload['name'])}.json"
+            dest = os.path.join(dest_dir, fname)
+            with open(dest, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2)
+            self._lm_refresh_phone_layouts()
+            lid = str(row.get("id", ""))
+            if lid:
+                threading.Thread(target=lambda: self._community.increment_downloads(lid), daemon=True).start()
+            messagebox.showinfo("Installed", f"Saved '{payload['name']}' to your Phone Layout Panel:\n{dest}\n\nOpen Custom Layout Maker to preview, edit, or push to your phone!")
+        except Exception as exc:
+            messagebox.showerror("Install Failed", str(exc))
+
+    def _comm_toggle_like(self, layout_id: str, currently_liked: bool) -> None:
+        if not self._community.is_signed_in():
+            messagebox.showinfo("Sign In Required", "Sign in with Google to like community layouts.")
+            return
+        def worker() -> None:
+            try:
+                self._community.toggle_like(layout_id, currently_liked)
+                self.after(0, self._comm_refresh)
+            except Exception as exc:
+                self.after(0, lambda: messagebox.showerror("Like Failed", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _comm_delete(self, row: dict) -> None:
+        if not messagebox.askyesno("Delete Layout", f"Delete '{row.get('name')}' from Community Layouts?"):
+            return
+        lid = str(row.get("id", ""))
+        def worker() -> None:
+            try:
+                self._community.delete_layout(lid)
+                self.after(0, self._comm_refresh)
+            except Exception as exc:
+                self.after(0, lambda: messagebox.showerror("Delete Failed", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _comm_report(self, layout_id: str) -> None:
+        reason = simpledialog.askstring("Report Layout", "Why are you reporting this layout?", parent=self)
+        if not reason or len(reason.strip()) < 3:
+            return
+        def worker() -> None:
+            try:
+                self._community.report_layout(layout_id, reason)
+                self.after(0, lambda: messagebox.showinfo("Reported", "Thank you — the report was submitted."))
+            except Exception as exc:
+                self.after(0, lambda: messagebox.showerror("Report Failed", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _comm_upload_dialog(self) -> None:
+        if not self._community.is_configured():
+            self._comm_setup_dialog()
+            return
+        if not self._community.is_signed_in():
+            messagebox.showinfo("Sign In Required", "Click 'Sign in with Google' first to share a layout.")
+            return
+        if not self.lm_items:
+            messagebox.showinfo("Empty Layout", "Open 'Custom Layout Maker' and create or load a layout with at least 1 control first.")
+            return
+        raw_payload = self._lm_build_payload()
+        dlg = tk.Toplevel(self)
+        dlg.title("Share Current Layout")
+        dlg.configure(bg=PANEL)
+        dlg.geometry("440x280")
+        dlg.transient(self)
+        dlg.grab_set()
+        v_name = tk.StringVar(value=self.lm_name.get().strip() or "Custom Layout")
+        v_game = tk.StringVar(value="F1 25")
+        tk.Label(dlg, text="Layout Name:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Entry(dlg, textvariable=v_name, bg=BG, fg=FG, insertbackground=FG, relief="flat", highlightthickness=1, highlightbackground=BORDER).pack(fill="x", padx=14, ipady=3)
+        tk.Label(dlg, text="Game / Category:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=14, pady=(8, 2))
+        ttk.Combobox(dlg, textvariable=v_game, values=cc.GAME_TAGS[1:], state="readonly", style="Dark.TCombobox").pack(fill="x", padx=14)
+        tk.Label(dlg, text="Short Description:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(anchor="w", padx=14, pady=(8, 2))
+        txt_desc = tk.Text(dlg, height=4, bg=BG, fg=FG, insertbackground=FG, relief="flat", highlightthickness=1, highlightbackground=BORDER, font=("Segoe UI", 9))
+        txt_desc.pack(fill="x", padx=14)
+
+        def publish() -> None:
+            name = v_name.get().strip()
+            game = v_game.get()
+            desc = txt_desc.get("1.0", "end").strip()
+            dlg.destroy()
+            self.lbl_comm_status.config(text="Publishing layout...", fg="#93c5fd")
+            def worker() -> None:
+                try:
+                    self._community.upload_layout(name, game, desc, raw_payload)
+                    self.after(0, self._comm_refresh)
+                    self.after(0, lambda: messagebox.showinfo("Published!", f"'{name}' is now live in Community Layouts!"))
+                except Exception as exc:
+                    self.after(0, lambda: messagebox.showerror("Publish Failed", str(exc)))
+            threading.Thread(target=worker, daemon=True).start()
+
+        br = tk.Frame(dlg, bg=PANEL)
+        br.pack(fill="x", padx=14, pady=10)
+        tk.Button(br, text="Publish", bg="#0f766e", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=14, pady=4, command=publish).pack(side="right", padx=(6, 0))
+        tk.Button(br, text="Cancel", bg=BORDER, fg=FG, relief="flat", padx=12, pady=4, command=dlg.destroy).pack(side="right")
 
     def _build_help_tab(self, parent: tk.Frame) -> None:
         canvas = tk.Canvas(parent, bg=BG, highlightthickness=0)
