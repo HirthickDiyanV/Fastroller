@@ -166,43 +166,31 @@ public class Slider extends Item {
 	@Override
 	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
 		if (pedal && type == Orientation.Y) {
-			float top = area.top + SLIDER_GAP;
+			float rawTop = area.top + SLIDER_GAP;
 			float bot = area.bottom - SLIDER_GAP;
+			float fullH = Math.max(10f, bot - rawTop);
+			// End visible track early, leaving clean empty resting space above 100% inside the card
+			float top = rawTop + fullH * PEDAL_TOP_HOLD;
 			float trackH = Math.max(10f, bot - top);
 			float trackW = Math.max(10f, Math.min(20f, area.width() * 0.14f));
 			float norm = Math.max(0f, Math.min(1f, (float) ay / (float) SLIDER_TOT));
-			// Active modulation ends at the 100% hold-zone line (top 16% is a full-throttle thumb rest!)
-			float yMax = top + trackH * PEDAL_TOP_HOLD;
-			float yMin = bot - trackH * PEDAL_BOTTOM_DEAD;
-			float activeH = Math.max(1f, yMin - yMax);
-			float posY = (norm >= 0.999f) ? yMax : (norm <= 0.001f ? bot : (yMin - norm * activeH));
+			float posY = bot - norm * trackH;
 
 			RectF track = new RectF(centre.x - trackW / 2f, top, centre.x + trackW / 2f, bot);
 			c.drawRoundRect(track, trackW / 2f, trackW / 2f, pTealTrack);
 
-			// Top 100% hold cushion highlight (subtle when <100%, bright glowing when locked at 100%!)
-			if (norm >= 0.999f) {
-				RectF holdZone = new RectF(centre.x - trackW / 2f, top, centre.x + trackW / 2f, yMax);
-				c.drawRoundRect(holdZone, trackW / 2f, trackW / 2f, pCyanGlow);
-			}
-
 			if (norm > 0.01f) {
-				RectF fill = new RectF(centre.x - trackW / 2f, norm >= 0.999f ? top : posY, centre.x + trackW / 2f, bot);
+				RectF fill = new RectF(centre.x - trackW / 2f, posY, centre.x + trackW / 2f, bot);
 				c.drawRoundRect(fill, trackW / 2f, trackW / 2f, pCyanGlow);
 			}
 
-			// Horizontal 100% threshold marker line so you can see where full throttle locks in
-			float markHalfW = Math.max(trackW * 1.1f, Math.min(area.width() * 0.22f, 26f));
-			c.drawLine(centre.x - markHalfW, yMax, centre.x + markHalfW, yMax, pThinBorder);
-
-			// Horizontal glowing handle bar (exact Ref SS pedal look)
+			// Horizontal glowing handle bar (exact clean pedal look)
 			float barHalfW = Math.max(trackW * 1.4f, Math.min(area.width() * 0.28f, 36f));
 			RectF bar = new RectF(centre.x - barHalfW, posY - 4f, centre.x + barHalfW, posY + 4f);
 			c.drawRoundRect(bar, 4f, 4f, pCyanGlow);
 
-			// Subtle 100% label inside the top hold cushion
-			pText.setTextSize(10);
-			c.drawText(norm >= 0.999f ? "100%" : "MAX", centre.x, Math.max(area.top + 12f, (top + yMax) * 0.5f + 3f), pText);
+			// Small top cap dot
+			c.drawCircle(centre.x, top + trackW * 0.45f, 3f, pThinBorder);
 			if (label.length() > 0) {
 				pText.setTextSize(12);
 				c.drawText(label, centre.x, bot + 10f, pText);
@@ -212,23 +200,21 @@ public class Slider extends Item {
 
 		if (pedal && type == Orientation.X) {
 			float left = area.left + SLIDER_GAP;
-			float right = area.right - SLIDER_GAP;
+			float rawRight = area.right - SLIDER_GAP;
+			float fullW = Math.max(10f, rawRight - left);
+			// End visible horizontal track early, leaving clean empty resting space past 100%
+			float right = rawRight - fullW * PEDAL_TOP_HOLD;
 			float trackW = Math.max(10f, right - left);
 			float trackH = Math.max(10f, Math.min(20f, area.height() * 0.22f));
 			float norm = Math.max(0f, Math.min(1f, (float) ax / (float) SLIDER_TOT));
-			float xMin = left + trackW * PEDAL_BOTTOM_DEAD;
-			float xMax = right - trackW * PEDAL_TOP_HOLD;
-			float activeW = Math.max(1f, xMax - xMin);
-			float posX = (norm >= 0.999f) ? xMax : (norm <= 0.001f ? left : (xMin + norm * activeW));
+			float posX = left + norm * trackW;
 
 			RectF track = new RectF(left, centre.y - trackH / 2f, right, centre.y + trackH / 2f);
 			c.drawRoundRect(track, trackH / 2f, trackH / 2f, pTealTrack);
 			if (norm > 0.01f) {
-				RectF fill = new RectF(left, centre.y - trackH / 2f, norm >= 0.999f ? right : posX, centre.y + trackH / 2f);
+				RectF fill = new RectF(left, centre.y - trackH / 2f, posX, centre.y + trackH / 2f);
 				c.drawRoundRect(fill, trackH / 2f, trackH / 2f, pCyanGlow);
 			}
-			float markHalfH = Math.max(trackH * 1.1f, Math.min(area.height() * 0.28f, 22f));
-			c.drawLine(xMax, centre.y - markHalfH, xMax, centre.y + markHalfH, pThinBorder);
 			RectF bar = new RectF(posX - 4f, centre.y - trackH * 1.3f, posX + 4f, centre.y + trackH * 1.3f);
 			c.drawRoundRect(bar, 4f, 4f, pCyanGlow);
 			return;

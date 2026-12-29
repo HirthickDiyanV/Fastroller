@@ -59,6 +59,14 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 1g. Minimalist Pedal Track With Clean Empty Top Rest Space (v3.8.1)
+
+- **Pedal Visual Polish (`Slider.java`):** Removed the `MAX` / `100%` text label and horizontal threshold line. The visible slider track now simply ends early inside the broader pedal rectangle, leaving clean empty thumb-resting space above `100%` (vertical) / past `100%` (horizontal) while keeping pointer capture and the `16%` top hold / `6%` bottom rest zones active.
+- **Release artifacts (`Fastroller/releases/v3.8.1/`, root, and `C:\Users\hirth\AppData\Local\Programs\Fastroller\`):**
+  - `Fastroller.apk` (`984,741` bytes, SHA-256 `F955A49F2CD025531C6353CDE2A2AFF564E1BAC8CC0FF3456CEDC5667AE36B55`, `uk.digitalsquid.fastroller`, `versionCode=238`, `3.8.1-fastroller`)
+  - `Fastroller-Setup.exe` (`22,094,003` bytes, SHA-256 `D00416300D0263F289B080FD41F6407F79B06A6FE6BB8E4BB74C0171DF5BD203`)
+  - `Fastroller.exe` (unchanged from `v3.7.3`, `15,713,955` bytes, SHA-256 `4786CFC1B56D1F0E4A7DCACBFEEFA195D880DEEB09C3387DF40D3AB70DF78F23`)
+
 ## 1f. Pedal 100% Top Hold Cushion & Pointer Capture (v3.8.0)
 
 - **Pedal Comfort Zones (`Slider.java`):**
