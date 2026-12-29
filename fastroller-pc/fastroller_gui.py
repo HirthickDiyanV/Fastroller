@@ -31,7 +31,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 import fastroller_pc as fp
 
-APP_VERSION = "4.1.0"
+APP_VERSION = "4.1.1"
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
 
 
@@ -3474,13 +3474,30 @@ class FastrollerGUI(tk.Tk):
 
     def _launch_updater_and_exit(self, setup_path: str) -> None:
         exe_path = os.path.abspath(sys.executable)
-        cmd = f'timeout /t 1 /nobreak >nul & start /wait "" "{setup_path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER & start "" "{exe_path}"'
+        bat_path = os.path.join(tempfile.gettempdir(), "fastroller_apply_update.bat")
+        # Write a clean .bat script so Python's list2cmdline NEVER mangles quotes for cmd.exe!
+        bat_lines = [
+            "@echo off",
+            "ping 127.0.0.1 -n 2 >nul",
+            f'start /wait "" "{setup_path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER',
+            f'start "" "{exe_path}"',
+            'del "%~f0"',
+        ]
+        with open(bat_path, "w", encoding="utf-8") as bf:
+            bf.write("\r\n".join(bat_lines) + "\r\n")
         flags = 0
         if hasattr(subprocess, "CREATE_NO_WINDOW"):
             flags |= subprocess.CREATE_NO_WINDOW
         if hasattr(subprocess, "DETACHED_PROCESS"):
             flags |= subprocess.DETACHED_PROCESS
-        subprocess.Popen(["cmd.exe", "/c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
+        subprocess.Popen(
+            ["cmd.exe", "/c", bat_path],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            creationflags=flags,
+        )
         self._force_exit()
 
     def _hide_to_tray(self, show_balloon: bool = False) -> None:

@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2b. Fix PC Auto-Updater Quoting Bug (v4.1.1)
+
+- **Fixed `Windows cannot find '\\'` during silent PC auto-update (`fastroller_gui.py`):**
+  - Previously, `_launch_updater_and_exit()` passed a quoted `cmd` string to `subprocess.Popen(["cmd.exe", "/c", cmd])`, causing Python's `list2cmdline()` to escape internal quotes as `\"` so `cmd.exe` tried to execute `\\`.
+  - Now writes a clean temporary batch script (`%TEMP%\fastroller_apply_update.bat`) using `ping 127.0.0.1 -n 2 >nul`, `start /wait "" "<setup>" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`, `start "" "<exe>"`, and `del "%~f0"`, then launches `cmd.exe /c <bat_path>`.
+- **PC Version Bump (`v4.1.1`):** Bumped `APP_VERSION` and `Fastroller-Setup.iss` to **`4.1.1`**. *(Note: left installed `C:\Users\hirth\AppData\Local\Programs\Fastroller\Fastroller.exe` untouched at `v4.0.0` per user request.)*
+- **Release artifacts (`Fastroller/releases/v4.1.1/` & root):**
+  - `Fastroller.exe` (`15,721,282` bytes, SHA-256 `637A4E577CCD2BBC1AFC68DFA4EBE1CFEA6EB333B6EC1F04B3599FC65C4950B6`)
+  - `Fastroller-Setup.exe` (`22,107,754` bytes, SHA-256 `BA89D9699258EE802BDD9F5C46AA2286BC1AE5785BD37A77427F438FA43F1A19`)
+  - `Fastroller.apk` (unchanged `v4.1.0`, `988,837` bytes, SHA-256 `70F7C879345D1EAAB8B3663A3ED2590817C54DF5221AB63BB3FE73FE9ADC32B5`)
+
 ## 2a. Standalone Android In-App GitHub Auto-Updater (No ADB Needed) (v4.1.0)
 
 - **Android In-App Auto-Updater (`AppUpdater.java` & `UpdateFileProvider.java`):**
