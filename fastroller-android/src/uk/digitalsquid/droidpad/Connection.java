@@ -196,7 +196,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			String appVer = AppUpdater.getCurrentVersionName(app);
 			if (appVer == null || appVer.length() == 0) appVer = "0.0.0";
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1>%s\n",
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN>%s\n",
 					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
@@ -294,6 +294,18 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 								int curbPct = dataInput.readUnsignedByte();
 								int offtrackPct = dataInput.readUnsignedByte();
 								info.callbacks.onHapticConfig(upshiftPct, curbPct, offtrackPct);
+							} else if (cmd == 5) {
+								int severity = dataInput.readUnsignedByte();
+								int msgLen = dataInput.readUnsignedShort();
+								String msg = "";
+								if (msgLen > 0 && msgLen <= 512) {
+									byte[] msgBuf = new byte[msgLen];
+									dataInput.readFully(msgBuf);
+									msg = new String(msgBuf, "UTF-8");
+								} else if (msgLen > 512) {
+									dataInput.skipBytes(msgLen);
+								}
+								info.callbacks.onVersionWarning(severity, msg);
 							}
 						}
 					} else if (b == '<') {

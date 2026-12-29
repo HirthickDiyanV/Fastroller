@@ -32,6 +32,7 @@ public interface ConnectionCallbacks {
 	void broadcastState(int status, String connectedPc);
 	
 	public static final int ALERT_AUTH_FAILED = 1;
+	public static final int ALERT_VERSION_WARN = 2;
 	/**
 	 * Sends a one-time message to the user, such as authentication failing.
 	 * @param type
@@ -45,6 +46,7 @@ public interface ConnectionCallbacks {
 	void onRumble(int largeMotor, int smallMotor);
 	void onTelemetry(int speed, int gear, int rpmPct, int ersPct, int ersMode, int flags, int rpmBits, int suggestedGear);
 	void onHapticConfig(int upshiftPct, int curbPct, int offtrackPct);
+	void onVersionWarning(int severity, String message);
 	
 	public Application getApplication();
 }

@@ -177,8 +177,16 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		public void onReceive(Context context, Intent intent) {
 			if(intent.getAction().equals(BGService.INTENT_STATUSUPDATE))
 				updateStatus(intent.getIntExtra(BGService.INTENT_EXTRA_STATE, BGService.STATE_WAITING));
-			else if(intent.getAction().equals(BGService.INTENT_ALERT))
-				showAlert(intent.getIntExtra(BGService.INTENT_EXTRA_ALERT_TYPE, 0));
+			else if(intent.getAction().equals(BGService.INTENT_ALERT)) {
+				int type = intent.getIntExtra(BGService.INTENT_EXTRA_ALERT_TYPE, 0);
+				if (type == ConnectionCallbacks.ALERT_VERSION_WARN) {
+					showVersionWarning(
+							intent.getIntExtra("severity", 0),
+							intent.getStringExtra("message"));
+				} else {
+					showAlert(type);
+				}
+			}
 		}
 	};
 	
@@ -212,6 +220,45 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		}
 	}
 	
+	private String lastVersionWarnShown = "";
+	private AlertDialog activeVersionDialog = null;
+
+	private void showVersionWarning(int severity, String message) {
+		if (isFinishing()) return;
+		final String msg = (message != null && message.length() > 0)
+				? message
+				: "Fastroller PC and Phone versions do not match.";
+		if (msg.equals(lastVersionWarnShown) && activeVersionDialog != null && activeVersionDialog.isShowing()) {
+			return;
+		}
+		if (msg.equals(lastVersionWarnShown) && severity == 0) {
+			return;
+		}
+		lastVersionWarnShown = msg;
+		if (activeVersionDialog != null && activeVersionDialog.isShowing()) {
+			try { activeVersionDialog.dismiss(); } catch (Exception ignored) { }
+		}
+		AlertDialog.Builder b = new Builder(this);
+		b.setTitle(severity >= 1 ? "Incompatible Version" : "Version Mismatch");
+		b.setMessage(msg);
+		b.setPositiveButton("OK", new DialogInterface.OnClickListener() {
+			@Override
+			public void onClick(DialogInterface dialog, int which) {
+				dialog.dismiss();
+			}
+		});
+		if (msg.toLowerCase().contains("phone") || severity >= 1) {
+			b.setNeutralButton("Check Updates", new DialogInterface.OnClickListener() {
+				@Override
+				public void onClick(DialogInterface dialog, int which) {
+					dialog.dismiss();
+					AppUpdater.check(Buttons.this, true);
+				}
+			});
+		}
+		activeVersionDialog = b.show();
+	}
+
 	static final int DIALOG_AUTH_FAILED = 1;
 	
 	void showAlert(int type) {

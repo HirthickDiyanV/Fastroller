@@ -526,6 +526,15 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     	hapticOfftrackPct = Math.max(0, Math.min(100, offtrackPct));
     }
 
+    @Override
+    public void onVersionWarning(int severity, String message) {
+    	Intent intent = new Intent(INTENT_ALERT);
+    	intent.putExtra(INTENT_EXTRA_ALERT_TYPE, ConnectionCallbacks.ALERT_VERSION_WARN);
+    	intent.putExtra("severity", severity);
+    	intent.putExtra("message", message != null ? message : "");
+    	sendBroadcast(intent);
+    }
+
     private void pulseHaptic(long durationMs, int amplitude) {
     	if (vibrator == null || amplitude < 8) return;
     	try {

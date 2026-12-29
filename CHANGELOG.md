@@ -59,6 +59,21 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2g. Show Version Mismatch Warning on Phone Too (v4.1.6)
+
+- **Android (`Connection.java`, `ConnectionCallbacks.java`, `BGService.java`, `Buttons.java`):**
+  - Advertises **`<WARN>`** capability tag in the initial handshake line (zero risk to older phones).
+  - Handles **`DCMD cmd=5` (`CMD_VERSION_WARN`)** over TCP (`severity` 1B + UTF-8 `len` 2B + message bytes) and broadcasts `ALERT_VERSION_WARN` to `Buttons.java`.
+  - Displays a clean non-blocking **`AlertDialog`** (**"Version Mismatch"** / **"Incompatible Version"**) with **`OK`** and a 1-tap **`Check Updates`** button (runs `AppUpdater.check()` directly!).
+- **PC (`fastroller_pc.py`):**
+  - Added `CMD_VERSION_WARN = 5`, `VERSION_WARN_HEAD`, and `pack_version_warn()`.
+  - Sends `CMD_VERSION_WARN` **only** when the phone advertises `<WARN>` and there is a version/protocol mismatch (sent right before `<STOP>` on breaking `PROTO` mismatch, or right after handshake on minor mismatch).
+- **Version Bump (`v4.1.6`):** Android `versionCode=245` / `4.1.6-fastroller`, PC `4.1.6`.
+- **Release artifacts (`Fastroller/releases/v4.1.6/` & root):**
+  - `Fastroller.apk` (`988,837` bytes, SHA-256 `2CA44A197395601EB3BD384BC2A9C2E2592ED1BE10F323C072D059E0B469684F`, `versionCode=245`, `4.1.6-fastroller`)
+  - `Fastroller.exe` (`15,726,203` bytes, SHA-256 `D4F625BD9985DF14DCCFF91841AD6F03E76BA11F92667A175802E5AA5D8E8FDA`)
+  - `Fastroller-Setup.exe` (`22,112,011` bytes, SHA-256 `3E5F37F6E34255746E653EA36D252DF786AED99C3E8A84EDBC2480AEC72B9696`)
+
 ## 2f. Handshake Version & Protocol Mismatch Check (v4.1.5)
 
 - **Android (`Connection.java`):** Appends `<APPVER=...><PROTO=1>` once to the initial TCP handshake line (zero ongoing latency overhead).

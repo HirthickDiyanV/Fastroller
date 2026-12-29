@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.1.5"
+APP_VERSION = "4.1.6"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -46,9 +46,11 @@ CMD_STOP = 1
 CMD_RUMBLE = 2
 CMD_TELEMETRY = 3
 CMD_HAPTIC_CFG = 4
+CMD_VERSION_WARN = 5
 RUMBLE_STRUCT = struct.Struct(">4sIBB")
 TELEMETRY_STRUCT = struct.Struct(">4sIHbBBBBHb")  # 18 bytes: sig, cmd, speed, gear, rpmPct, ersPct, ersMode, flags, rpmBits, suggestedGear
 HAPTIC_CFG_STRUCT = struct.Struct(">4sIBBB")      # 11 bytes: sig, cmd, upshiftPct, curbPct, offtrackPct
+VERSION_WARN_HEAD = struct.Struct(">4sIBH")       # 11 bytes: sig, cmd, severity, utf8_len
 
 # F1 25 UDP Telemetry constants
 F1_HEADER_STRUCT = struct.Struct("<HBBBBBQfIIBB")  # 29 bytes
@@ -730,6 +732,12 @@ def evaluate_version_match(phone_ver: str, phone_proto: int, pc_ver: str = APP_V
             f"PC v{pc_ver} is older than Phone v{phone_ver} — click Updates to upgrade PC.",
         )
     return (False, "")
+
+
+def pack_version_warn(severity: int, message: str) -> bytes:
+    """Pack CMD_VERSION_WARN (DCMD cmd=5) for phones advertising the <WARN> capability tag."""
+    msg_bytes = str(message or "").encode("utf-8", errors="replace")[:512]
+    return VERSION_WARN_HEAD.pack(b"DCMD", CMD_VERSION_WARN, 1 if severity else 0, len(msg_bytes)) + msg_bytes
 
 
 def decode_text_line(line: str, tilt_angle: float, gamma_norm: float, deadzone: float) -> FrameData:
@@ -1509,6 +1517,7 @@ def run_session(
     mode_line = reader.read_line()
     mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
     phone_ver, phone_proto = parse_version_tags(mode_line)
+    supports_warn = "<WARN>" in mode_line
     incompatible, notice = evaluate_version_match(phone_ver, phone_proto)
     cfg.phone_app_version = phone_ver
     cfg.phone_proto_version = phone_proto
@@ -1517,10 +1526,17 @@ def run_session(
     if notice:
         print(f"[Version] {notice}")
     if incompatible:
+        if supports_warn:
+            try:
+                sock.sendall(pack_version_warn(1, notice))
+            except OSError:
+                pass
         try:
             sock.sendall(b"<STOP>\n")
         except OSError:
             pass
+        if supports_warn:
+            time.sleep(0.05)
         try:
             sock.close()
         except OSError:
@@ -1571,6 +1587,11 @@ def run_session(
 
     cfg.active_transport = "UDP" if udp_sock is not None else ("TCP (USB)" if is_usb else "TCP")
     cfg.jitter_ms = 0.0
+    if notice and supports_warn:
+        try:
+            sock.sendall(pack_version_warn(0, notice))
+        except OSError:
+            pass
     _set_win_low_latency(True)
 
     mode_names = {MODE_JS: "Joystick (Xbox 360)", MODE_MOUSE: "Mouse", MODE_ABSMOUSE: "AbsMouse", MODE_SLIDE: "Slideshow"}
