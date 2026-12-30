@@ -1441,3 +1441,14 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Slightly gentler pinch-to-zoom threshold (`0.075`) keeping discrete `Ctrl + Wheel` clicks for broad app compatibility.
 - **Version Sync:** Bumped PC & installer to `4.9.4` (Android APK stays `v4.9.2`, unchanged).
 - **Latency impact:** `0 ms` (runs inside the existing mouse packet loop; no extra threads, timers, or wire bytes).
+
+---
+
+## v4.9.5 (2026-12-31) — Precision + Velocity-Accelerated Trackpad Scrolling
+
+- **MacBook / Precision Touchpad Scroll Curve (`fastroller_pc.py`):**
+  - Replaced constant linear scroll gain with a continuous EMA-smoothed velocity curve: `clamp(0.60 + 0.45 * (speed ** 1.45), 0.60, 4.5)`.
+  - **Slow drags** scale down to `~0.6–0.7×` for crisp, line-by-line precision and stop cleanly with zero unwanted coasting.
+  - **Fast flicks** accelerate smoothly up to `4.5×` and glide longer (`exp(-dt * 5.2)` decay) so flying through long pages/PDFs feels effortless.
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to `4.9.5` (`versionCode="298"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (pure math inside the existing mouse packet loop; zero extra threads or wire bytes).

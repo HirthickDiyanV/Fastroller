@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.9.4"
+APP_VERSION = "4.9.5"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -2087,6 +2087,8 @@ def run_session(
     tp_hscroll_acc = 0.0
     tp_vel_y = 0.0
     tp_vel_x = 0.0
+    tp_spd_y = 0.0
+    tp_spd_x = 0.0
     tp_inertia_t = 0.0
     tp_pinch_acc = 0.0
     tp_rclick_until = 0.0
@@ -2352,6 +2354,8 @@ def run_session(
                         tp_hscroll_acc = 0.0
                         tp_vel_y = 0.0
                         tp_vel_x = 0.0
+                        tp_spd_y = 0.0
+                        tp_spd_x = 0.0
                         tp_pinch_acc = 0.0
                     else:
                         dt_g = clamp(now_g - tp_gest_prev_t, 0.002, 0.08)
@@ -2377,9 +2381,14 @@ def run_session(
                                 pinch_wheel = int(tp_pinch_acc)
                                 tp_pinch_acc -= pinch_wheel
                         elif tp_gest_mode == "scroll":
+                            # Precision + Velocity Acceleration curve (smoothly scales from 0.6x precise to 4.5x fast flick!)
+                            tp_spd_y = tp_spd_y * 0.55 + (abs(d_my) / dt_g) * 0.45
+                            tp_spd_x = tp_spd_x * 0.55 + (abs(d_mx) / dt_g) * 0.45
+                            gain_y = clamp(0.60 + 0.45 * (tp_spd_y ** 1.45), 0.60, 4.5)
+                            gain_x = clamp(0.60 + 0.45 * (tp_spd_x ** 1.45), 0.60, 4.5)
                             # High-resolution sub-notch deltas (Windows smooth scroll — no chunky 120-unit jumps!)
-                            ry = d_my * 1500.0
-                            rx = -d_mx * 1200.0
+                            ry = d_my * 1450.0 * gain_y
+                            rx = -d_mx * 1150.0 * gain_x
                             tp_scroll_acc += ry
                             tp_hscroll_acc += rx
                             if abs(tp_scroll_acc) >= 1.0:
@@ -2389,15 +2398,15 @@ def run_session(
                                 hwheel_raw = int(tp_hscroll_acc)
                                 tp_hscroll_acc -= hwheel_raw
                             # EMA velocity for smooth coasting inertia after lift
-                            tp_vel_y = tp_vel_y * 0.55 + (ry / dt_g) * 0.45
-                            tp_vel_x = tp_vel_x * 0.55 + (rx / dt_g) * 0.45
+                            tp_vel_y = tp_vel_y * 0.50 + (ry / dt_g) * 0.50
+                            tp_vel_x = tp_vel_x * 0.50 + (rx / dt_g) * 0.50
                 else:
                     if tp_gest_active:
                         # Quick two-finger tap fires Right-click
                         if tp_gest_mode == "" and tp_gest_moved < 0.06 and (now_g - tp_gest_start_t) < 0.24:
                             tp_rclick_until = now_g + 0.08
-                        # Start inertia coast if lifting cleanly from a scroll flick
-                        if tp_gest_mode == "scroll" and (abs(tp_vel_y) > 220.0 or abs(tp_vel_x) > 220.0):
+                        # Start inertia coast if lifting cleanly from a fast scroll flick (slow drags stop immediately!)
+                        if tp_gest_mode == "scroll" and (abs(tp_vel_y) > 360.0 or abs(tp_vel_x) > 360.0):
                             tp_inertia_t = now_g
                         else:
                             tp_vel_y = 0.0
@@ -2406,6 +2415,8 @@ def run_session(
                         tp_gest_mode = ""
                         tp_scroll_acc = 0.0
                         tp_hscroll_acc = 0.0
+                        tp_spd_y = 0.0
+                        tp_spd_x = 0.0
                         tp_pinch_acc = 0.0
 
                     if frame.tp_f1 is not None:
@@ -2415,7 +2426,7 @@ def run_session(
                     elif tp_vel_y != 0.0 or tp_vel_x != 0.0:
                         dt_i = clamp(now_g - tp_inertia_t, 0.002, 0.05)
                         tp_inertia_t = now_g
-                        decay = math.exp(-dt_i * 6.5)
+                        decay = math.exp(-dt_i * 5.2)
                         tp_vel_y *= decay
                         tp_vel_x *= decay
                         if abs(tp_vel_y) < 35.0:
