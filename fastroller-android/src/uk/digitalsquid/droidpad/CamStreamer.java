@@ -96,6 +96,7 @@ public final class CamStreamer {
 	public int getReqHeight() { return reqH; }
 	public int getActualWidth() { return actualW; }
 	public int getActualHeight() { return actualH; }
+	public int getPreviewDisplayOrientation() { return previewDisplayDeg; }
 	public int getFps() { return fpsOut; }
 	public String getClientIp() { return clientIp; }
 	public String getStatusText() { return statusText; }

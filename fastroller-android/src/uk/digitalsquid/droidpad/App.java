@@ -242,12 +242,11 @@ public class App extends Application {
 				new TouchPanel(2, 2, 1, 3, Orientation.Y),
 				new Button(3, 0, 2, 5, "Right"),
 		}));
-		Layout trackpad = new Layout(R.string.layout_mouse_adv, R.string.layout_mouse_adv_desc, Layout.EXTRA_MOUSE_TRACKPAD, 8, 5, new Item[] {
-				new TouchPanel(0, 0, 8, 3, Orientation.Both),
-				new Button(0, 3, 3, 2, "Left"),
-				new Button(3, 3, 2, 1, "Middle"),
-				new TouchPanel(3, 4, 2, 1, Orientation.Y),
-				new Button(5, 3, 3, 2, "Right"),
+		Layout trackpad = new Layout(R.string.layout_mouse_adv, R.string.layout_mouse_adv_desc, Layout.EXTRA_MOUSE_TRACKPAD, 8, 6, new Item[] {
+				new TouchPanel(0, 0, 8, 4, Orientation.Both),
+				new Button(0, 4, 3, 2, "Left"),
+				new Button(3, 4, 2, 2, "Middle"),
+				new Button(5, 4, 3, 2, "Right"),
 		});
 		trackpad.setActivityHorizontal(true);
 		ret.add(trackpad);

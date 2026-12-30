@@ -1402,3 +1402,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Added `OrientationEventListener` in `CamActivity` so the phone preview stays upright whether you hold the phone portrait or sideways (even with Auto-Rotate turned off).
 - **Version Sync:** Bumped to `4.9.1` (`versionCode="295"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` on controller/steering latency (front flash is a static white overlay; GDI+ `RotateFlip` adds <0.3 ms on the webcam thread only).
+
+---
+
+## v4.9.2 (2026-12-31) — Adaptive Webcam Preview Aspect & Multi-Touch Trackpad Gestures
+
+- **Orientation-Aware Webcam Preview (`CamActivity.java`, `CamStreamer.java`):**
+  - `SurfaceView` now adapts its aspect ratio automatically to match the active `displayOrientation` (`9:16` in portrait, `16:9` in landscape, `4:3` at `480p`) using `FIT_CENTER` scaling — zero horizontal or vertical stretching in any orientation.
+- **Multi-Touch Trackpad Gestures (`fastroller_pc.py`, `TouchPanel.java`):**
+  - **Two-finger scroll (vertical & horizontal):** Natural laptop-style scrolling (`MOUSEEVENTF_WHEEL` / `MOUSEEVENTF_HWHEEL`) with smooth fractional accumulation.
+  - **Two-finger pinch-to-zoom:** Spread/pinch emits `Ctrl + MouseWheel` (works in browsers, VS Code, PDF viewers, Photoshop, Figma, Windows Photos, etc.) with hysteresis so scrolling doesn't accidentally trigger zoom.
+  - **Two-finger tap:** Fires a **Right-click** pulse; lifting from multi-touch never triggers an accidental left-click or cursor jump.
+- **Cleaner Trackpad Layout (`App.java`):**
+  - Removed the redundant mini scroll pad underneath the main Trackpad surface and expanded the main Trackpad (`8×4` on an `8×6` grid) with clean full-height **`Left`**, **`Middle`**, and **`Right`** buttons below.
+- **Version Sync:** Bumped to `4.9.2` (`versionCode="296"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (uses the existing dual-finger `tp_f1`/`tp_f2` fields already sent in every DPAD packet — zero extra bytes or protocol changes).

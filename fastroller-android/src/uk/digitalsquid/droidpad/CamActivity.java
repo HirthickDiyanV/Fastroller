@@ -51,6 +51,8 @@ public class CamActivity extends Activity {
 	private int previewBoxH = 0;
 	private int lastAspectW = 0;
 	private int lastAspectH = 0;
+	private int lastAspectDispDeg = -1;
+	private int lastAspectBoxW = 0;
 	private Dialog frontFlashDialog = null;
 	private OrientationEventListener orientListener = null;
 	private int lastPhysDeg = 0;
@@ -289,16 +291,27 @@ public class CamActivity extends Activity {
 		return b;
 	}
 
-	private void updatePreviewAspect(int actualW, int actualH) {
+	private void updatePreviewAspect(int actualW, int actualH, int dispDeg) {
 		if (actualW <= 0 || actualH <= 0 || previewBoxH <= 0) return;
-		if (actualW == lastAspectW && actualH == lastAspectH) return;
+		int boxW = previewBox.getWidth();
+		if (boxW <= 0) {
+			float d = getResources().getDisplayMetrics().density;
+			boxW = getResources().getDisplayMetrics().widthPixels - Math.round(56 * d);
+		}
+		if (boxW <= 0) return;
+		if (actualW == lastAspectW && actualH == lastAspectH && dispDeg == lastAspectDispDeg && boxW == lastAspectBoxW) return;
 		lastAspectW = actualW;
 		lastAspectH = actualH;
-		// Sensor frame is landscape (max x min); on a portrait screen that maps 1:1 to (min : max) with zero stretch.
-		int sMax = Math.max(actualW, actualH);
-		int sMin = Math.min(actualW, actualH);
-		int targetW = Math.max(120, Math.round(previewBoxH * (sMin / (float) sMax)));
-		FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(targetW, previewBoxH, Gravity.CENTER);
+		lastAspectDispDeg = dispDeg;
+		lastAspectBoxW = boxW;
+		// Match effective display orientation: 90/270 = portrait (min x max), 0/180 = landscape (max x min).
+		boolean isPortrait = (dispDeg == 90 || dispDeg == 270);
+		int imgW = isPortrait ? Math.min(actualW, actualH) : Math.max(actualW, actualH);
+		int imgH = isPortrait ? Math.max(actualW, actualH) : Math.min(actualW, actualH);
+		float scale = Math.min(boxW / (float) imgW, previewBoxH / (float) imgH);
+		int targetW = Math.max(80, Math.round(imgW * scale));
+		int targetH = Math.max(80, Math.round(imgH * scale));
+		FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(targetW, targetH, Gravity.CENTER);
 		previewView.setLayoutParams(lp);
 	}
 
@@ -423,7 +436,7 @@ public class CamActivity extends Activity {
 		btnTorch.setEnabled(true);
 		btnMic.setText(mic.isRunning() ? "Mic: ON" : "Mic: OFF");
 
-		updatePreviewAspect(cam.getActualWidth(), cam.getActualHeight());
+		updatePreviewAspect(cam.getActualWidth(), cam.getActualHeight(), cam.getPreviewDisplayOrientation());
 		showFrontFlash(cr && front && torch);
 
 		int rh = cam.getReqHeight();

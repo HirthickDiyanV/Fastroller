@@ -80,6 +80,7 @@ public class TouchPanel extends Item implements LogTag {
 	private volatile long tapClickUntilMs = 0;
 	private long lastTapUpMs = 0;
 	private int lastPointerId1 = -1;
+	private boolean hadMultiTouch = false;
 	private float lastRelX = 0f, lastRelY = 0f;
 	private float tapDownX = 0f, tapDownY = 0f;
 	private long tapDownMs = 0;
@@ -126,13 +127,18 @@ public class TouchPanel extends Item implements LogTag {
 		}
 
 		// Relative cumulative movement for MODE_MOUSE / Trackpad (never jumps when repositioning finger!)
+		if (newF2) {
+			hadMultiTouch = true;
+		}
 		if (newF1) {
 			if (wasF1 && pid1 == lastPointerId1) {
-				if (type == Orientation.X || type == Orientation.Both) {
-					ax += Math.round(((px1 - lastRelX) / w) * 2f * SLIDER_TOT);
-				}
-				if (type == Orientation.Y || type == Orientation.Both) {
-					ay += Math.round(((py1 - lastRelY) / h) * 2f * SLIDER_TOT);
+				if (!newF2 && !hadMultiTouch) {
+					if (type == Orientation.X || type == Orientation.Both) {
+						ax += Math.round(((px1 - lastRelX) / w) * 2f * SLIDER_TOT);
+					}
+					if (type == Orientation.Y || type == Orientation.Both) {
+						ay += Math.round(((py1 - lastRelY) / h) * 2f * SLIDER_TOT);
+					}
 				}
 			} else {
 				tapDownX = px1;
@@ -144,15 +150,18 @@ public class TouchPanel extends Item implements LogTag {
 			lastRelY = py1;
 		} else if (wasF1) {
 			lastPointerId1 = -1;
-			float moved = (float) Math.hypot(lastRelX - tapDownX, lastRelY - tapDownY);
-			long dur = now - tapDownMs;
-			if (moved < 18f && dur < 220) {
-				// Quick tap fires tap-to-click pulse (DS4 touchpad click / Mouse left-click!)
-				if (now - lastTapUpMs < 320 || dur < 180) {
-					tapClickUntilMs = now + 90L;
+			if (!hadMultiTouch) {
+				float moved = (float) Math.hypot(lastRelX - tapDownX, lastRelY - tapDownY);
+				long dur = now - tapDownMs;
+				if (moved < 18f && dur < 220) {
+					// Quick tap fires tap-to-click pulse (DS4 touchpad click / Mouse left-click!)
+					if (now - lastTapUpMs < 320 || dur < 180) {
+						tapClickUntilMs = now + 90L;
+					}
+					lastTapUpMs = now;
 				}
-				lastTapUpMs = now;
 			}
+			hadMultiTouch = false;
 		}
 
 		f1Down = newF1;
