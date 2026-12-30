@@ -1080,6 +1080,10 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
      */
     private String tmpDeviceName;
     
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+    	MicStreamer.handlePermissionResult(this, requestCode, grantResults, null);
+    }
+
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent intent) {
     	super.onActivityResult(requestCode, resultCode, intent);

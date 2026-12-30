@@ -464,6 +464,7 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
     
     public void broadcastState() {
     	Intent intent = new Intent(INTENT_STATUSUPDATE);
+    	intent.setPackage(getPackageName());
     	intent.putExtra(INTENT_EXTRA_STATE, state);
     	intent.putExtra(INTENT_EXTRA_IP, connectedPc);
     	sendBroadcast(intent);
@@ -484,12 +485,17 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	@Override
 	public void broadcastAlert(int type) {
 		Intent intent = new Intent(INTENT_ALERT);
+		intent.setPackage(getPackageName());
 		intent.putExtra(INTENT_EXTRA_ALERT_TYPE, type);
 		sendBroadcast(intent);
 	}
     
     public int getState() {
     	return state;
+    }
+
+    public String getConnectedPc() {
+    	return connectedPc;
     }
     
         public void calibrate() {

@@ -23,7 +23,7 @@ from typing import Callable, List, Optional, Tuple
 import fastroller_pc as fp
 
 MIC_REMOTE_PORT = 3145
-VBCABLE_DISPLAY_NAME = "VB-CABLE (use CABLE Output)"
+VBCABLE_DISPLAY_NAME = "VB-CABLE (mic bridge → pick CABLE Output)"
 VBCABLE_URL = "https://vb-audio.com/Cable/"
 
 # ---------------------------------------------------------------------------

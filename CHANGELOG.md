@@ -1210,3 +1210,25 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
   - Bumped to `4.7.2` (`versionCode="283"`, `4.7.2-fastroller`).
 - **Latency impact:** `0 ms` (or **lower Wi-Fi jitter** on Android 10–16 via `WIFI_MODE_FULL_LOW_LATENCY`).
+
+
+---
+
+## v4.7.3 (2026-12-30) — Mic Permission Settings Popup, Status Overlay Fix, Wake Locks & VB-CABLE Clarity
+
+- **Mic Permission Popup → App Settings (`MicStreamer.java`, `MicActivity.java`, `Buttons.java`, `DroidPad.java`):**
+  - Added `MicStreamer.promptPermissionOrSettings()` and `handlePermissionResult()`: first tap shows the system `RECORD_AUDIO` prompt; if denied (or permanently denied), pops **"Microphone Permission Required"** with an **Open Settings** button linking directly to `ACTION_APPLICATION_DETAILS_SETTINGS`.
+  - Fixed `TabActivity` callback routing by forwarding `onRequestPermissionsResult()` in `DroidPad.java` so permission prompts from the **Mic** tab actually fire the callback.
+- **Connection Status Overlay Fix (`BGService.java`, `Buttons.java`):**
+  - Added `intent.setPackage(getPackageName())` to `broadcastState()` and `broadcastAlert()` so Android 14–16 `RECEIVER_NOT_EXPORTED` receivers never drop updates.
+  - Added `BGService.getConnectedPc()` and passed it in `Buttons.onServiceConnected()` / `onResume()`.
+  - Called `connectionContainer.clearAnimation()` and updated text before animating in `updateStatus()` so `"Waiting for connection..."` never sticks on screen after connecting.
+- **Keep Phone Awake While Mic / App Is Active (`MicStreamer.java`, `MicActivity.java`, `Buttons.java`):**
+  - `MicStreamer` acquires a `PARTIAL_WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY` (API 29+) `WifiLock` while streaming and releases both on `stop()` — audio keeps streaming even if the screen locks.
+  - Added **"Keep screen on while Mic is running"** checkbox (default ON, targets parent `TabActivity` window so it works on HyperOS / Android 15–16!).
+  - Added `FLAG_KEEP_SCREEN_ON` in `Buttons.java` alongside the legacy wake lock.
+- **VB-CABLE Labeling & Explanation (`fastroller_mic.py`, `fastroller_gui.py`):**
+  - Updated dropdown label to `VB-CABLE (mic bridge → pick CABLE Output)` and clarified in the Mic tab why Windows shows both `CABLE Input` (Playback) and `CABLE Output` (Recording).
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.3` (`versionCode="284"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` over USB; steadier Wi-Fi audio when screen dims/locks thanks to `PARTIAL_WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`.

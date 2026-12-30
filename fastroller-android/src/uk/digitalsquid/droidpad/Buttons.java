@@ -94,6 +94,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
         applyImmersiveSticky();
         
         setContentView(R.layout.buttons);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         
         // Lock service
     	app.setServiceRequired(true);
@@ -186,7 +187,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
             	Toast.makeText(getBaseContext(), "Session still running, resuming", Toast.LENGTH_LONG).show();
             mode = newMode;
 	        bview.setModeSpec(Buttons.this, mode);
-	        updateStatus(boundService.getState());
+	        updateStatus(boundService.getState(), boundService.getConnectedPc());
         }
 
         public void onServiceDisconnected(ComponentName className) {
@@ -227,31 +228,31 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 				linkBadge.setVisibility(View.GONE);
 			}
 		}
+		if (connectionContainer != null) connectionContainer.clearAnimation();
 		switch(status) {
 		case BGService.STATE_WAITING:
-			if(connectionContainer.getVisibility() != View.VISIBLE) { // Anim in
+			connectionStatus.setText(R.string.connectWaiting);
+			connectionStatusProgress.setVisibility(View.VISIBLE);
+			if(connectionContainer.getVisibility() != View.VISIBLE) {
+				connectionContainer.setVisibility(View.VISIBLE);
 				connectionContainer.startAnimation(fadeIn);
 			}
-			connectionStatusProgress.setVisibility(View.VISIBLE);
-			connectionContainer.setVisibility(View.VISIBLE);
-			
-			connectionStatus.setText(R.string.connectWaiting);
 			break;
 		case BGService.STATE_CONNECTION_LOST:
-			if(connectionContainer.getVisibility() != View.VISIBLE) { // Anim in
+			connectionStatus.setText(R.string.connectFailed);
+			connectionStatusProgress.setVisibility(View.VISIBLE);
+			if(connectionContainer.getVisibility() != View.VISIBLE) {
+				connectionContainer.setVisibility(View.VISIBLE);
 				connectionContainer.startAnimation(fadeIn);
 			}
-			connectionStatusProgress.setVisibility(View.VISIBLE);
-			connectionContainer.setVisibility(View.VISIBLE);
-			
-			connectionStatus.setText(R.string.connectFailed);
 			break;
 		case BGService.STATE_CONNECTED:
-			connectionStatusProgress.setVisibility(View.GONE);
-			connectionContainer.setVisibility(View.GONE); // But is being animated
-			connectionContainer.startAnimation(fadeOut);
-			
 			connectionStatus.setText(R.string.connected);
+			connectionStatusProgress.setVisibility(View.GONE);
+			if (connectionContainer.getVisibility() == View.VISIBLE) {
+				connectionContainer.startAnimation(fadeOut);
+				connectionContainer.setVisibility(View.GONE);
+			}
 			break;
 		}
 	}
@@ -425,6 +426,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		}
     	bind();
     	getWifiStateText();
+    	if (boundService != null) updateStatus(boundService.getState(), boundService.getConnectedPc());
     }
     
     @Override
@@ -557,11 +559,12 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 	}
 
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-		if (requestCode == MicStreamer.REQ_RECORD_AUDIO && grantResults != null && grantResults.length > 0
-				&& grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-			MicStreamer.get().start(this);
-			updateMicOverlayBtn();
-		}
+		MicStreamer.handlePermissionResult(this, requestCode, grantResults, new Runnable() {
+			@Override
+			public void run() {
+				updateMicOverlayBtn();
+			}
+		});
 	}
 
 	@Override
@@ -575,8 +578,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 			if (mic.isRunning()) {
 				mic.stop();
 			} else if (!MicStreamer.hasPermission(this)) {
-				MicStreamer.requestPermission(this);
-				Toast.makeText(this, "Allow Microphone permission, then tap MIC again", Toast.LENGTH_SHORT).show();
+				MicStreamer.promptPermissionOrSettings(this);
 			} else {
 				mic.start(this);
 			}

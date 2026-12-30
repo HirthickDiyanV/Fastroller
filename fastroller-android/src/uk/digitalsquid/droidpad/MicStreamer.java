@@ -17,14 +17,25 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.Process;
+import android.preference.PreferenceManager;
+import android.provider.Settings;
 import android.util.Log;
+import android.view.Window;
+import android.view.WindowManager;
 
 /**
  * Dedicated low-latency microphone streamer on TCP port 3145.
@@ -54,6 +65,11 @@ public final class MicStreamer {
 	private Socket pendingClient = null;
 	private Thread acceptThread = null;
 	private Thread workerThread = null;
+	private PowerManager.WakeLock cpuLock = null;
+	private WifiManager.WifiLock wifiLock = null;
+
+	private static final String PREF_MIC_PERM_ASKED = "mic_perm_asked";
+	public static final String PREF_MIC_KEEP_SCREEN_ON = "mic_keep_screen_on";
 
 	private MicStreamer() {}
 
@@ -89,14 +105,163 @@ public final class MicStreamer {
 		}
 	}
 
-	public static void requestPermission(Activity act) {
-		if (act == null || Build.VERSION.SDK_INT < 23) return;
+	private static Activity hostActivity(Activity act) {
+		if (act == null) return null;
+		return act.getParent() != null ? act.getParent() : act;
+	}
+
+	public static boolean shouldShowRationale(Activity act) {
+		Activity host = hostActivity(act);
+		if (host == null || Build.VERSION.SDK_INT < 23) return false;
 		try {
+			Method m = Activity.class.getMethod("shouldShowRequestPermissionRationale", String.class);
+			Object res = m.invoke(host, "android.permission.RECORD_AUDIO");
+			return (res instanceof Boolean) && ((Boolean) res).booleanValue();
+		} catch (Throwable ignored) {
+			return false;
+		}
+	}
+
+	public static void requestPermission(Activity act) {
+		Activity host = hostActivity(act);
+		if (host == null || Build.VERSION.SDK_INT < 23) return;
+		try {
+			PreferenceManager.getDefaultSharedPreferences(host).edit()
+					.putBoolean(PREF_MIC_PERM_ASKED, true).commit();
 			Method m = Activity.class.getMethod("requestPermissions", String[].class, int.class);
-			m.invoke(act, new String[] { "android.permission.RECORD_AUDIO" }, REQ_RECORD_AUDIO);
+			m.invoke(host, new String[] { "android.permission.RECORD_AUDIO" }, REQ_RECORD_AUDIO);
 		} catch (Throwable t) {
 			Log.w(TAG, "requestPermissions unavailable", t);
 		}
+	}
+
+	public static void openAppSettings(Context ctx) {
+		if (ctx == null) return;
+		try {
+			Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+			i.setData(Uri.fromParts("package", ctx.getPackageName(), null));
+			i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			ctx.startActivity(i);
+		} catch (Throwable t) {
+			Log.w(TAG, "Could not open app settings", t);
+		}
+	}
+
+	public static void showPermissionDialog(final Activity act, final boolean canRetry) {
+		final Activity host = hostActivity(act);
+		if (host == null || host.isFinishing()) return;
+		try {
+			AlertDialog.Builder b = new AlertDialog.Builder(host);
+			b.setTitle("Microphone Permission Required");
+			b.setMessage(canRetry
+					? "Fastroller needs Microphone access to stream your phone's mic to your PC. Allow it now or open App Settings."
+					: "Microphone permission is turned off for Fastroller. Open Settings -> Permissions -> Microphone -> Allow.");
+			b.setPositiveButton("Open Settings", new DialogInterface.OnClickListener() {
+				@Override
+				public void onClick(DialogInterface dialog, int which) {
+					dialog.dismiss();
+					openAppSettings(host);
+				}
+			});
+			if (canRetry) {
+				b.setNeutralButton("Allow Mic", new DialogInterface.OnClickListener() {
+					@Override
+					public void onClick(DialogInterface dialog, int which) {
+						dialog.dismiss();
+						requestPermission(host);
+					}
+				});
+			}
+			b.setNegativeButton("Cancel", null);
+			b.show();
+		} catch (Throwable t) {
+			Log.w(TAG, "Could not show permission dialog", t);
+		}
+	}
+
+	/**
+	 * Shows the system prompt on first ask; if already denied before (or permanently denied),
+	 * shows an alert dialog with a direct "Open Settings" button.
+	 */
+	public static void promptPermissionOrSettings(Activity act) {
+		Activity host = hostActivity(act);
+		if (host == null || Build.VERSION.SDK_INT < 23) return;
+		SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(host);
+		boolean asked = prefs.getBoolean(PREF_MIC_PERM_ASKED, false);
+		if (!asked) {
+			requestPermission(host);
+		} else {
+			showPermissionDialog(host, shouldShowRationale(host));
+		}
+	}
+
+	public static boolean handlePermissionResult(Activity act, int requestCode, int[] grantResults, Runnable onGranted) {
+		if (requestCode != REQ_RECORD_AUDIO) return false;
+		if (grantResults != null && grantResults.length > 0
+				&& grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+			get().start(act);
+			if (onGranted != null) onGranted.run();
+		} else {
+			showPermissionDialog(act, shouldShowRationale(act));
+		}
+		return true;
+	}
+
+	public static void setKeepScreenOn(Activity act, boolean keepOn) {
+		Activity host = hostActivity(act);
+		if (host == null) return;
+		try {
+			Window win = host.getWindow();
+			if (win == null) return;
+			if (keepOn) {
+				win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+			} else {
+				win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+			}
+		} catch (Throwable ignored) { }
+	}
+
+	private void acquireWakeLocks(Context ctx) {
+		if (ctx == null) return;
+		Context appCtx = ctx.getApplicationContext();
+		try {
+			if (cpuLock == null) {
+				PowerManager pm = (PowerManager) appCtx.getSystemService(Context.POWER_SERVICE);
+				if (pm != null) {
+					cpuLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Fastroller:Mic");
+					cpuLock.setReferenceCounted(false);
+				}
+			}
+			if (cpuLock != null && !cpuLock.isHeld()) cpuLock.acquire();
+		} catch (Throwable t) {
+			Log.w(TAG, "Mic CPU WakeLock unavailable", t);
+		}
+		try {
+			if (wifiLock == null) {
+				WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+				if (wm != null) {
+					int mode = Build.VERSION.SDK_INT >= 29
+							? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+							: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1
+									? WifiManager.WIFI_MODE_FULL_HIGH_PERF
+									: WifiManager.WIFI_MODE_FULL);
+					wifiLock = wm.createWifiLock(mode, "Fastroller:MicWifi");
+					wifiLock.setReferenceCounted(false);
+				}
+			}
+			if (wifiLock != null && !wifiLock.isHeld()) wifiLock.acquire();
+		} catch (Throwable t) {
+			Log.w(TAG, "Mic WifiLock unavailable", t);
+		}
+	}
+
+	private void releaseWakeLocks() {
+		try {
+			if (cpuLock != null && cpuLock.isHeld()) cpuLock.release();
+		} catch (Throwable ignored) { }
+		try {
+			if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+		} catch (Throwable ignored) { }
 	}
 
 	public boolean start(Context ctx) {
@@ -112,6 +277,7 @@ public final class MicStreamer {
 			clientIp = "";
 			level = 0f;
 		}
+		acquireWakeLocks(ctx);
 		Thread wt = new Thread(new Runnable() {
 			@Override
 			public void run() {
@@ -150,6 +316,7 @@ public final class MicStreamer {
 			try { t.join(250); } catch (InterruptedException ignored) { }
 		}
 		acceptThread = null;
+		releaseWakeLocks();
 	}
 
 	private void runLoop() {
@@ -169,6 +336,7 @@ public final class MicStreamer {
 				running = false;
 				statusText = "Port " + DEFAULT_PORT + " busy";
 			}
+			releaseWakeLocks();
 			closeQuiet(ss);
 			return;
 		}

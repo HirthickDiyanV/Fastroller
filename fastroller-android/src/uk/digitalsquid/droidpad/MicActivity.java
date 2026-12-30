@@ -9,20 +9,22 @@
 package uk.digitalsquid.droidpad;
 
 import android.app.Activity;
-import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.preference.PreferenceManager;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * Standalone Mic tab activity (streams low-latency PCM over port 3145 to PC VB-CABLE / Fastroller Controller Mic).
@@ -36,6 +38,7 @@ public class MicActivity extends Activity {
 	private Button btnMute;
 	private ProgressBar vuBar;
 	private SeekBar seekGain;
+	private CheckBox chkKeepOn;
 	private final Handler uiHandler = new Handler();
 
 	private final Runnable pollTask = new Runnable() {
@@ -118,8 +121,7 @@ public class MicActivity extends Activity {
 					mic.stop();
 				} else {
 					if (!MicStreamer.hasPermission(MicActivity.this)) {
-						MicStreamer.requestPermission(MicActivity.this);
-						Toast.makeText(MicActivity.this, "Allow Microphone permission, then tap Start Mic", Toast.LENGTH_SHORT).show();
+						MicStreamer.promptPermissionOrSettings(MicActivity.this);
 					} else {
 						mic.start(MicActivity.this);
 					}
@@ -166,8 +168,24 @@ public class MicActivity extends Activity {
 		});
 		card.addView(seekGain);
 
+		final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+		chkKeepOn = new CheckBox(this);
+		chkKeepOn.setText("Keep screen on while Mic is running");
+		chkKeepOn.setTextColor(fg);
+		chkKeepOn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+		chkKeepOn.setChecked(prefs.getBoolean(MicStreamer.PREF_MIC_KEEP_SCREEN_ON, true));
+		chkKeepOn.setPadding(0, Math.round(10 * d), 0, 0);
+		chkKeepOn.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+			@Override
+			public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+				prefs.edit().putBoolean(MicStreamer.PREF_MIC_KEEP_SCREEN_ON, isChecked).commit();
+				refreshUi();
+			}
+		});
+		card.addView(chkKeepOn);
+
 		TextView tip = new TextView(this);
-		tip.setText("Tip: You can also toggle MIC directly from the top-right corner of any Controller layout while gaming.");
+		tip.setText("Tip: Even if you lock your screen, Fastroller holds a CPU + low-latency Wi-Fi wake lock so mic streaming stays alive. You can also toggle MIC from the top-right corner of any Controller layout.");
 		tip.setTextColor(muted);
 		tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 		tip.setGravity(Gravity.LEFT);
@@ -190,15 +208,19 @@ public class MicActivity extends Activity {
 	@Override
 	protected void onPause() {
 		uiHandler.removeCallbacks(pollTask);
+		if (!MicStreamer.get().isRunning()) {
+			MicStreamer.setKeepScreenOn(this, false);
+		}
 		super.onPause();
 	}
 
 	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-		if (requestCode == MicStreamer.REQ_RECORD_AUDIO && grantResults != null && grantResults.length > 0
-				&& grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-			MicStreamer.get().start(this);
-			refreshUi();
-		}
+		MicStreamer.handlePermissionResult(this, requestCode, grantResults, new Runnable() {
+			@Override
+			public void run() {
+				refreshUi();
+			}
+		});
 	}
 
 	private void refreshUi() {
@@ -210,5 +232,7 @@ public class MicActivity extends Activity {
 		btnMute.setText(muted ? "Unmute" : "Mute");
 		btnMute.setEnabled(running);
 		vuBar.setProgress(running ? Math.round(mic.getLevel() * 100f) : 0);
+		boolean keepOn = running && (chkKeepOn == null || chkKeepOn.isChecked());
+		MicStreamer.setKeepScreenOn(this, keepOn);
 	}
 }

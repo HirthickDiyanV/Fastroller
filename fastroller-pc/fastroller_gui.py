@@ -2692,10 +2692,11 @@ class FastrollerGUI(tk.Tk):
         tk.Label(
             tips,
             text=(
-                "1. Reminder: Your phone mic appears in Windows / Discord / Zoom / games as:\n"
-                "   \"CABLE Output (VB-Audio Virtual Cable)\" — pick that as your Microphone.\n"
+                "1. In Windows / Discord / Zoom / games, pick \"CABLE Output (VB-Audio Virtual Cable)\" as your Microphone.\n"
+                "   (Why Windows also shows a \"CABLE Input\" speaker: VB-CABLE is a virtual patch cable — Fastroller sends\n"
+                "    audio INTO \"CABLE Input\", and apps read your mic OUT of \"CABLE Output\". Never pick it as your speaker.)\n"
                 "2. Open the Mic tab on your phone (or tap the top-right MIC pill inside any Controller layout).\n"
-                "3. VB-CABLE is free donationware from www.vb-cable.com (install once if missing)."
+                "3. VB-CABLE is free donationware from www.vb-cable.com (Windows driver names cannot be renamed by Fastroller)."
             ),
             bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
         ).pack(fill="x")
