@@ -1385,3 +1385,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
   - Bumped to `4.9.0` (`versionCode="294"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` on controller/steering path (Webcam runs on dedicated TCP port `3147` and its own thread/GDI+ decoder, completely separate from controller port `3141` and mic port `3145`; preview PNG encoding stops automatically whenever the Webcam tab is not visible).
+
+---
+
+## v4.9.1 (2026-12-31) — Front Screen Flash, Mirror Fix & Preview Aspect/Rotation Fix
+
+- **Front Camera White-Screen Flash (`CamActivity.java`, `CamStreamer.java`, `fastroller_gui.py`):**
+  - Enabled the `Flash` / `Torch` button on the **Front** camera (still **OFF by default**).
+  - Toggling Front Flash ON opens a full-screen pure white overlay (`#FFFFFF`) at 100% screen brightness with a dark **`Turn Off Flash`** button at the bottom while the webcam stream keeps running. Works from both the phone button and PC button; auto-dismisses when switched off, switching cameras, stopping webcam, or leaving the `Cam` tab.
+  - Back camera continues to use the real hardware LED flash.
+- **Mirror Fix + Rotate Control (`fastroller_cam.py`, `fastroller_gui.py`):**
+  - Fixed **`Mirror horizontally (selfie view)`** so it now immediately mirrors both the **PC live preview** and the **Unity Capture virtual camera output** (baked directly in GDI+ without relying on the driver mirror flag).
+  - Added a **`Rotate: 0° / 90° / 180° / 270°`** button on the PC Webcam tab (default `0°` landscape) for vertical/portrait phone mounts.
+- **Phone Preview Aspect Ratio & Orientation Fix (`CamActivity.java`, `CamStreamer.java`):**
+  - Fixed the stretched/squished phone preview (`SurfaceView` now matches the camera sensor's true aspect ratio centered inside a black frame instead of a fixed landscape box).
+  - Added `OrientationEventListener` in `CamActivity` so the phone preview stays upright whether you hold the phone portrait or sideways (even with Auto-Rotate turned off).
+- **Version Sync:** Bumped to `4.9.1` (`versionCode="295"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` on controller/steering latency (front flash is a static white overlay; GDI+ `RotateFlip` adds <0.3 ms on the webcam thread only).

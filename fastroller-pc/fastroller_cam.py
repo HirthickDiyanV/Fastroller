@@ -49,7 +49,9 @@ _WAIT_OBJECT_0 = 0
 _PIXEL_FMT_32BPP_ARGB = 0x0026200A
 _IMAGE_LOCK_MODE_READ = 1
 _UNIT_PIXEL = 2
+_ROTATE_NONE_FLIP_X = 4
 _ROTATE_NONE_FLIP_Y = 6
+_ROTATE_NONE_FLIP_XY = 2  # Rotate180FlipNone == flip both X and Y
 _COLOR_ADJUST_DEFAULT = 0
 
 
@@ -243,6 +245,8 @@ class _GdiPlusDecoder:
         want_preview: bool,
         preview_w: int = 352,
         preview_h: int = 198,
+        mirror: bool = False,
+        rotate_deg: int = 0,
     ) -> Tuple[int, int, Optional[bytes], Optional[bytes]]:
         """Return (w, h, rgba_bottom_up_bytes, preview_png_bytes)."""
         if not self._ok or not jpeg_bytes:
@@ -257,6 +261,9 @@ class _GdiPlusDecoder:
         try:
             if self._gdi.GdipCreateBitmapFromStream(in_stream, ctypes.byref(src_bmp)) != 0:
                 return 0, 0, None, None
+            rot_code = {90: 1, 180: 2, 270: 3}.get(int(rotate_deg) % 360, 0)
+            if rot_code:
+                self._gdi.GdipImageRotateFlip(src_bmp, rot_code)
             uw = wintypes.UINT(0)
             uh = wintypes.UINT(0)
             self._gdi.GdipGetImageWidth(src_bmp, ctypes.byref(uw))
@@ -277,8 +284,9 @@ class _GdiPlusDecoder:
                             self._gdi.GdipDrawImageRectRectI(gfx, src_bmp, 0, 0, w, h, 0, 0, w, h, _UNIT_PIXEL, ia, None, None)
                             self._gdi.GdipDeleteGraphics(gfx)
                             gfx = ctypes.c_void_p()
-                            # DirectShow / Unity Capture expects bottom-up RGBA8
-                            self._gdi.GdipImageRotateFlip(dst_bmp, _ROTATE_NONE_FLIP_Y)
+                            # DirectShow / Unity Capture expects bottom-up RGBA8; bake mirror right here too
+                            flip_code = _ROTATE_NONE_FLIP_XY if mirror else _ROTATE_NONE_FLIP_Y
+                            self._gdi.GdipImageRotateFlip(dst_bmp, flip_code)
                             rc = _Rect(0, 0, w, h)
                             bd = _BitmapData()
                             if self._gdi.GdipBitmapLockBits(dst_bmp, ctypes.byref(rc), _IMAGE_LOCK_MODE_READ, _PIXEL_FMT_32BPP_ARGB, ctypes.byref(bd)) == 0:
@@ -307,6 +315,8 @@ class _GdiPlusDecoder:
                             self._gdi.GdipDrawImageRectI(pv_gfx, src_bmp, 0, 0, dw, dh)
                             self._gdi.GdipDeleteGraphics(pv_gfx)
                             pv_gfx = ctypes.c_void_p()
+                            if mirror:
+                                self._gdi.GdipImageRotateFlip(pv_bmp, _ROTATE_NONE_FLIP_X)
                             if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(out_stream)) == 0:
                                 if self._gdi.GdipSaveImageToStream(pv_bmp, out_stream, ctypes.byref(_CLSID_PNG), None) == 0:
                                     hm = wintypes.HGLOBAL()
@@ -461,6 +471,7 @@ class CamReceiver:
         self.width: int = 0
         self.height: int = 0
         self.mirror: bool = True
+        self.rotate_deg: int = 0
         self.uc_active: bool = False
         self.want_preview: bool = True
         self._last_pv_ms: float = 0.0
@@ -645,11 +656,16 @@ class CamReceiver:
                     want_uc = self._uc.is_consumer_active()
                     want_pv = self.want_preview and (now - self._last_pv_ms >= 0.066)
                     if want_uc or want_pv:
-                        w, h, rgba, pv_png = self._decoder.decode_rgba_and_preview(jpg, want_uc, want_pv)
+                        w, h, rgba, pv_png = self._decoder.decode_rgba_and_preview(
+                            jpg, want_uc, want_pv,
+                            mirror=self.mirror,
+                            rotate_deg=self.rotate_deg,
+                        )
                         if w > 0 and h > 0:
                             self.width, self.height = w, h
                         if want_uc and rgba is not None:
-                            self.uc_active = self._uc.send_rgba(w, h, rgba, mirror=self.mirror)
+                            # Already horizontally mirrored inside GDI+ above; keep UC mirror flag off to avoid double-flip
+                            self.uc_active = self._uc.send_rgba(w, h, rgba, mirror=False)
                         else:
                             self.uc_active = want_uc
                         if want_pv and pv_png is not None:

@@ -57,6 +57,7 @@ public final class CamStreamer {
 	private volatile boolean running = false;
 	private volatile boolean useFront = true;
 	private volatile boolean torchOn = false;
+	private volatile int previewDisplayDeg = 90;
 	private volatile int reqW = 1280;
 	private volatile int reqH = 720;
 	private volatile int actualW = 0;
@@ -223,16 +224,33 @@ public final class CamStreamer {
 	public void setFrontCamera(boolean front) {
 		if (useFront == front && running) return;
 		useFront = front;
-		if (front) torchOn = false;
+		torchOn = false;
 		if (running) {
 			reopenCamera();
 		}
 	}
 
 	public void setTorch(boolean on) {
-		torchOn = on && !useFront;
+		torchOn = on;
 		synchronized (camLock) {
 			applyTorchLocked();
+		}
+	}
+
+	public void setPreviewDisplayOrientation(int deg) {
+		int norm = ((deg % 360) + 360) % 360;
+		if (previewDisplayDeg == norm) return;
+		previewDisplayDeg = norm;
+		synchronized (camLock) {
+			if (camera != null) {
+				try {
+					camera.stopPreview();
+					camera.setDisplayOrientation(norm);
+					SurfaceHolder holder = previewHolder;
+					if (holder != null) camera.setPreviewDisplay(holder);
+					camera.startPreview();
+				} catch (Throwable ignored) { }
+			}
 		}
 	}
 
@@ -394,7 +412,7 @@ public final class CamStreamer {
 					p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO);
 				}
 				camera.setParameters(p);
-				try { camera.setDisplayOrientation(90); } catch (Throwable ignored) { }
+				try { camera.setDisplayOrientation(previewDisplayDeg); } catch (Throwable ignored) { }
 				SurfaceHolder holder = previewHolder;
 				if (holder != null) {
 					try { camera.setPreviewDisplay(holder); } catch (Throwable ignored) { }

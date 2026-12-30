@@ -3054,7 +3054,11 @@ class FastrollerGUI(tk.Tk):
             row_opts, text="Mirror horizontally (selfie view)",
             variable=self.var_cam_mirror, command=self._cam_toggle_mirror,
             bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
-        ).pack(side="left")
+        ).pack(side="left", padx=(0, 10))
+        self._cam_rot_deg = int(self._saved.get("cam_rotate_deg", 0)) % 360
+        self._cam_rx.rotate_deg = self._cam_rot_deg
+        self.btn_cam_rotate = tk.Button(row_opts, text=f"Rotate: {self._cam_rot_deg}°", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=self._cam_cycle_rotate)
+        self.btn_cam_rotate.pack(side="left")
 
         obs_bar = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
         obs_bar.pack(fill="x", pady=(12, 0))
@@ -3129,13 +3133,14 @@ class FastrollerGUI(tk.Tk):
         front = bool(self.var_cam_front.get())
         self.btn_cam_front.config(bg=ACCENT if front else CARD, fg=_THEME["on_accent"] if front else FG)
         self.btn_cam_back.config(bg=ACCENT if not front else CARD, fg=_THEME["on_accent"] if not front else FG)
-        self.btn_cam_torch.config(state="disabled" if front else "normal")
-        if front and self.var_cam_torch.get():
-            self.var_cam_torch.set(False)
-            self.btn_cam_torch.config(text="Torch: OFF", bg=CARD, fg=FG)
+        self.btn_cam_torch.config(state="normal")
+        on = bool(self.var_cam_torch.get())
+        lbl = ("Flash: ON" if on else "Flash: OFF") if front else ("Torch: ON" if on else "Torch: OFF")
+        self.btn_cam_torch.config(text=lbl, bg=AMBER if on else CARD, fg="#111111" if on else FG)
 
     def _cam_set_camera(self, front: bool) -> None:
         self.var_cam_front.set(front)
+        self.var_cam_torch.set(False)
         self._cam_update_lens_buttons()
         if self._cam_rx.running:
             self._cam_rx.set_camera(front)
@@ -3150,12 +3155,20 @@ class FastrollerGUI(tk.Tk):
     def _cam_toggle_torch(self) -> None:
         on = not bool(self.var_cam_torch.get())
         self.var_cam_torch.set(on)
-        self.btn_cam_torch.config(text="Torch: ON" if on else "Torch: OFF", bg=AMBER if on else CARD, fg="#111111" if on else FG)
+        self._cam_update_lens_buttons()
         if self._cam_rx.running:
             self._cam_rx.set_torch(on)
 
     def _cam_toggle_mirror(self) -> None:
         self._cam_rx.mirror = bool(self.var_cam_mirror.get())
+        self._cam_rx._last_pv_ms = 0.0
+        self._schedule_save()
+
+    def _cam_cycle_rotate(self) -> None:
+        self._cam_rot_deg = (getattr(self, "_cam_rot_deg", 0) + 90) % 360
+        self._cam_rx.rotate_deg = self._cam_rot_deg
+        self._cam_rx._last_pv_ms = 0.0
+        self.btn_cam_rotate.config(text=f"Rotate: {self._cam_rot_deg}°")
         self._schedule_save()
 
     def _cam_copy_url(self) -> None:
@@ -3536,6 +3549,7 @@ class FastrollerGUI(tk.Tk):
             "cam_res": str(self.var_cam_res.get()) if hasattr(self, "var_cam_res") else "720p (1280×720)",
             "cam_front": bool(self.var_cam_front.get()) if hasattr(self, "var_cam_front") else True,
             "cam_mirror": bool(self.var_cam_mirror.get()) if hasattr(self, "var_cam_mirror") else True,
+            "cam_rotate_deg": int(getattr(self, "_cam_rot_deg", 0)) % 360,
             "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
