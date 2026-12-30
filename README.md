@@ -11,7 +11,12 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.5.2)
+## Key Features (v4.5.4)
+
+- **Seamless USB ↔ Wi-Fi Handoff & Auto-Return to ADB (`v4.5.3–v4.5.4`)**
+  - Keeps the **exact same virtual Xbox 360 / DS4 controller alive** across USB ↔ Wi-Fi handoffs (zero *"Controller disconnected"* pause in games!).
+  - Phone advertises its Wi-Fi LAN IP once at handshake (`<IP=192.168.x.x>`); if USB drops, Fastroller detects it fast (`0.35s` read timeout), flips the UI radio to **`Wi-Fi IP`** (`UDP`), and switches right back to **`USB (ADB)`** when plugged back in (both behaviors toggleable in Connection settings).
+  - Live controller screen enables **`IMMERSIVE_STICKY`** fullscreen to prevent accidental corner/Gemini swipes while driving.
 
 - **6 Matching Themes + Instant PC Theme Switcher (`v4.3.3–v4.4.0`)**
   - Choose between **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** on both **PC** (live **Theme** dropdown in the top bar — zero restart!) and **Android** (**Settings → Theme**).

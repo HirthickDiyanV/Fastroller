@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ad. Seamless Persistent-Pad USB ↔ Wi-Fi Handoff & Auto-Return to ADB (v4.5.4)
+
+- **Zero-disconnect ViGEmBus controller handoff (`fastroller_pc.py`, `fastroller_gui.py`):**
+  - Added `pad_holder` reuse across `run_session()` reconnects/fallbacks so the **exact same virtual Xbox 360 / DualShock 4 pad** stays plugged in during USB ↔ Wi-Fi transitions — no *"Controller disconnected"* pause in games like F1 25!
+  - Tightened live read timeout (`1.0s` → **`0.35s`**) and added `1.8s` silent-hang detection for ~3× faster cable-pull detection.
+- **Visual radio flip & optional auto-return to ADB (`fastroller_gui.py`):**
+  - Falling back to Wi-Fi now automatically selects **`Wi-Fi IP`** (and populates the advertised IP if empty/partial) and shows the `Proto: [UDP]` selector so you clearly see you're on Wi-Fi fallback — without overwriting your saved default mode.
+  - Added toggleable **`Auto-return to USB (ADB) when plugged back in`** (default **ON**, saved in `settings.json`). The instant `_adb_poll_loop` detects the phone cable again, `handoff_event` cleanly switches the same virtual controller back to **USB (ADB)** and flips the radio button back to **`USB (ADB - lowest lag)`**.
+- **Version Bump (`v4.5.4`):** PC `4.5.4`, Android `versionCode=271` / `4.5.4-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.4/` & root):**
+  - `Fastroller.exe` (`15,803,196` bytes, SHA-256 `C1B71FAE11B450F9401CBB28E8308BFB4EEB8F3E1F7186F92105386324D53A14`)
+  - `Fastroller-Setup.exe` (`22,206,290` bytes, SHA-256 `7D899CAA49CE0B79C465CFAE13E2A5A01DAF27A0B290B684852F2A0CBA374D69`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `74DB766204B482271E3779C5B44E90E641605543FB6A7DEB742E0C44399F0241`, `versionCode=271`, `4.5.4-fastroller`)
+
 ## 2ac. Stop Auto Setup Guide Popup & Instant USB → Wi-Fi Fallback (v4.5.3)
 
 - **Disabled auto-popup for F1 25 UDP Telemetry Setup Guide (`fastroller_gui.py`):**

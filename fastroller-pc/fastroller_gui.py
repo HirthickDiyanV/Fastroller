@@ -593,6 +593,7 @@ class PlayerSlot:
     remote_port: int = 3141
     live_cfg: fp.LiveConfig = field(default_factory=fp.LiveConfig)
     stop_event: threading.Event = field(default_factory=threading.Event)
+    return_to_usb_event: threading.Event = field(default_factory=threading.Event)
     worker_thread: Optional[threading.Thread] = None
     status_text: str = "DISCONNECTED"
     status_color: str = MUTED
@@ -1689,7 +1690,11 @@ class FastrollerGUI(tk.Tk):
         self.var_usb_wifi_fallback = tk.BooleanVar(value=bool(self._saved.get("usb_wifi_fallback", True)))
         cb_fb = tk.Checkbutton(conn_card, text="Auto-fallback to Wi-Fi if USB drops", variable=self.var_usb_wifi_fallback, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 8))
         cb_fb.pack(anchor="w", pady=(2, 0))
-        add_tip(cb_fb, "If the USB cable disconnects mid-session, immediately switches to Wi-Fi (UDP) using your phone's advertised IP or saved Wi-Fi IP — zero wait!")
+        add_tip(cb_fb, "If the USB cable disconnects mid-session, immediately switches to Wi-Fi (UDP) keeping the same virtual controller alive — zero pause in games!")
+        self.var_usb_auto_return = tk.BooleanVar(value=bool(self._saved.get("usb_auto_return", True)))
+        cb_ret = tk.Checkbutton(conn_card, text="Auto-return to USB (ADB) when plugged back in", variable=self.var_usb_auto_return, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 8))
+        cb_ret.pack(anchor="w", pady=(1, 0))
+        add_tip(cb_ret, "While on Wi-Fi fallback, seamlessly switches back to USB (ADB) as soon as the phone cable is detected again — zero controller disconnect!")
 
         # Steering & Sensitivity card
         steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
@@ -2752,6 +2757,7 @@ class FastrollerGUI(tk.Tk):
             "minimize_to_tray": bool(self.var_min_to_tray.get()) if hasattr(self, "var_min_to_tray") else True,
             "auto_update": bool(self.var_auto_update.get()) if hasattr(self, "var_auto_update") else True,
             "usb_wifi_fallback": bool(self.var_usb_wifi_fallback.get()) if hasattr(self, "var_usb_wifi_fallback") else True,
+            "usb_auto_return": bool(self.var_usb_auto_return.get()) if hasattr(self, "var_usb_auto_return") else True,
             "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
@@ -3100,6 +3106,14 @@ class FastrollerGUI(tk.Tk):
                     newly_ready = []
             for s in newly_ready:
                 self._schedule_auto_adb_sync(s, force=True)
+            # Trigger seamless Wi-Fi → USB fall-forward if enabled
+            if hasattr(self, "var_usb_auto_return") and self.var_usb_auto_return.get():
+                ready_set = {s for s, st in devs if st == "device"} if self.adb_path else set()
+                if ready_set:
+                    for psl in self.players.values():
+                        if psl.is_running() and psl.conn_mode == "usb":
+                            if psl.serial in ("", "auto") or psl.serial in ready_set:
+                                psl.return_to_usb_event.set()
             time.sleep(2.0)
 
     def _schedule_auto_adb_sync(self, serial: str, force: bool = False) -> None:
@@ -3200,6 +3214,23 @@ class FastrollerGUI(tk.Tk):
                     return False
                 return all(0 <= n <= 255 for n in nums) and cand.strip() not in ("0.0.0.0", "127.0.0.1")
 
+            def _set_ui_mode(target_mode: str, display_ip: str = "") -> None:
+                def _apply() -> None:
+                    if sid != self.active_slot_id:
+                        return
+                    self.conn_mode.set(target_mode)
+                    if target_mode == "wifi" and display_ip:
+                        cur_box = self.entry_ip.get().strip()
+                        if not _valid_ipv4(cur_box):
+                            self.entry_ip.delete(0, "end")
+                            self.entry_ip.insert(0, display_ip)
+                    self._update_transport_visibility()
+                try:
+                    self.after(0, _apply)
+                except Exception:
+                    pass
+
+            pad_holder: Dict[str, object] = {"xbox": None, "ds4": None}
             on_wifi_fallback = False
             had_usb_connect = False
 
@@ -3211,68 +3242,102 @@ class FastrollerGUI(tk.Tk):
                         return cand.strip()
                 return None
 
-            while not sl.stop_event.is_set():
-                use_wifi_now = (mode == "wifi") or on_wifi_fallback
-                if use_wifi_now:
-                    fb_ip = ip if mode == "wifi" else (_get_fallback_ip() or "")
-                    if not fb_ip:
-                        on_wifi_fallback = False
-                        continue
-                    target = fb_ip
-                    connect_port = remote_port
-                    if on_wifi_fallback:
-                        self._set_slot_status(sid, f"USB DROPPED → WIFI ({fb_ip})", AMBER)
-                else:
-                    serial = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
-                    if not serial:
-                        fb_ip = _get_fallback_ip() if had_usb_connect else None
-                        if fb_ip:
-                            on_wifi_fallback = True
+            try:
+                while not sl.stop_event.is_set():
+                    use_wifi_now = (mode == "wifi") or on_wifi_fallback
+                    if use_wifi_now:
+                        fb_ip = ip if mode == "wifi" else (_get_fallback_ip() or "")
+                        if not fb_ip:
+                            on_wifi_fallback = False
+                            _set_ui_mode("usb")
                             continue
-                        wait_msg = f"WAITING FOR {self._phone_label(target_serial)}..." if target_serial else "WAITING FOR USB PHONE..."
-                        self._set_slot_status(sid, wait_msg, AMBER)
-                        sl.stop_event.wait(1.0)
-                        continue
-                    self._schedule_auto_adb_sync(serial, force=True)
-                    target = "127.0.0.1"
-                    connect_port = local_port
-                    had_usb_connect = True
-                try:
-                    sync_dir = self._lm_phone_dir(self._lm_phone_var.get() or "default")
-                    fp.run_session(
-                        target,
-                        connect_port,
-                        args,
-                        stop_event=sl.stop_event,
-                        live_cfg=sl.live_cfg,
-                        on_state=on_state,
-                        telemetry_listener=self.telemetry_listener,
-                        sync_layouts_dir=sync_dir,
-                    )
-                    # Session ended unexpectedly (e.g. USB cable pulled!) — try instant Wi-Fi fallback
-                    if not sl.stop_event.is_set() and mode == "usb" and not on_wifi_fallback:
-                        serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
-                        if not serial_chk and _get_fallback_ip():
-                            on_wifi_fallback = True
+                        target = fb_ip
+                        connect_port = remote_port
+                        if on_wifi_fallback:
+                            self._set_slot_status(sid, f"USB DROPPED → WIFI ({fb_ip})", AMBER)
+                            _set_ui_mode("wifi", fb_ip)
+                            sl.return_to_usb_event.clear()
+                    else:
+                        serial = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                        if not serial:
+                            fb_ip = _get_fallback_ip() if had_usb_connect else None
+                            if fb_ip:
+                                on_wifi_fallback = True
+                                continue
+                            wait_msg = f"WAITING FOR {self._phone_label(target_serial)}..." if target_serial else "WAITING FOR USB PHONE..."
+                            self._set_slot_status(sid, wait_msg, AMBER)
+                            sl.stop_event.wait(0.8)
                             continue
-                except Exception as exc:
-                    if not sl.stop_event.is_set():
-                        # If USB just dropped, immediately fall back to Wi-Fi with zero wait!
+                        self._schedule_auto_adb_sync(serial, force=True)
+                        target = "127.0.0.1"
+                        connect_port = local_port
+                        had_usb_connect = True
+                        sl.return_to_usb_event.clear()
+                        _set_ui_mode("usb")
+                    try:
+                        sync_dir = self._lm_phone_dir(self._lm_phone_var.get() or "default")
+                        handoff_ev = sl.return_to_usb_event if (on_wifi_fallback and mode == "usb") else None
+                        fp.run_session(
+                            target,
+                            connect_port,
+                            args,
+                            stop_event=sl.stop_event,
+                            live_cfg=sl.live_cfg,
+                            on_state=on_state,
+                            telemetry_listener=self.telemetry_listener,
+                            sync_layouts_dir=sync_dir,
+                            pad_holder=pad_holder,
+                            handoff_event=handoff_ev,
+                        )
+                        if sl.stop_event.is_set():
+                            break
+                        # Clean fall-forward back to USB (ADB) when phone cable returned!
+                        if on_wifi_fallback and sl.return_to_usb_event.is_set():
+                            sl.return_to_usb_event.clear()
+                            if hasattr(self, "var_usb_auto_return") and self.var_usb_auto_return.get():
+                                serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                if serial_chk:
+                                    on_wifi_fallback = False
+                                    _set_ui_mode("usb")
+                                    self._set_slot_status(sid, "USB BACK → SWITCHING TO ADB", AMBER)
+                                    continue
+                        # Session ended unexpectedly (e.g. USB cable pulled!) — try instant Wi-Fi fallback
                         if mode == "usb" and not on_wifi_fallback:
                             serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
                             fb_ip = _get_fallback_ip()
                             if not serial_chk and fb_ip:
                                 on_wifi_fallback = True
-                                self._set_slot_status(sid, f"USB DROPPED → WIFI ({fb_ip})", AMBER)
+                                _set_ui_mode("wifi", fb_ip)
                                 continue
-                        elif on_wifi_fallback:
-                            # Wi-Fi fallback dropped too — check if USB came back immediately
-                            serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
-                            if serial_chk:
-                                on_wifi_fallback = False
-                                continue
-                        self._set_slot_status(sid, f"RETRYING ({str(exc)[:32]})", AMBER)
-                        sl.stop_event.wait(0.8)
+                    except Exception as exc:
+                        if not sl.stop_event.is_set():
+                            if mode == "usb" and not on_wifi_fallback:
+                                serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                fb_ip = _get_fallback_ip()
+                                if not serial_chk and fb_ip:
+                                    on_wifi_fallback = True
+                                    _set_ui_mode("wifi", fb_ip)
+                                    self._set_slot_status(sid, f"USB DROPPED → WIFI ({fb_ip})", AMBER)
+                                    continue
+                            elif on_wifi_fallback and hasattr(self, "var_usb_auto_return") and self.var_usb_auto_return.get():
+                                serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                if serial_chk:
+                                    on_wifi_fallback = False
+                                    _set_ui_mode("usb")
+                                    continue
+                            self._set_slot_status(sid, f"RETRYING ({str(exc)[:32]})", AMBER)
+                            sl.stop_event.wait(0.6)
+            finally:
+                for key in ("xbox", "ds4"):
+                    pad = pad_holder.get(key)
+                    if pad is not None:
+                        try:
+                            pad.close()  # type: ignore[union-attr]
+                        except Exception:
+                            pass
+                        pad_holder[key] = None
+                if on_wifi_fallback and mode == "usb":
+                    _set_ui_mode("usb")
             self._set_slot_status(sid, "DISCONNECTED", MUTED)
             with self._state_lock:
                 sl.last_hz = 0.0

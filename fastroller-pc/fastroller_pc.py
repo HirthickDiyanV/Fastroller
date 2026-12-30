@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.5.3"
+APP_VERSION = "4.5.4"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1673,11 +1673,13 @@ def run_session(
     on_state=None,
     telemetry_listener: Optional[F1TelemetryListener] = None,
     sync_layouts_dir: Optional[str] = None,
+    pad_holder: Optional[Dict[str, object]] = None,
+    handoff_event=None,
 ) -> None:
-    sock = socket.create_connection((host, port), timeout=5.0)
+    sock = socket.create_connection((host, port), timeout=2.5)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
-    sock.settimeout(1.0)
+    sock.settimeout(0.35)
 
     cfg = live_cfg or LiveConfig(
         steering_mode=getattr(args, "steering", "accel"),
@@ -1851,12 +1853,35 @@ def run_session(
                 pass
 
     if mode_type == MODE_JS:
-        if cfg.controller_type == "ds4" or (cfg.controller_type == "auto" and wants_ds4):
-            ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+        want_ds4_pad = cfg.controller_type == "ds4" or (cfg.controller_type == "auto" and wants_ds4)
+        if want_ds4_pad:
+            if pad_holder is not None and pad_holder.get("ds4") is not None:
+                ds4 = pad_holder["ds4"]  # type: ignore[assignment]
+            else:
+                if pad_holder is not None and pad_holder.get("xbox") is not None:
+                    try:
+                        pad_holder["xbox"].close()  # type: ignore[union-attr]
+                    except Exception:
+                        pass
+                    pad_holder["xbox"] = None
+                ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+                if pad_holder is not None:
+                    pad_holder["ds4"] = ds4
             ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
             mode_label = "PS4 / PS5 DualSense (DS4)"
         else:
-            xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+            if pad_holder is not None and pad_holder.get("xbox") is not None:
+                xbox = pad_holder["xbox"]  # type: ignore[assignment]
+            else:
+                if pad_holder is not None and pad_holder.get("ds4") is not None:
+                    try:
+                        pad_holder["ds4"].close()  # type: ignore[union-attr]
+                    except Exception:
+                        pass
+                    pad_holder["ds4"] = None
+                xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+                if pad_holder is not None:
+                    pad_holder["xbox"] = xbox
             xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
 
     prev_frame = FrameData()
@@ -1949,6 +1974,10 @@ def run_session(
 
             if stop_event is not None and stop_event.is_set():
                 break
+            if handoff_event is not None and handoff_event.is_set():
+                break
+            if last_pkt_t > 0.0 and (now_loop - last_pkt_t) > 1.8:
+                raise ConnectionResetError("Input stream timed out")
 
             gamma_norm = -cfg.gamma / 100.0
             if udp_sock is not None:
@@ -2024,7 +2053,11 @@ def run_session(
                         send_rumble_packet(0, 0, force=True)
                         xbox.close()
                         xbox = None
+                        if pad_holder is not None:
+                            pad_holder["xbox"] = None
                     ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+                    if pad_holder is not None:
+                        pad_holder["ds4"] = ds4
                     ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
                     mode_label = "PS4 / PS5 DualSense (DS4)"
                 lx, ly, rem_sliders, gyro_js_zero, tilt_js_zero = apply_steering_override(frame, cfg, gyro_js_zero, tilt_js_zero)
@@ -2210,10 +2243,12 @@ def run_session(
             print()
         if xbox is not None:
             send_rumble_packet(0, 0, force=True)
-            xbox.close()
+            if pad_holder is None:
+                xbox.close()
         if ds4 is not None:
             send_rumble_packet(0, 0, force=True)
-            ds4.close()
+            if pad_holder is None:
+                ds4.close()
         try:
             with send_lock:
                 sock.sendall(b"<STOP>\n")
