@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.6.1"
+APP_VERSION = "4.6.2"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1530,7 +1530,13 @@ def sync_layouts_with_adb(
     return pushed, pulled + folders_changed, f"Synced (pushed {pushed}, pulled {pulled})"
 
 
-def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3141, serial: Optional[str] = None) -> Optional[str]:
+def try_setup_adb(
+    adb_path: Optional[str],
+    local_port: int,
+    remote_port: int = 3141,
+    serial: Optional[str] = None,
+    exclude_serials=None,
+) -> Optional[str]:
     devices = [s for s, state in list_adb_devices(adb_path) if state == "device"]
     if not devices:
         return None
@@ -1539,7 +1545,11 @@ def try_setup_adb(adb_path: Optional[str], local_port: int, remote_port: int = 3
             return None
         target_serial = serial
     else:
-        target_serial = devices[0]
+        excl = set(exclude_serials or ())
+        avail = [s for s in devices if s not in excl]
+        if not avail:
+            return None
+        target_serial = avail[0]
     cmd = f"host-serial:{target_serial}:forward:tcp:{int(local_port)};tcp:{int(remote_port)}"
     payload = cmd.encode("utf-8")
     msg = f"{len(payload):04x}".encode("ascii") + payload

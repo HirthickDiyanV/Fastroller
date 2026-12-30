@@ -23,7 +23,7 @@ from typing import Callable, List, Optional, Tuple
 import fastroller_pc as fp
 
 MIC_REMOTE_PORT = 3145
-VBCABLE_DISPLAY_NAME = "VB-CABLE (select 'CABLE Output' in apps)"
+VBCABLE_DISPLAY_NAME = "VB-CABLE (use CABLE Output)"
 VBCABLE_URL = "https://vb-audio.com/Cable/"
 
 # ---------------------------------------------------------------------------
@@ -96,6 +96,8 @@ def list_output_devices() -> Tuple[List[Tuple[int, str, bool]], Optional[int]]:
             continue
         raw_name = str(caps.szPname or "").strip()
         low = raw_name.lower()
+        if "cable in 16ch" in low:
+            continue
         is_vb = ("cable input" in low) or ("vb-audio" in low and "input" in low)
         if is_vb:
             label = VBCABLE_DISPLAY_NAME

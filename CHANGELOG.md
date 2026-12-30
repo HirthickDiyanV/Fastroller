@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2aj. Fix Multi-Slot P1/P2 ADB Serial Stealing & Clean Mic Dropdown (v4.6.2)
+
+- **Fixed P1/P2 cross-slot ADB fighting (`fastroller_pc.py`, `fastroller_gui.py`):**
+  - Previously, when **P1** (`auto`) unplugged and fell back to Wi-Fi, plugging in a second phone for **P2** (`auto`) caused `_adb_poll_loop` to fire P1's `return_to_usb_event` — making P1 and P2 steal the same phone back and forth (P1 blinking, P2 kicked to Wi-Fi).
+  - Added `active_serial` per `PlayerSlot` and `exclude_serials` in `try_setup_adb()`. Each slot now remembers and returns **only** to its own phone, and new `auto` connections automatically skip phones already owned by other active USB slots.
+- **Mic dropdown polish (`fastroller_mic.py`):**
+  - Filtered out the unused 16-channel `CABLE In 16ch` entry and shortened the label to `VB-CABLE (use CABLE Output)` so nothing clips.
+- **Latency impact:** **0 ms** (only affects ADB device selection on connect/reconnect, never the packet loop).
+- **Version Bump (`v4.6.2`):** PC `4.6.2`, Android `versionCode=277` / `4.6.2-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.2/` & root):**
+  - `Fastroller.exe` (`15,822,693` bytes, SHA-256 `F14C4F67ECEF3E973232CA7B77629A0D253B941B573E9158293720F06C13D14E`)
+  - `Fastroller-Setup.exe` (`22,318,988` bytes, SHA-256 `03650D7BED419367E955E4A9125F5630293A7B2B9B25695B749D6EFFE85CB28A`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `B5C3A8927FA764F77F878A94A56456CB1F8B1B36E59D9D2645C96A57889EEC30`, `versionCode=277`, `4.6.2-fastroller`)
+
 ## 2ai. Clear VB-CABLE Mic Labels & Donationware Credit (v4.6.1)
 
 - **Simplified VB-CABLE labeling & user reminder (`fastroller_mic.py`, `fastroller_gui.py`, `MicActivity.java`):**

@@ -596,6 +596,7 @@ class PlayerSlot:
     stop_event: threading.Event = field(default_factory=threading.Event)
     return_to_usb_event: threading.Event = field(default_factory=threading.Event)
     on_wifi_fallback: bool = False
+    active_serial: str = ""
     worker_thread: Optional[threading.Thread] = None
     status_text: str = "DISCONNECTED"
     status_color: str = MUTED
@@ -3291,9 +3292,27 @@ class FastrollerGUI(tk.Tk):
                 if ready_set:
                     for psl in self.players.values():
                         if psl.is_running() and psl.conn_mode == "usb" and psl.on_wifi_fallback:
-                            if psl.serial in ("", "auto") or psl.serial in ready_set:
-                                psl.return_to_usb_event.set()
+                            want_s = None if psl.serial in ("", "auto") else psl.serial
+                            if not want_s and psl.active_serial:
+                                want_s = psl.active_serial
+                            if want_s:
+                                # Only fall forward when THIS slot's exact phone is plugged back in!
+                                if want_s in ready_set:
+                                    psl.return_to_usb_event.set()
+                            else:
+                                taken = self._other_active_usb_serials(psl.slot_id)
+                                if ready_set - taken:
+                                    psl.return_to_usb_event.set()
             time.sleep(2.0)
+
+    def _other_active_usb_serials(self, exclude_slot_id: int) -> set:
+        out = set()
+        for other in self.players.values():
+            if other.slot_id == exclude_slot_id or not other.is_running():
+                continue
+            if other.active_serial and other.conn_mode == "usb" and not other.on_wifi_fallback:
+                out.add(other.active_serial)
+        return out
 
     def _schedule_auto_adb_sync(self, serial: str, force: bool = False) -> None:
         if not self.adb_path or not serial or serial == "default":
@@ -3423,6 +3442,20 @@ class FastrollerGUI(tk.Tk):
                         return cand.strip()
                 return None
 
+            def _pick_adb_serial() -> Optional[str]:
+                # 1. Explicit serial chosen by user, OR this slot's already-bound phone (never steal another slot's phone!)
+                pinned = target_serial or (sl.active_serial or None)
+                if pinned:
+                    return fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=pinned)
+                # 2. First-time auto connect: exclude serials already owned by other running USB slots
+                return fp.try_setup_adb(
+                    self.adb_path,
+                    local_port,
+                    remote_port=remote_port,
+                    serial=None,
+                    exclude_serials=self._other_active_usb_serials(sid),
+                )
+
             try:
                 while not sl.stop_event.is_set():
                     use_wifi_now = (mode == "wifi") or on_wifi_fallback
@@ -3440,7 +3473,7 @@ class FastrollerGUI(tk.Tk):
                             _set_ui_mode("wifi", fb_ip)
                             sl.return_to_usb_event.clear()
                     else:
-                        serial = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                        serial = _pick_adb_serial()
                         if not serial:
                             fb_ip = _get_fallback_ip() if had_usb_connect else None
                             if fb_ip:
@@ -3449,10 +3482,12 @@ class FastrollerGUI(tk.Tk):
                                 switching_to_usb = False
                                 continue
                             switching_to_usb = False
-                            wait_msg = f"WAITING FOR {self._phone_label(target_serial)}..." if target_serial else "WAITING FOR USB PHONE..."
+                            wait_s = target_serial or sl.active_serial
+                            wait_msg = f"WAITING FOR {self._phone_label(wait_s)}..." if wait_s else "WAITING FOR USB PHONE..."
                             self._set_slot_status(sid, wait_msg, AMBER)
                             sl.stop_event.wait(0.8)
                             continue
+                        sl.active_serial = serial
                         self._schedule_auto_adb_sync(serial, force=False)
                         if switching_to_usb:
                             self._set_slot_status(sid, "USB BACK → CONNECTING ADB...", AMBER)
@@ -3482,12 +3517,13 @@ class FastrollerGUI(tk.Tk):
                         switching_to_usb = False
                         if sl.stop_event.is_set():
                             break
-                        # Clean fall-forward back to USB (ADB) when phone cable returned!
+                        # Clean fall-forward back to USB (ADB) when THIS slot's phone cable returned!
                         if on_wifi_fallback and sl.return_to_usb_event.is_set():
                             sl.return_to_usb_event.clear()
                             if hasattr(self, "var_usb_auto_return") and self.var_usb_auto_return.get():
-                                serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                serial_chk = _pick_adb_serial()
                                 if serial_chk:
+                                    sl.active_serial = serial_chk
                                     on_wifi_fallback = False
                                     sl.on_wifi_fallback = False
                                     switching_to_usb = True
@@ -3496,7 +3532,7 @@ class FastrollerGUI(tk.Tk):
                                     continue
                         # Session ended unexpectedly (e.g. USB cable pulled!) — try instant Wi-Fi fallback
                         if mode == "usb" and not on_wifi_fallback:
-                            serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                            serial_chk = _pick_adb_serial()
                             fb_ip = _get_fallback_ip()
                             if not serial_chk and fb_ip:
                                 on_wifi_fallback = True
@@ -3508,7 +3544,7 @@ class FastrollerGUI(tk.Tk):
                     except Exception as exc:
                         if not sl.stop_event.is_set():
                             if mode == "usb" and not on_wifi_fallback:
-                                serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                serial_chk = _pick_adb_serial()
                                 fb_ip = _get_fallback_ip()
                                 if not serial_chk and fb_ip:
                                     on_wifi_fallback = True
@@ -3523,8 +3559,9 @@ class FastrollerGUI(tk.Tk):
                                     continue
                             elif on_wifi_fallback:
                                 if hasattr(self, "var_usb_auto_return") and self.var_usb_auto_return.get():
-                                    serial_chk = fp.try_setup_adb(self.adb_path, local_port, remote_port=remote_port, serial=target_serial)
+                                    serial_chk = _pick_adb_serial()
                                     if serial_chk:
+                                        sl.active_serial = serial_chk
                                         on_wifi_fallback = False
                                         sl.on_wifi_fallback = False
                                         switching_to_usb = True
@@ -3539,6 +3576,7 @@ class FastrollerGUI(tk.Tk):
                             sl.stop_event.wait(0.6)
             finally:
                 sl.on_wifi_fallback = False
+                sl.active_serial = ""
                 for key in ("xbox", "ds4"):
                     pad = pad_holder.get(key)
                     if pad is not None:
