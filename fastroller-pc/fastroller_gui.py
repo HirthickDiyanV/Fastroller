@@ -36,6 +36,7 @@ import zlib
 import community_client as cc
 import fastroller_mic as fmic
 import fastroller_pc as fp
+import fastroller_qr as fqr
 
 APP_VERSION = fp.APP_VERSION
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
@@ -1266,8 +1267,12 @@ class FastrollerGUI(tk.Tk):
     def __init__(self, start_in_tray: bool = False) -> None:
         super().__init__()
         self.title("Fastroller PC — Low-Latency Controller & Layout Maker")
-        self.geometry("1120x740")
-        self.minsize(960, 650)
+        sw = max(800, self.winfo_screenwidth())
+        sh = max(600, self.winfo_screenheight())
+        win_w = min(1160, max(860, sw - 40))
+        win_h = min(740, max(560, sh - 72))
+        self.geometry(f"{win_w}x{win_h}")
+        self.minsize(860, 540)
         self.configure(bg=BG)
 
         # Apply Fastroller icon globally (window titlebar + taskbar)
@@ -1553,24 +1558,42 @@ class FastrollerGUI(tk.Tk):
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
 
-        tab_conn = tk.Frame(self.notebook, bg=BG)
+        tab_connection = tk.Frame(self.notebook, bg=BG)
+        tab_ctrl = tk.Frame(self.notebook, bg=BG)
         tab_mic = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
         tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
+        self._tab_connection = tab_connection
         self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
         self._mic_rx = fmic.MicReceiver()
         self._mic_dev_map: Dict[str, int] = {}
-        self.notebook.add(tab_conn, text="  Controller & Connection  ")
+        self._player_btn_lists: Dict[int, List[tk.Button]] = {1: [], 2: [], 3: [], 4: []}
+        self._lbl_active_players_list: List[tk.Label] = []
+        self._qr_queue: "queue.Queue[Tuple[str, int]]" = queue.Queue()
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        self._qr_server = fqr.QRPairingServer(
+            port=3146,
+            apk_paths=(
+                os.path.join(exe_dir, "Fastroller.apk"),
+                os.path.join(os.path.dirname(exe_dir), "Fastroller.apk"),
+                r"c:\Users\hirth\Downloads\DroidPad\Fastroller.apk",
+            ),
+            on_paired=lambda ip_addr, slot_id: self._qr_queue.put((ip_addr, slot_id)),
+        )
+        self._qr_server.start()
+        self.notebook.add(tab_connection, text="  Connection  ")
+        self.notebook.add(tab_ctrl, text="  Controller  ")
         self.notebook.add(tab_mic, text="  Mic  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
         self.notebook.add(tab_community, text="  Community Layouts  ")
         self.notebook.add(tab_help, text="  Help & Guides  ")
 
-        self._build_controller_tab(tab_conn)
+        self._build_connection_tab(tab_connection)
+        self._build_controller_tab(tab_ctrl)
         self._build_mic_tab(tab_mic)
         self._build_layout_tab(tab_layout)
         self._build_community_tab(tab_community)
@@ -1578,42 +1601,78 @@ class FastrollerGUI(tk.Tk):
         self.notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed)
         self.after(4000, self._lm_live_sync_tick)
 
-    def _build_controller_tab(self, parent: tk.Frame) -> None:
-        parent.columnconfigure(0, weight=5)
-        parent.columnconfigure(1, weight=6)
-        parent.rowconfigure(0, weight=0)
-        parent.rowconfigure(1, weight=1)
+    def _make_scrollable_col(self, parent: tk.Frame) -> Tuple[tk.Frame, tk.Frame]:
+        outer = tk.Frame(parent, bg=BG)
+        canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=BG)
+        win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        canvas.configure(yscrollcommand=sb.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
 
-        # Compact Multi-Controller P1-P4 selector bar (unused slots consume zero threads/sockets/pads)
+        def _on_wheel(ev) -> None:
+            try:
+                if inner.winfo_reqheight() > canvas.winfo_height():
+                    canvas.yview_scroll(int(-1 * (ev.delta / 120)), "units")
+            except Exception:
+                pass
+
+        for w in (canvas, inner):
+            w.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", _on_wheel))
+            w.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
+        return outer, inner
+
+    def _build_player_bar(self, parent: tk.Frame, include_quick_btns: bool = False) -> tk.Frame:
         pbar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=6)
-        pbar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=6, pady=(8, 0))
-        tk.Label(pbar, text="Controller Slot:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 8))
+        tk.Label(pbar, text="Slot:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 6))
         for sid in (1, 2, 3, 4):
             b = tk.Button(
                 pbar,
-                text=f"●  P{sid}",
+                text=f"○ P{sid}",
                 bg=ACCENT if sid == self.active_slot_id else CARD,
                 fg=FG if sid == self.active_slot_id else MUTED,
                 relief="flat",
                 font=("Segoe UI", 9, "bold"),
-                padx=14,
-                pady=4,
+                padx=12,
+                pady=3,
                 cursor="hand2",
                 command=lambda s=sid: self._select_player_slot(s),
             )
-            b.pack(side="left", padx=3)
+            b.pack(side="left", padx=2)
             add_tip(b, f"Player {sid} virtual Xbox 360 controller slot. Idle slots spawn zero threads, sockets, or ViGEmBus pads.")
+            self._player_btn_lists[sid].append(b)
             self._player_btn_widgets[sid] = b
-        self.lbl_active_players = tk.Label(pbar, text="Active: 0 / 4  (1P = zero extra overhead)", bg=PANEL, fg=MUTED, font=("Consolas", 9))
-        self.lbl_active_players.pack(side="right", padx=(8, 2))
+        lbl_act = tk.Label(pbar, text="Active: 0 / 4", bg=PANEL, fg=MUTED, font=("Consolas", 9))
+        lbl_act.pack(side="right", padx=(8, 2))
+        self._lbl_active_players_list.append(lbl_act)
+        self.lbl_active_players = lbl_act
+        if include_quick_btns:
+            btn_rec = tk.Button(pbar, text="Re-center", bg=AMBER, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=3, cursor="hand2", command=self._recenter)
+            btn_rec.pack(side="right", padx=(4, 4))
+            add_tip(btn_rec, "Sets your phone's current angle as straight-ahead (zeroes Gyro and Tilt steering, or centers pointing mouse).")
+            btn_cal = tk.Button(pbar, text="Calibrate Pointer", bg=PURPLE, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=9, pady=3, cursor="hand2", command=self._open_pointer_calibration)
+            btn_cal.pack(side="right", padx=(0, 4))
+            add_tip(btn_cal, "2-corner calibration (Top-Left -> Bottom-Right) for Pointing Mouse & Slideshow Laser.")
+        return pbar
 
-        # Left column: Connection + Steering controls
-        left = tk.Frame(parent, bg=BG, padx=6, pady=8)
-        left.grid(row=1, column=0, sticky="nsew")
+    def _build_connection_tab(self, parent: tk.Frame) -> None:
+        parent.columnconfigure(0, weight=6)
+        parent.columnconfigure(1, weight=5)
+        parent.rowconfigure(0, weight=0)
+        parent.rowconfigure(1, weight=1)
 
-        # Connection card
+        pbar = self._build_player_bar(parent, include_quick_btns=False)
+        pbar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=6, pady=(8, 0))
+
+        left_outer, left = self._make_scrollable_col(parent)
+        left_outer.grid(row=1, column=0, sticky="nsew", padx=(6, 4), pady=8)
+
+        # Connection card (moved off Controller tab so everything fits cleanly even on 1080p@150% DPI!)
         conn_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
-        conn_card.pack(fill="x", pady=(0, 10))
+        conn_card.pack(fill="x", pady=(0, 8))
         self.lbl_conn_header = tk.Label(conn_card, text="Connection — Player 1 (Xbox 360)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"))
         self.lbl_conn_header.pack(anchor="w", pady=(0, 6))
 
@@ -1640,7 +1699,7 @@ class FastrollerGUI(tk.Tk):
         ip_row = tk.Frame(conn_card, bg=PANEL)
         ip_row.pack(fill="x", pady=6)
         tk.Label(ip_row, text="Phone IP:", bg=PANEL, fg=MUTED).pack(side="left")
-        self.entry_ip = tk.Entry(ip_row, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=16, font=("Consolas", 10))
+        self.entry_ip = tk.Entry(ip_row, bg=BG, fg=FG, insertbackground=FG, relief="flat", width=15, font=("Consolas", 10))
         self.entry_ip.insert(0, p1.ip)
         self.entry_ip.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
         self.entry_ip.pack(side="left", padx=(6, 10), ipady=3)
@@ -1649,36 +1708,30 @@ class FastrollerGUI(tk.Tk):
         self.entry_port.insert(0, str(p1.local_port))
         self.entry_port.bind("<FocusOut>", lambda _e: self._sync_slot_conn_fields())
         self.entry_port.pack(side="left", padx=6, ipady=3)
-        add_tip(self.entry_port, "PC local TCP port for this slot (defaults: P1=3141, P2=3142, P3=3143, P4=3144). USB forwards each phone's port 3141 here cleanly.")
+        add_tip(self.entry_port, "PC local TCP port for this slot (defaults: P1=3141, P2=3142, P3=3143, P4=3144).")
         self.transport_frame = tk.Frame(ip_row, bg=PANEL)
         tk.Label(self.transport_frame, text="Proto:", bg=PANEL, fg=MUTED).pack(side="left", padx=(0, 2))
         self.var_transport = tk.StringVar(value=p1.live_cfg.transport_mode.upper())
         self.transport_combo = ttk.Combobox(self.transport_frame, textvariable=self.var_transport, values=("UDP", "TCP"), state="readonly", style="Dark.TCombobox", width=5)
         self.transport_combo.pack(side="left")
         self.transport_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
-        add_tip(self.transport_combo, "UDP (default): lowest jitter on Wi-Fi, zero head-of-line blocking (drops stale packets cleanly).")
+        add_tip(self.transport_combo, "UDP (default): lowest jitter on Wi-Fi, zero head-of-line blocking.")
         self._update_transport_visibility()
 
         btn_row = tk.Frame(conn_card, bg=PANEL)
         btn_row.pack(fill="x", pady=(6, 4))
-        self.btn_connect = tk.Button(btn_row, text="Connect", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=16, pady=6, cursor="hand2", command=self._start_connection)
+        self.btn_connect = tk.Button(btn_row, text="Connect", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=18, pady=6, cursor="hand2", command=self._start_connection)
         self.btn_connect.pack(side="left", padx=(0, 8))
-        add_tip(self.btn_connect, "Starts the ViGEmBus virtual Xbox 360 controller and connects to Fastroller on your phone.")
+        add_tip(self.btn_connect, "Starts the ViGEmBus virtual controller and connects to Fastroller on your phone.")
         self.btn_disconnect = tk.Button(btn_row, text="Disconnect", bg=RED, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=6, cursor="hand2", state="disabled", command=self._stop_connection)
         self.btn_disconnect.pack(side="left", padx=(0, 8))
-        add_tip(self.btn_disconnect, "Stops reading from the phone and resets the virtual Xbox 360 controller to neutral.")
-        btn_rec = tk.Button(btn_row, text="Re-center", bg=AMBER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=6, cursor="hand2", command=self._recenter)
-        btn_rec.pack(side="right")
-        add_tip(btn_rec, "Sets your phone's current angle as straight-ahead (zeroes both Gyro and Tilt steering, or centers pointing mouse).")
-        btn_cal = tk.Button(btn_row, text="Calibrate Pointer", bg=PURPLE, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=6, cursor="hand2", command=self._open_pointer_calibration)
-        btn_cal.pack(side="right", padx=(0, 6))
-        add_tip(btn_cal, "2-corner calibration (Top-Left -> Bottom-Right) for Pointing Mouse mode. Automatically fixes direction, aspect ratio, and ANY screen resolution.")
+        add_tip(self.btn_disconnect, "Stops reading from the phone and resets the virtual controller to neutral.")
 
         self.lbl_adb = tk.Label(conn_card, text="ADB: checking...", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w", justify="left")
         self.lbl_adb.pack(fill="x", pady=(6, 0))
 
         ctype_row = tk.Frame(conn_card, bg=PANEL)
-        ctype_row.pack(fill="x", pady=(6, 0))
+        ctype_row.pack(fill="x", pady=(8, 0))
         tk.Label(ctype_row, text="Virtual Pad:", bg=PANEL, fg=MUTED).pack(side="left")
         self._ctype_opts = {
             "Auto (DS4 for PS5 Touchpad)": "auto",
@@ -1690,37 +1743,139 @@ class FastrollerGUI(tk.Tk):
         self.ctype_combo = ttk.Combobox(ctype_row, textvariable=self.var_ctype, values=list(self._ctype_opts.keys()), state="readonly", style="Dark.TCombobox", width=26)
         self.ctype_combo.pack(side="left", padx=(6, 0), fill="x", expand=True)
         self.ctype_combo.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
-        add_tip(self.ctype_combo, "Auto uses Xbox 360 for Racing/Fighting/Xbox and switches cleanly (unplugging Xbox!) to real Virtual DualShock 4 when a PS5 touchpad is touched.")
+        add_tip(self.ctype_combo, "Auto uses Xbox 360 for Racing/Fighting/Xbox and switches cleanly to Virtual DualShock 4 when a PS5 touchpad is touched.")
+
         self.var_tp_mouse = tk.BooleanVar(value=p1.live_cfg.tp_moves_mouse)
-        cb_tpm = tk.Checkbutton(conn_card, text="PS5 Touchpad also moves Windows mouse cursor", variable=self.var_tp_mouse, command=self._sync_cfg, bg=PANEL, fg="#d4d4d8", selectcolor=BG, activebackground=PANEL, activeforeground="#d4d4d8", font=("Segoe UI", 8))
-        cb_tpm.pack(anchor="w", pady=(3, 0))
-        add_tip(cb_tpm, "When ON, swiping the PS5 DualSense touchpad glides your Windows mouse cursor AND sends native 2-finger coordinates to games. Turn OFF for native-only PS5 games.")
+        cb_tpm = tk.Checkbutton(conn_card, text="PS5 Touchpad also moves Windows mouse cursor", variable=self.var_tp_mouse, command=self._sync_cfg, bg=PANEL, fg="#d4d4d8", selectcolor=BG, activebackground=PANEL, activeforeground="#d4d4d8", font=("Segoe UI", 9))
+        cb_tpm.pack(anchor="w", pady=(6, 0))
         self.var_usb_wifi_fallback = tk.BooleanVar(value=bool(self._saved.get("usb_wifi_fallback", True)))
-        cb_fb = tk.Checkbutton(conn_card, text="Auto-fallback to Wi-Fi if USB drops", variable=self.var_usb_wifi_fallback, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 8))
-        cb_fb.pack(anchor="w", pady=(2, 0))
-        add_tip(cb_fb, "If the USB cable disconnects mid-session, immediately switches to Wi-Fi (UDP) keeping the same virtual controller alive — zero pause in games!")
+        cb_fb = tk.Checkbutton(conn_card, text="Auto-fallback to Wi-Fi if USB drops", variable=self.var_usb_wifi_fallback, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9))
+        cb_fb.pack(anchor="w", pady=(3, 0))
         self.var_usb_auto_return = tk.BooleanVar(value=bool(self._saved.get("usb_auto_return", True)))
-        cb_ret = tk.Checkbutton(conn_card, text="Auto-return to USB (ADB) when plugged back in", variable=self.var_usb_auto_return, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 8))
-        cb_ret.pack(anchor="w", pady=(1, 0))
-        add_tip(cb_ret, "While on Wi-Fi fallback, seamlessly switches back to USB (ADB) as soon as the phone cable is detected again — zero controller disconnect!")
+        cb_ret = tk.Checkbutton(conn_card, text="Auto-return to USB (ADB) when plugged back in", variable=self.var_usb_auto_return, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9))
+        cb_ret.pack(anchor="w", pady=(2, 0))
+
         mic_inline = tk.Frame(conn_card, bg=PANEL)
-        mic_inline.pack(fill="x", pady=(6, 0))
-        tk.Label(mic_inline, text="Mic:", bg=PANEL, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(side="left")
-        self.btn_mic_inline = tk.Button(mic_inline, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", command=self._toggle_mic)
+        mic_inline.pack(fill="x", pady=(10, 0))
+        tk.Label(mic_inline, text="Mic:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold")).pack(side="left")
+        self.btn_mic_inline = tk.Button(mic_inline, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._toggle_mic)
         self.btn_mic_inline.pack(side="left", padx=(6, 4))
-        self.btn_mic_mute_inline = tk.Button(mic_inline, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
+        self.btn_mic_mute_inline = tk.Button(mic_inline, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=9, pady=3, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
         self.btn_mic_mute_inline.pack(side="left", padx=(0, 6))
         self.lbl_mic_inline = tk.Label(mic_inline, text="Mic via VB-CABLE (OFF)", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w")
         self.lbl_mic_inline.pack(side="left", fill="x", expand=True)
 
+        # Right column: Smart QR Code (Connect Wi-Fi + Install APK)
+        right_outer, right = self._make_scrollable_col(parent)
+        right_outer.grid(row=1, column=1, sticky="nsew", padx=(4, 6), pady=8)
+
+        qr_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
+        qr_card.pack(fill="x")
+        tk.Label(qr_card, text="Scan with Phone Camera", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        tk.Label(
+            qr_card,
+            text="One QR connects over Wi-Fi if installed, or offers Fastroller.apk download if not.",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=390, justify="left", anchor="w",
+        ).pack(fill="x", pady=(2, 8))
+
+        self.var_qr_mode = tk.StringVar(value="lan")
+        qrow = tk.Frame(qr_card, bg=PANEL)
+        qrow.pack(fill="x", pady=(0, 8))
+        tk.Radiobutton(qrow, text="Same Wi-Fi (Connect + APK)", variable=self.var_qr_mode, value="lan", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
+        tk.Radiobutton(qrow, text="Mobile Data (Get APK)", variable=self.var_qr_mode, value="github", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left")
+
+        self.qr_canvas = tk.Canvas(qr_card, width=230, height=230, bg="#ffffff", highlightthickness=1, highlightbackground=BORDER)
+        self.qr_canvas.pack(pady=(2, 8))
+
+        self.lbl_qr_url = tk.Label(qr_card, text="", bg=PANEL, fg="#38bdf8", font=("Consolas", 8), wraplength=390, justify="center")
+        self.lbl_qr_url.pack(fill="x")
+        self.lbl_qr_subnet = tk.Label(qr_card, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=390, justify="center")
+        self.lbl_qr_subnet.pack(fill="x", pady=(3, 6))
+
+        qr_btns = tk.Frame(qr_card, bg=PANEL)
+        qr_btns.pack()
+        tk.Button(qr_btns, text="Copy Link", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._copy_qr_url).pack(side="left", padx=4)
+        tk.Button(qr_btns, text="Refresh IP", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._render_qr_card).pack(side="left", padx=4)
+        self._render_qr_card()
+
+    def _render_qr_card(self) -> None:
+        if not hasattr(self, "qr_canvas"):
+            return
+        pc_ip = fqr.get_local_lan_ip()
+        slot = self.active_slot_id
+        if self.var_qr_mode.get() == "github":
+            url = fqr.GITHUB_APK_URL
+            sub_txt = "Works on mobile data or any Wi-Fi — downloads latest Fastroller.apk from GitHub."
+            sub_col = MUTED
+        else:
+            url = f"http://{pc_ip}:{self._qr_server.port}/go?slot={slot}"
+            sl = self._active_slot()
+            known_ip = sl.live_cfg.phone_wifi_ip or sl.ip
+            if fqr.same_subnet_24(pc_ip, known_ip):
+                sub_txt = f"PC Wi-Fi: {pc_ip} · Phone {known_ip} is on the SAME Wi-Fi!"
+                sub_col = "#34d399"
+            elif pc_ip.startswith("127."):
+                sub_txt = "No Wi-Fi/LAN IP found — switch to Mobile Data QR or connect PC to Wi-Fi."
+                sub_col = AMBER
+            else:
+                sub_txt = f"PC Wi-Fi: {pc_ip} · Join same Wi-Fi on phone (or switch to Mobile Data QR)."
+                sub_col = MUTED
+        self._current_qr_url = url
+        self.lbl_qr_url.config(text=url)
+        self.lbl_qr_subnet.config(text=sub_txt, fg=sub_col)
+
+        c = self.qr_canvas
+        c.delete("all")
+        try:
+            mat = fqr.encode_qr(url)
+            n = len(mat)
+            quiet = 4
+            cw = int(c["width"])
+            cell = max(2, cw // (n + quiet * 2))
+            total = (n + quiet * 2) * cell
+            off = (cw - total) // 2
+            c.create_rectangle(0, 0, cw, cw, fill="#ffffff", outline="")
+            for r, row in enumerate(mat):
+                y0 = off + (r + quiet) * cell
+                for col, dark in enumerate(row):
+                    if dark:
+                        x0 = off + (col + quiet) * cell
+                        c.create_rectangle(x0, y0, x0 + cell, y0 + cell, fill="#000000", outline="")
+        except Exception as exc:
+            c.create_text(115, 115, text=f"QR error:\n{exc}", fill="#111111", justify="center")
+
+    def _copy_qr_url(self) -> None:
+        url = getattr(self, "_current_qr_url", "")
+        if not url:
+            return
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(url)
+            self.lbl_qr_subnet.config(text=f"Copied link: {url}", fg="#34d399")
+        except Exception:
+            pass
+
+    def _build_controller_tab(self, parent: tk.Frame) -> None:
+        parent.columnconfigure(0, weight=5)
+        parent.columnconfigure(1, weight=6)
+        parent.rowconfigure(0, weight=0)
+        parent.rowconfigure(1, weight=1)
+
+        pbar = self._build_player_bar(parent, include_quick_btns=True)
+        pbar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=6, pady=(8, 0))
+
+        # Left column (SCROLLABLE — Rumble & Haptics NEVER clip on 1080p / 125% / 150% DPI!)
+        left_outer, left = self._make_scrollable_col(parent)
+        left_outer.grid(row=1, column=0, sticky="nsew", padx=(6, 4), pady=8)
+
         # Steering & Sensitivity card
-        steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
-        steer_card.pack(fill="both", expand=True)
-        tk.Label(steer_card, text="Steering & Controls", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 6))
+        steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=10)
+        steer_card.pack(fill="x", pady=(0, 8))
+        tk.Label(steer_card, text="Steering & Controls", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 4))
 
         self.var_steer = tk.StringVar(value=self.live_cfg.steering_mode)
         srow = tk.Frame(steer_card, bg=PANEL)
-        srow.pack(fill="x", pady=(0, 6))
+        srow.pack(fill="x", pady=(0, 4))
         rb_acc = tk.Radiobutton(srow, text="Tilt (Accelerometer)", variable=self.var_steer, value="accel", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_acc.pack(side="left", padx=(0, 12))
         add_tip(rb_acc, "Steers by gravity tilt angle. Never drifts over time — great for long races.")
@@ -1730,58 +1885,53 @@ class FastrollerGUI(tk.Tk):
 
         init_angle = self.live_cfg.rot_angle if self.live_cfg.steering_mode == "gyro" else self.live_cfg.tilt_angle
         self.var_angle = tk.DoubleVar(value=init_angle)
-        self._add_slider(steer_card, "Tilt / Gyro Angle (°)", self.var_angle, 30, 180, 1, "Total rotation angle from full left to full right. Smaller = sharper steering; larger = smoother precision. Saved separately for Tilt & Gyro.")
+        self._add_slider(steer_card, "Tilt / Gyro Angle (°)", self.var_angle, 30, 180, 1, "Total rotation angle from full left to full right. Saved separately for Tilt & Gyro.")
 
         self.var_deadzone = tk.DoubleVar(value=self.live_cfg.deadzone)
-        self._add_slider(steer_card, "Deadzone", self.var_deadzone, 0.0, 0.25, 0.01, "Ignores tiny hand shake near straight ahead (0.00–0.25). Try 0.02–0.05 for F1 25.")
+        self._add_slider(steer_card, "Deadzone", self.var_deadzone, 0.0, 0.25, 0.01, "Ignores tiny hand shake near straight ahead (0.00–0.25).")
 
         self.var_gamma = tk.DoubleVar(value=self.live_cfg.gamma)
-        self._add_slider(steer_card, "Response Gamma", self.var_gamma, -80, 80, 1, "Steering curve: 0 = linear, positive = gentler near center / sharper at full lock, negative = faster initial turn-in.")
+        self._add_slider(steer_card, "Response Gamma", self.var_gamma, -80, 80, 1, "Steering curve: 0 = linear, positive = gentler near center, negative = faster turn-in.")
 
         self.var_inv_x = tk.BooleanVar(value=self.live_cfg.invert_x)
         self.var_inv_y = tk.BooleanVar(value=self.live_cfg.invert_y)
         self.var_swap = tk.BooleanVar(value=self.live_cfg.swap_sticks)
         self.var_lock_y = tk.BooleanVar(value=self.live_cfg.lock_steer_y)
         chk_row = tk.Frame(steer_card, bg=PANEL)
-        chk_row.pack(fill="x", pady=(8, 0))
+        chk_row.pack(fill="x", pady=(6, 0))
         cb_ix = tk.Checkbutton(chk_row, text="Invert X", variable=self.var_inv_x, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         cb_ix.pack(side="left", padx=(0, 12))
-        add_tip(cb_ix, "Flips left/right steering direction. Enabled by default so turning right steers right.")
         cb_iy = tk.Checkbutton(chk_row, text="Invert Y", variable=self.var_inv_y, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         cb_iy.pack(side="left", padx=(0, 12))
-        add_tip(cb_iy, "Flips up/down tilt direction (only active when Side-to-side steering lock is OFF).")
         cb_sw = tk.Checkbutton(chk_row, text="Swap Sticks", variable=self.var_swap, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         cb_sw.pack(side="left")
-        add_tip(cb_sw, "Swaps Left Stick and Right Stick outputs on the virtual Xbox 360 controller.")
         lock_row = tk.Frame(steer_card, bg=PANEL)
-        lock_row.pack(fill="x", pady=(4, 0))
+        lock_row.pack(fill="x", pady=(2, 0))
         cb_ly = tk.Checkbutton(lock_row, text="Side-to-side steering only (Lock Left Stick Y = 0)", variable=self.var_lock_y, command=self._sync_cfg, bg=PANEL, fg="#d4d4d8", selectcolor=BG, activebackground=PANEL, activeforeground="#d4d4d8")
         cb_ly.pack(side="left")
-        add_tip(cb_ly, "Keeps Left Stick Y locked at 0.0 so forward/back pitch or stray sliders never mix into steering.")
 
-        # Haptic Rumble card section (Xbox 360 FFB -> Phone vibration over ADB / Wi-Fi)
-        tk.Frame(steer_card, bg=BORDER, height=1).pack(fill="x", pady=(12, 8))
-        rumble_row = tk.Frame(steer_card, bg=PANEL)
-        rumble_row.pack(fill="x")
+        # Dedicated Rumble & F1 25 Haptics card (always reachable via scroll on any resolution!)
+        rumble_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=10)
+        rumble_card.pack(fill="x")
+        rumble_row = tk.Frame(rumble_card, bg=PANEL)
+        rumble_row.pack(fill="x", pady=(0, 4))
         self.var_rumble = tk.BooleanVar(value=self.live_cfg.rumble_enabled)
-        cb_rmb = tk.Checkbutton(rumble_row, text="Phone Rumble (Xbox FFB)", variable=self.var_rumble, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
+        cb_rmb = tk.Checkbutton(rumble_row, text="Phone Rumble (Xbox FFB)", variable=self.var_rumble, command=self._sync_cfg, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 10, "bold"))
         cb_rmb.pack(side="left")
-        add_tip(cb_rmb, "Forwards game Xbox 360 force-feedback rumble to your phone's vibration motor over USB/Wi-Fi.")
         btn_trmb = tk.Button(rumble_row, text="Test Rumble", bg=TEAL, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=3, cursor="hand2", command=self._test_rumble)
         btn_trmb.pack(side="right")
-        add_tip(btn_trmb, "Sends a short 0.45s vibration pulse to verify phone rumble is working.")
         self.var_rumble_str = tk.DoubleVar(value=self.live_cfg.rumble_strength * 100.0)
-        self._add_slider(steer_card, "Rumble Strength %", self.var_rumble_str, 0, 100, 5, "Scales game Xbox rumble intensity sent to your phone (0% = off, 100% = full).")
+        self._add_slider(rumble_card, "Rumble Strength %", self.var_rumble_str, 0, 100, 5, "Scales game Xbox rumble intensity sent to your phone (0% = off, 100% = full).")
         self.var_hap_up = tk.DoubleVar(value=self.live_cfg.haptic_upshift * 100.0)
-        self._add_slider(steer_card, "Upshift Click %", self.var_hap_up, 0, 100, 2, "Vibration strength for F1 25 upshift cue (0% = off). Syncs live to your phone.")
+        self._add_slider(rumble_card, "Upshift Click %", self.var_hap_up, 0, 100, 2, "Vibration strength for F1 25 upshift cue (0% = off).")
         self.var_hap_curb = tk.DoubleVar(value=self.live_cfg.haptic_curb * 100.0)
-        self._add_slider(steer_card, "Curb Bump %", self.var_hap_curb, 0, 100, 2, "Vibration strength when tyres hit rumble strips/curbs in F1 25 (0% = off).")
+        self._add_slider(rumble_card, "Curb Bump %", self.var_hap_curb, 0, 100, 2, "Vibration strength when tyres hit rumble strips/curbs in F1 25.")
         self.var_hap_off = tk.DoubleVar(value=self.live_cfg.haptic_offtrack * 100.0)
-        self._add_slider(steer_card, "Off-Track Buzz %", self.var_hap_off, 0, 100, 2, "Vibration strength on gravel, mud, sand, or grass in F1 25 (0% = off).")
+        self._add_slider(rumble_card, "Off-Track Buzz %", self.var_hap_off, 0, 100, 2, "Vibration strength on gravel, mud, sand, or grass in F1 25.")
 
-        # Right column: Telemetry + Live Xbox 360 Visualizer + Slideshow Laser Pointer
-        right = tk.Frame(parent, bg=BG, padx=6, pady=8)
-        right.grid(row=1, column=1, sticky="nsew")
+        # Right column (also scrollable on very compact laptop screens!)
+        right_outer, right = self._make_scrollable_col(parent)
+        right_outer.grid(row=1, column=1, sticky="nsew", padx=(4, 6), pady=8)
 
         self.ver_banner = tk.Frame(right, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=10, pady=5)
         self.lbl_ver_notice = tk.Label(self.ver_banner, text="", bg="#451a03", fg="#fde68a", font=("Segoe UI", 9, "bold"), anchor="w")
@@ -1901,6 +2051,7 @@ class FastrollerGUI(tk.Tk):
         s = tk.Scale(
             f, from_=lo, to=hi, resolution=res, orient="horizontal", variable=var,
             bg=PANEL, fg=FG, troughcolor=BG, highlightthickness=0, activebackground=ACCENT,
+            sliderlength=14, width=12,
             command=lambda _v: self._sync_cfg(),
         )
         s.pack(side="left", fill="x", expand=True)
@@ -2796,6 +2947,7 @@ class FastrollerGUI(tk.Tk):
             self.entry_port.delete(0, "end")
             self.entry_port.insert(0, str(sl.local_port))
             self._refresh_usb_phone_combo()
+            self._render_qr_card()
             self.var_steer.set(sl.live_cfg.steering_mode)
             self.var_angle.set(sl.live_cfg.rot_angle if sl.live_cfg.steering_mode == "gyro" else sl.live_cfg.tilt_angle)
             self.var_deadzone.set(sl.live_cfg.deadzone)
@@ -2889,21 +3041,18 @@ class FastrollerGUI(tk.Tk):
             if sl.is_running() or st == "CONNECTED":
                 active_cnt += 1
             btn = self._player_btn_widgets.get(sid)
-            if not btn:
-                continue
             is_conn = (st == "CONNECTED")
             is_wifi_now = is_conn and (sl.on_wifi_fallback or sl.conn_mode == "wifi")
             dot_col = ("#38bdf8" if is_wifi_now else "#34d399") if is_conn else (AMBER if sl.is_running() else MUTED)
             is_sel = (sid == self.active_slot_id)
             tag_short = (" WF" if is_wifi_now else " USB") if is_conn else ""
-            btn.config(
-                bg=ACCENT if is_sel else CARD,
-                fg="#e4e4e7" if is_sel else dot_col,
-                text=("● " if is_conn else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}{tag_short}",
-            )
+            txt_btn = ("● " if is_conn else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}{tag_short}"
+            for b in self._player_btn_lists.get(sid, [btn] if btn else []):
+                b.config(bg=ACCENT if is_sel else CARD, fg="#e4e4e7" if is_sel else dot_col, text=txt_btn)
         if hasattr(self, "lbl_active_players"):
             note = " (1P = zero extra overhead)" if active_cnt <= 1 else f" ({active_cnt}-player local mode)"
-            self.lbl_active_players.config(text=f"Active: {active_cnt} / 4{note}")
+            for la in self._lbl_active_players_list:
+                la.config(text=f"Active: {active_cnt} / 4{note}")
 
     def _save_settings(self) -> None:
         self._save_job = None
@@ -3637,6 +3786,26 @@ class FastrollerGUI(tk.Tk):
                 self._force_exit()
                 return
 
+        # Drain QR Wi-Fi auto-pairing events safely on the main Tk thread
+        while True:
+            try:
+                qr_ip, qr_slot = self._qr_queue.get_nowait()
+            except queue.Empty:
+                break
+            if qr_slot in self.players:
+                self._select_player_slot(qr_slot)
+                sl_q = self.players[qr_slot]
+                sl_q.live_cfg.phone_wifi_ip = qr_ip
+                sl_q.ip = qr_ip
+                sl_q.conn_mode = "wifi"
+                self.conn_mode.set("wifi")
+                self.entry_ip.delete(0, "end")
+                self.entry_ip.insert(0, qr_ip)
+                self._update_transport_visibility()
+                self._render_qr_card()
+                if not sl_q.is_running():
+                    self._start_connection(qr_slot)
+
         # Drain GitHub auto-updater events safely on the main Tk thread
         while True:
             try:
@@ -3667,6 +3836,7 @@ class FastrollerGUI(tk.Tk):
         if refresh_phones:
             self._lm_refresh_phone_list()
             self._refresh_usb_phone_combo()
+            self._render_qr_card()
         if do_save:
             self._schedule_save()
 
@@ -5207,6 +5377,8 @@ class FastrollerGUI(tk.Tk):
             t = sl.worker_thread
             if t is not None and t.is_alive():
                 t.join(timeout=1.5)
+        if hasattr(self, "_qr_server"):
+            self._qr_server.stop()
         if hasattr(self, "_mic_rx"):
             self._mic_rx.stop()
         self.telemetry_listener.stop()

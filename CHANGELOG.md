@@ -59,6 +59,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2an. Separate Connection & Controller Tabs, 1080p DPI Scroll Fix & Smart QR Connect/Install (v4.7.0)
+
+- **Separate `Connection` and `Controller` tabs (`fastroller_gui.py`):**
+  - Split the crowded combined tab into dedicated **`Connection`** (global + P1–P4 slot bar, USB/Wi-Fi, phone picker, IP/Port/Proto, Virtual Pad, fallback/auto-return, inline Mic toggle, Smart QR card) and **`Controller`** (synced slot bar + quick `Re-center` / `Calibrate Pointer`, Steering, **Rumble & F1 25 Haptics**, live visualizer, Laser Pointer, F1 25 UDP HUD).
+- **Fixed 1080p / DPI scaling clipping bug (`fastroller_gui.py`):**
+  - Dynamic screen-aware window geometry (`min(1160, sw-40) × min(740, sh-72)`, `minsize(860, 540)`).
+  - Made both columns scrollable with mousewheel support and compacted sliders (`sliderlength=14`, `width=12`) so **Phone Rumble**, **Upshift**, **Curb**, and **Off-Track** settings are always 100% accessible on 720p and 1080p@125%/150% DPI laptops.
+- **Smart QR code for Wi-Fi Connect + Offline/Online APK Install (`fastroller_qr.py`, `DroidPad.java`, `AndroidManifest.xml`):**
+  - Pure-Python ISO 18004 QR generator (Versions 1–6, Level M, **0 external deps**, only **+18 KB** EXE) + lightweight LAN HTTP server on port **`3146`**.
+  - **`Same Wi-Fi (Connect + APK)`** QR (`http://<pc-ip>:3146/go?slot=N`): serves a dark landing page with **`Open Fastroller & Connect`** (`fastroller://connect?...` deep-link — auto-fills phone IP and connects over Wi-Fi, **no `CAMERA` permission needed**) and **`Download Fastroller.apk`** offline straight from the PC.
+  - **`Mobile Data (Get APK)`** QR: points to latest GitHub Releases APK for phones not on the same Wi-Fi, with live `/24` same-subnet check.
+- **Latency impact:** **0 ms** (UI layout/scroll and idle HTTP QR server on separate port `3146` only; zero change to controller port `3141` or mic port `3145`).
+- **Version Bump (`v4.7.0`):** PC `4.7.0`, Android `versionCode=281` / `4.7.0-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.7.0/` & root):**
+  - `Fastroller.exe` (`15,840,882` bytes, SHA-256 `B88DB5159E16B3742A604F180C307399B4BD7C4AD791F4D7D6E413EE41E97036`)
+  - `Fastroller-Setup.exe` (`22,339,053` bytes, SHA-256 `5A48D8D08D2B404FE92607562DC0015F200B73F5F993153BD08A27C0CEEF8BB5`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `30780454EF4A31DD78F88CC93B5C57020A17094858BDAABCAD583C276AF702AA`, `versionCode=281`, `4.7.0-fastroller`)
+
 ## 2am. Slide Custom Layout Maker Button with Tab Transition (v4.6.5)
 
 - **Android UI polish (`DroidPad.java`):**

@@ -227,6 +227,8 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 		// Handle Google Sign-In OAuth 2.0 PKCE redirect (fastroller://auth?code=...)
 		handleAuthIntent(getIntent());
+		// Handle PC smart QR Wi-Fi connect deep-link (fastroller://connect?host=...&slot=...)
+		handleConnectIntent(getIntent());
 
 		if(getIntent().getData() != null) {
 			Uri uri = getIntent().getData();
@@ -663,6 +665,35 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		super.onNewIntent(intent);
 		setIntent(intent);
 		handleAuthIntent(intent);
+		handleConnectIntent(intent);
+	}
+
+	private void handleConnectIntent(Intent intent) {
+		if (intent == null) return;
+		Uri uri = intent.getData();
+		if (uri == null || !"fastroller".equals(uri.getScheme()) || !"connect".equals(uri.getHost())) return;
+		final String host = uri.getQueryParameter("host");
+		final String qrPortStr = uri.getQueryParameter("qrport");
+		final String slotStr = uri.getQueryParameter("slot");
+		if (host == null || host.trim().length() == 0) return;
+		int qrp = 3146;
+		int sl = 1;
+		try { if (qrPortStr != null) qrp = Integer.parseInt(qrPortStr); } catch (Exception ignored) { }
+		try { if (slotStr != null) sl = Integer.parseInt(slotStr); } catch (Exception ignored) { }
+		final String pingUrl = "http://" + host.trim() + ":" + qrp + "/paired?slot=" + sl;
+		Toast.makeText(this, "Connecting to PC (" + host.trim() + ") — tap a layout to start!", Toast.LENGTH_LONG).show();
+		new Thread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					java.net.HttpURLConnection conn = (java.net.HttpURLConnection) new java.net.URL(pingUrl).openConnection();
+					conn.setConnectTimeout(2500);
+					conn.setReadTimeout(2500);
+					conn.getResponseCode();
+					conn.disconnect();
+				} catch (Exception ignored) { }
+			}
+		}).start();
 	}
 
 	private void handleAuthIntent(Intent intent) {
