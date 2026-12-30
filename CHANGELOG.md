@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2am. Slide Custom Layout Maker Button with Tab Transition (v4.6.5)
+
+- **Android UI polish (`DroidPad.java`):**
+  - The bottom **`+ Custom Layout Maker`** button now tracks horizontal finger drags and slides smoothly in/out in sync with the PowerPoint **Push** transition (`195 ms`, matching direction & elastic snap-back), and settles cleanly on rapid back-to-back flicks.
+- **Latency impact:** **0 ms** (main-screen UI animation only; zero impact on active controller/mic sessions).
+- **Version Bump (`v4.6.5`):** PC `4.6.5`, Android `versionCode=280` / `4.6.5-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.5/` & root):**
+  - `Fastroller.exe` (`15,822,966` bytes, SHA-256 `6FA35B1053D8A9B86513F626BD174BDEC5A3EF14357CDA2C0ACEF3030C89D111`)
+  - `Fastroller-Setup.exe` (`22,322,027` bytes, SHA-256 `438882F2E9E9A4EB6B27CB8AF0ABC808751FDB285EC0B7962A090B98A95AFB56`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `E2CB457D2583F029D0F291AC54FA243B3D45F1AFCE5FB02695163F3EDF16C0EC`, `versionCode=280`, `4.6.5-fastroller`)
+
 ## 2al. Show Custom Layout Maker Button Only on Joystick & Hub Tabs (v4.6.4)
 
 - **Android UI polish (`DroidPad.java`):**

@@ -161,7 +161,16 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
-				updateLayoutMakerBtnVisibility(tabId);
+				if (!suppressAutoTabAnim) {
+					int newIdx = tabHost.getCurrentTab();
+					int dir = newIdx >= lastTabIndex ? 1 : -1;
+					int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
+							? tabHost.getTabContentView().getWidth()
+							: getResources().getDisplayMetrics().widthPixels;
+					boolean wasShown = isLayoutMakerBtnShown();
+					boolean shouldShow = shouldShowLayoutMakerBtn(tabId);
+					animateLayoutMakerBtn(wasShown, shouldShow, dir, w, 240L, new android.view.animation.DecelerateInterpolator(2.2f), 0f);
+				}
 				if (!suppressAutoTabAnim && tabHost != null && Build.VERSION.SDK_INT >= 12) {
 					int newIdx = tabHost.getCurrentTab();
 					int dir = newIdx >= lastTabIndex ? 1 : -1;
@@ -314,11 +323,66 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 	
+	private boolean shouldShowLayoutMakerBtn(String tabId) {
+		return "jsTab".equals(tabId) || "communityTab".equals(tabId);
+	}
+
+	private boolean isLayoutMakerBtnShown() {
+		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
+		return layoutMakerBtn != null && layoutMakerBtn.getVisibility() == View.VISIBLE;
+	}
+
 	private void updateLayoutMakerBtnVisibility(String tabId) {
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
 		if (layoutMakerBtn == null) return;
-		boolean show = "jsTab".equals(tabId) || "communityTab".equals(tabId);
-		layoutMakerBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+		if (Build.VERSION.SDK_INT >= 12) {
+			layoutMakerBtn.animate().setListener(null).cancel();
+			layoutMakerBtn.setTranslationX(0f);
+		}
+		layoutMakerBtn.setVisibility(shouldShowLayoutMakerBtn(tabId) ? View.VISIBLE : View.GONE);
+	}
+
+	private void animateLayoutMakerBtn(boolean wasShown, boolean shouldShow, int dir, int w, long durMs, android.view.animation.Interpolator interp, float startOffsetPx) {
+		final View btn = findViewById(R.id.openLayoutMakerBtn);
+		if (btn == null) return;
+		if (Build.VERSION.SDK_INT < 12) {
+			btn.setVisibility(shouldShow ? View.VISIBLE : View.GONE);
+			return;
+		}
+		btn.animate().setListener(null).cancel();
+		if (wasShown && !shouldShow) {
+			btn.setVisibility(View.VISIBLE);
+			btn.setTranslationX(startOffsetPx);
+			final int myToken = swipeAnimToken;
+			btn.animate()
+					.translationX(-dir * w)
+					.setDuration(durMs)
+					.setInterpolator(interp)
+					.setListener(new android.animation.AnimatorListenerAdapter() {
+						@Override
+						public void onAnimationEnd(android.animation.Animator animation) {
+							if (myToken != swipeAnimToken) return;
+							btn.setVisibility(View.GONE);
+							btn.setTranslationX(0f);
+						}
+					})
+					.start();
+		} else if (!wasShown && shouldShow) {
+			float inStart = Math.abs(startOffsetPx) < 1f ? (dir * w) : (startOffsetPx + dir * w);
+			btn.setVisibility(View.VISIBLE);
+			btn.setTranslationX(inStart);
+			btn.animate()
+					.translationX(0f)
+					.setDuration(durMs)
+					.setInterpolator(interp)
+					.start();
+		} else if (shouldShow) {
+			btn.setVisibility(View.VISIBLE);
+			btn.setTranslationX(0f);
+		} else {
+			btn.setVisibility(View.GONE);
+			btn.setTranslationX(0f);
+		}
 	}
 
 	private int lastTabIndex = 0;
@@ -368,6 +432,9 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			} catch (Exception ignored) { }
 		}
 		activeInView = null;
+		if (tabHost != null) {
+			updateLayoutMakerBtnVisibility(tabHost.getCurrentTabTag());
+		}
 		if (activeOutOverlay != null) {
 			try {
 				if (Build.VERSION.SDK_INT >= 12) activeOutOverlay.animate().cancel();
@@ -419,10 +486,12 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			oldView.animate().cancel();
 			oldView.setTranslationX(0f);
 		}
+		final boolean btnWasShown = isLayoutMakerBtnShown();
 		suppressAutoTabAnim = true;
 		tabHost.setCurrentTab(targetIdx);
 		suppressAutoTabAnim = false;
 		lastTabIndex = targetIdx;
+		final boolean btnShouldShow = shouldShowLayoutMakerBtn(tabHost.getCurrentTabTag());
 
 		final View newView = tabHost.getCurrentView();
 		if (container == null || newView == null || Build.VERSION.SDK_INT < 12) return;
@@ -454,6 +523,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 		final long durMs = 195L; // Crisp, snappy PowerPoint Push with zero sluggish cooldown
 		final android.view.animation.DecelerateInterpolator interp = new android.view.animation.DecelerateInterpolator(2.3f);
+		animateLayoutMakerBtn(btnWasShown, btnShouldShow, dir, w, durMs, interp, startOffsetPx);
 
 		if (outOverlay != null) {
 			outOverlay.animate()
@@ -528,7 +598,12 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
 				boolean atEdge = (dx > 0 && cur == 0) || (dx < 0 && cur >= count - 1);
 				if (curV != null && Build.VERSION.SDK_INT >= 12) {
-					curV.setTranslationX(atEdge ? dx * 0.22f : dx);
+					float offX = atEdge ? dx * 0.22f : dx;
+					curV.setTranslationX(offX);
+					View lmBtn = findViewById(R.id.openLayoutMakerBtn);
+					if (lmBtn != null && lmBtn.getVisibility() == View.VISIBLE) {
+						lmBtn.setTranslationX(offX);
+					}
 				}
 				return true;
 			}
@@ -556,6 +631,14 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 							.setDuration(200L)
 							.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f))
 							.start();
+					View lmBtn = findViewById(R.id.openLayoutMakerBtn);
+					if (lmBtn != null && lmBtn.getVisibility() == View.VISIBLE) {
+						lmBtn.animate()
+								.translationX(0f)
+								.setDuration(200L)
+								.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f))
+								.start();
+					}
 				}
 				return true;
 			} else if (action == MotionEvent.ACTION_UP && Math.abs(lastFlingVelX) >= swipeMinVelPx && Math.abs(lastFlingDx) >= swipeMinFlingDistPx) {
