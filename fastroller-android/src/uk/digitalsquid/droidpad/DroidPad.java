@@ -156,10 +156,15 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		spec.setContent(new Intent(this, CommunityActivity.class));
 		tabHost.addTab(spec);
 
+		spec = tabHost.newTabSpec("connectTab");
+		spec.setIndicator("Connect", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setContent(new Intent(this, ConnectActivity.class));
+		tabHost.addTab(spec);
+
 		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
 			@Override
 			public void onTabChanged(String tabId) {
-				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId)) {
+				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"connectTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
 				if (!suppressAutoTabAnim) {
@@ -195,7 +200,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		});
 
-		// Make all 5 tabs crisp single-line labels with zero wrapping!
+		// Make all 6 tabs crisp single-line labels with zero wrapping!
 		try {
 			android.widget.TabWidget tw = tabHost.getTabWidget();
 			int padH = Math.round(1 * getResources().getDisplayMetrics().density);
@@ -205,7 +210,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				TextView tv = (TextView) tvWrap.findViewById(android.R.id.title);
 				if (tv != null) {
 					tv.setSingleLine(true);
-					tv.setTextSize(9.5f);
+					tv.setTextSize(8.5f);
 					tv.setPadding(0, 0, 0, 0);
 				}
 			}

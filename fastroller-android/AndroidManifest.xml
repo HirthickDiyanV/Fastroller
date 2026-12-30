@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-      package="uk.digitalsquid.droidpad" android:versionCode="286" android:versionName="4.7.5-fastroller">
+      package="uk.digitalsquid.droidpad" android:versionCode="287" android:versionName="4.7.6">
     <uses-sdk android:minSdkVersion="7" android:targetSdkVersion="36"/>
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="true"/>
 	
@@ -22,6 +22,7 @@
 		<activity android:name="uk.digitalsquid.droidpad.LayoutEditorActivity" android:icon="@drawable/icon" android:label="Custom Layout Maker" android:exported="false"></activity>
 		<activity android:name="uk.digitalsquid.droidpad.CommunityActivity" android:icon="@drawable/icon" android:label="Community Layouts" android:exported="false"></activity>
 		<activity android:name="uk.digitalsquid.droidpad.MicActivity" android:icon="@drawable/icon" android:label="Controller Mic" android:exported="false"></activity>
+		<activity android:name="uk.digitalsquid.droidpad.ConnectActivity" android:icon="@drawable/icon" android:label="Connection" android:exported="false"></activity>
 		<activity android:theme="@style/main" android:name="uk.digitalsquid.droidpad.DroidPad" android:launchMode="singleTop" android:label="@string/app_name" android:exported="true">
 		    <intent-filter>
 		        <action android:name="android.intent.action.MAIN"/>

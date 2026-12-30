@@ -21,11 +21,7 @@
         <Preference
             android:key="guide_telemetry"
             android:title="PC &amp; F1 25 Telemetry Setup Guide"
-            android:summary="USB ADB connection, F1 25 UDP settings &amp; Curb/Shift haptics" />
-        <Preference
-            android:key="guide_dev_options"
-            android:title="Developer Options (USB Debugging)"
-            android:summary="Open Android settings to toggle USB Debugging" />
+            android:summary="F1 25 UDP settings &amp; Curb/Shift haptics" />
         <Preference
             android:key="guide_about"
             android:title="About Fastroller"

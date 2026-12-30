@@ -1260,3 +1260,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.5` (`versionCode="286"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.7.6 (2026-12-30) — Android Connect Page & Clean Version Name
+
+- **Clean Version Name (`AndroidManifest.xml`):**
+  - Dropped the `-fastroller` suffix from `android:versionName` → now cleanly `"4.7.6"` (`versionCode="287"`, `targetSdk="36"`).
+- **Dedicated Android Connection Tab (`ConnectActivity.java`, `DroidPad.java`, `AndroidManifest.xml`):**
+  - Added **Connect** as the 6th top-level tab with swipe/PowerPoint Push transitions and single-line tab sizing (`8.5sp`).
+  - Displays live **Phone Wi-Fi IP** (with **Copy IP** & **Refresh** buttons), **USB Connection & Debugging Guide** with a direct **Open Developer Options** button, and **Wi-Fi Connection Guide** (including QR pairing & auto-fallback tip).
+- **Moved Developer Options out of Settings (`SettingsMenu.java`, `res/xml/settingsmenu.xml`):**
+  - Removed the duplicate `Developer Options (USB Debugging)` entry from Settings and updated the telemetry summary accordingly.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.6`.
+- **Latency impact:** `0 ms`.

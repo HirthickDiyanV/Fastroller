@@ -161,14 +161,6 @@ public class SettingsMenu extends PreferenceActivity {
             }
         });
 
-        bindClick("guide_dev_options", new OnPreferenceClickListener() {
-            @Override
-            public boolean onPreferenceClick(Preference p) {
-                openDevSettings();
-                return true;
-            }
-        });
-
         bindClick("guide_about", new OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
