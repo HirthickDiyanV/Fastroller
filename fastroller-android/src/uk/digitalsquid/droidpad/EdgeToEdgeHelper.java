@@ -101,12 +101,30 @@ public final class EdgeToEdgeHelper {
         if (win == null) return;
         try {
             if (Build.VERSION.SDK_INT >= 21) {
+                win.clearFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
                 win.setStatusBarColor(0x00000000);
                 win.setNavigationBarColor(0x00000000);
             }
+            if (Build.VERSION.SDK_INT >= 29) {
+                win.setStatusBarContrastEnforced(false);
+                win.setNavigationBarContrastEnforced(false);
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                win.setDecorFitsSystemWindows(false);
+            }
             final View decor = win.getDecorView();
+            if (decor != null && Build.VERSION.SDK_INT >= 30) {
+                decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                    @Override
+                    public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                        return WindowInsets.CONSUMED;
+                    }
+                });
+            }
             if (decor instanceof android.view.ViewGroup) {
                 final android.view.ViewGroup vg = (android.view.ViewGroup) decor;
+                vg.setWillNotDraw(true);
+                vg.setBackgroundColor(0x00000000);
                 stripBarViews(vg);
                 vg.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
                     @Override
@@ -116,6 +134,7 @@ public final class EdgeToEdgeHelper {
                                 || id == android.R.id.navigationBarBackground) {
                             child.setBackgroundColor(0x00000000);
                             child.setVisibility(View.GONE);
+                            try { vg.removeView(child); } catch (Throwable ignored) { }
                         }
                     }
                     @Override
@@ -139,6 +158,7 @@ public final class EdgeToEdgeHelper {
             if (bar != null) {
                 bar.setBackgroundColor(0x00000000);
                 bar.setVisibility(View.GONE);
+                try { vg.removeView(bar); } catch (Throwable ignored) { }
             }
         }
     }

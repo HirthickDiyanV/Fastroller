@@ -1303,3 +1303,15 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.8` (`versionCode="289"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.7.9 (2026-12-30) — Completely Removed Child DecorView Bar Views in Tabs
+
+- **Android (`EdgeToEdgeHelper.java`):**
+  - Cleared `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, disabled status/nav bar contrast enforcement (API 29+), enabled `setDecorFitsSystemWindows(false)` (API 30+), returned `WindowInsets.CONSUMED` on child `TabActivity` `DecorView`s, set `vg.setWillNotDraw(true)`, and physically called `removeView()` on any `statusBarBackground` / `navigationBarBackground` views.
+  - Verified live via `adb shell dumpsys activity top` on Redmi Note 13 5G: zero `statusBarBackground` or `navigationBarBackground` views remain inside the embedded `Connect` `DecorView`.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.9` (`versionCode="290"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.
