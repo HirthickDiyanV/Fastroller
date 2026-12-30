@@ -77,8 +77,8 @@ public class ConnectActivity extends Activity {
 		ipCard.addView(makeTitle("Your Phone Wi-Fi IP", fg));
 
 		lblIp = new TextView(this);
-		lblIp.setTextColor(accent);
-		lblIp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+		lblIp.setTextColor(fg);
+		lblIp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
 		lblIp.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
 		lblIp.setPadding(0, Math.round(6 * d), 0, Math.round(2 * d));
 		ipCard.addView(lblIp);

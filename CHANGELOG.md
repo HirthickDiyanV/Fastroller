@@ -1289,3 +1289,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.7` (`versionCode="288"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.7.8 (2026-12-30) — Fixed Phantom Black Bars Inside Embedded Tabs & IP Contrast
+
+- **Android Embedded Tab Bar Fix (`EdgeToEdgeHelper.java`):**
+  - Android 15/16 (`targetSdk=36`) attached phantom `android.R.id.statusBarBackground` and `android.R.id.navigationBarBackground` views to embedded `TabActivity` child `DecorView`s (`Connect`, `Mic`, `Hub`), drawing two solid black horizontal stripes across tab content.
+  - Added `hideEmbeddedSystemBarViews()` (sets transparent color, hides both overlay views, plus `OnHierarchyChangeListener` + `post()` guard so they stay hidden even if re-attached later).
+- **Connect Tab IP Readability (`ConnectActivity.java`):**
+  - Changed the Wi-Fi IP text color from `accent` (low contrast on `Soft Dark`) to `fg` (`24sp` bold monospace) so it pops cleanly on all 6 themes.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.8` (`versionCode="289"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.

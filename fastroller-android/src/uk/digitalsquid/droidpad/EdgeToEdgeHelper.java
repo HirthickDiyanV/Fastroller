@@ -56,8 +56,13 @@ public final class EdgeToEdgeHelper {
                 decor.setSystemUiVisibility(vis);
             }
 
-            // Embedded TabActivity children already sit inside DroidPad's inset-padded TabHost
-            if (act.getParent() != null) return;
+            // Embedded TabActivity children already sit inside DroidPad's inset-padded TabHost.
+            // Android 15/16 still attaches phantom statusBarBackground / navigationBarBackground
+            // views to the child's DecorView — hide them so they never slice across tab content!
+            if (act.getParent() != null) {
+                hideEmbeddedSystemBarViews(win);
+                return;
+            }
 
             final View content = act.findViewById(android.R.id.content);
             if (content == null || Build.VERSION.SDK_INT < 20) return;
@@ -90,6 +95,52 @@ public final class EdgeToEdgeHelper {
             });
             content.requestApplyInsets();
         } catch (Throwable ignored) { }
+    }
+
+    private static void hideEmbeddedSystemBarViews(Window win) {
+        if (win == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 21) {
+                win.setStatusBarColor(0x00000000);
+                win.setNavigationBarColor(0x00000000);
+            }
+            final View decor = win.getDecorView();
+            if (decor instanceof android.view.ViewGroup) {
+                final android.view.ViewGroup vg = (android.view.ViewGroup) decor;
+                stripBarViews(vg);
+                vg.setOnHierarchyChangeListener(new android.view.ViewGroup.OnHierarchyChangeListener() {
+                    @Override
+                    public void onChildViewAdded(View parent, View child) {
+                        int id = child.getId();
+                        if (id == android.R.id.statusBarBackground
+                                || id == android.R.id.navigationBarBackground) {
+                            child.setBackgroundColor(0x00000000);
+                            child.setVisibility(View.GONE);
+                        }
+                    }
+                    @Override
+                    public void onChildViewRemoved(View parent, View child) { }
+                });
+                vg.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        stripBarViews(vg);
+                    }
+                });
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private static void stripBarViews(android.view.ViewGroup vg) {
+        if (vg == null) return;
+        int[] ids = new int[] { android.R.id.statusBarBackground, android.R.id.navigationBarBackground };
+        for (int i = 0; i < ids.length; i++) {
+            View bar = vg.findViewById(ids[i]);
+            if (bar != null) {
+                bar.setBackgroundColor(0x00000000);
+                bar.setVisibility(View.GONE);
+            }
+        }
     }
 
     /**
