@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.7.1"
+APP_VERSION = "4.7.2"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2

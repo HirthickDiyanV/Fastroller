@@ -173,9 +173,11 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		WifiInfo wifiInfo = wm.getConnectionInfo();
 		if(wifiInfo != null) wifiAddr = Buttons.intToInetAddress(wifiInfo.getIpAddress());
 		wifiLock = wm.createWifiLock(
-				Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1
-						? WifiManager.WIFI_MODE_FULL_HIGH_PERF
-						: WifiManager.WIFI_MODE_FULL,
+				Build.VERSION.SDK_INT >= 29
+						? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+						: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1
+								? WifiManager.WIFI_MODE_FULL_HIGH_PERF
+								: WifiManager.WIFI_MODE_FULL),
 				TAG);
 		multicastLock = wm.createMulticastLock(TAG);
 		locksLocked = false;

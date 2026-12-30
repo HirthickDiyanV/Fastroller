@@ -152,9 +152,11 @@ public class Buttons extends Activity implements LogTag, OnClickListener
         // Wifi management etc.
         wm = (WifiManager) getSystemService(Context.WIFI_SERVICE);
         wL = wm.createWifiLock(
-        		Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1
-        				? WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        				: WifiManager.WIFI_MODE_FULL,
+        		Build.VERSION.SDK_INT >= 29
+        				? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        				: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.HONEYCOMB_MR1
+        						? WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        						: WifiManager.WIFI_MODE_FULL),
         		"DroidPad");
 		wL.acquire();
 		
@@ -414,8 +416,13 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     	super.onResume();
         applyImmersiveSticky();
         wakelock.acquire();
-		registerReceiver(statusReceiver, statusFilter);
-        registerReceiver(wifiReceiver, wifiFilter);
+		if (Build.VERSION.SDK_INT >= 33) {
+			registerReceiver(statusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED);
+			registerReceiver(wifiReceiver, wifiFilter, Context.RECEIVER_NOT_EXPORTED);
+		} else {
+			registerReceiver(statusReceiver, statusFilter);
+			registerReceiver(wifiReceiver, wifiFilter);
+		}
     	bind();
     	getWifiStateText();
     }
@@ -429,18 +436,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     }
 
     private void applyImmersiveSticky() {
-        try {
-            if (Build.VERSION.SDK_INT >= 19) {
-                View decor = getWindow().getDecorView();
-                // IMMERSIVE_STICKY | LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN | HIDE_NAVIGATION | FULLSCREEN
-                int flags = 0x1000 | 0x0100 | 0x0200 | 0x0400 | 0x0002 | 0x0004;
-                decor.setSystemUiVisibility(flags);
-            } else {
-                getWindow().setFlags(
-                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            }
-        } catch (Throwable ignored) { }
+        EdgeToEdgeHelper.applyImmersive(this);
     }
 
     @Override

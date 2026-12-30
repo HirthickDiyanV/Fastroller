@@ -175,6 +175,7 @@ public class MicActivity extends Activity {
 		root.addView(tip);
 
 		setContentView(root);
+		EdgeToEdgeHelper.apply(this, AppTheme.bg(isLight), isLight);
 		lblGain.setText("Mic Gain: " + Math.round(MicStreamer.get().getGain() * 100f) + "%");
 		refreshUi();
 	}

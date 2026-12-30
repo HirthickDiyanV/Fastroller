@@ -353,6 +353,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		root.addView(menuDotBtn, btnLp);
 
 		setContentView(root);
+		EdgeToEdgeHelper.apply(this, AppTheme.bg(isWhite), isWhite);
 		if (hasEditFile) {
 			loadFile(new File(editPath));
 		}

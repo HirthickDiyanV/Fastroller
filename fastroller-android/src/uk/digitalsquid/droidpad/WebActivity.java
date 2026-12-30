@@ -23,6 +23,7 @@ public class WebActivity extends Activity {
 	public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
 		setContentView(R.layout.web_activity);
+		EdgeToEdgeHelper.apply(this, 0xFFFFFFFF, true);
 		wv = (WebView) findViewById(R.id.webView);
 		wv.setWebViewClient(new WebViewClient() {
 			@SuppressLint("DefaultLocale")

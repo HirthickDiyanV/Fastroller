@@ -1187,3 +1187,26 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
   - Bumped PC & installer to `4.7.1` and Android to `versionCode="282"` / `4.7.1-fastroller`.
 - **Latency impact:** `0 ms` (UI styling + idle HTTP handler only).
+
+
+---
+
+## v4.7.2 (2026-12-30) — Android 16 (API 36) Support
+
+- **Android 16 SDK & Manifest (`AndroidManifest.xml`, `build-tools;36.0.0`, `platforms;android-36`):**
+  - Bumped `targetSdkVersion` from `25` → `36` (Android 16), compiled directly against `android-36.jar` (Java 8 target, `--min-api 7` via `d8`).
+  - Scoped `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`.
+  - Added `android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"` on `Buttons` so Android 16 large-screen/foldable rotation never interrupts an active controller session.
+- **Android 14–16 Crash Fix (`Buttons.java`):**
+  - Passed `Context.RECEIVER_NOT_EXPORTED` to both `registerReceiver()` calls (`statusReceiver` and `wifiReceiver`) on `Build.VERSION.SDK_INT >= 33`.
+- **Android 15/16 Mandatory Edge-to-Edge (`EdgeToEdgeHelper.java` + all Activities):**
+  - Added zero-dependency `EdgeToEdgeHelper` padding `android.R.id.content` by `WindowInsets.Type.systemBars() | displayCutout()` on API 30+ (fallback to `getSystemWindowInset*()` on API 20–29), skipping embedded `TabActivity` children automatically so tabs never double-pad.
+  - Added light/dark status & navigation bar icon appearance (`APPEARANCE_LIGHT_STATUS_BARS` / `APPEARANCE_LIGHT_NAVIGATION_BARS`) matching the active theme.
+  - Upgraded `Buttons.java` fullscreen mode to `WindowInsetsController` (`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`) + `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` on API 28/30+.
+- **Low-Latency Wi-Fi Lock (`BGService.java`, `Buttons.java`):**
+  - Upgraded `WIFI_MODE_FULL_HIGH_PERF` (deprecated in API 29) → `WIFI_MODE_FULL_LOW_LATENCY` on Android 10–16.
+- **Java 11+ / API 33+ Compatibility (`DNSOutgoing.java`):**
+  - Changed `void writeBytes(byte data[])` → `public void writeBytes(byte data[])` to satisfy `ByteArrayOutputStream.writeBytes(byte[])` override visibility.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
+  - Bumped to `4.7.2` (`versionCode="283"`, `4.7.2-fastroller`).
+- **Latency impact:** `0 ms` (or **lower Wi-Fi jitter** on Android 10–16 via `WIFI_MODE_FULL_LOW_LATENCY`).

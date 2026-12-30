@@ -358,6 +358,7 @@ public class CommunityActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        EdgeToEdgeHelper.apply(this, AppTheme.bg(whiteTheme), whiteTheme);
         updateAuthUi();
         firstLoadDone = true;
         loadFeed();

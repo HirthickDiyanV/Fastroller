@@ -32,6 +32,7 @@ public class AboutActivity extends Activity implements OnClickListener{
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.about);
+        EdgeToEdgeHelper.apply(this, AppTheme.bg(AppTheme.isWhite(this)), AppTheme.isWhite(this));
         findViewById(R.id.GoIntroButton).setOnClickListener(this);
     }
 

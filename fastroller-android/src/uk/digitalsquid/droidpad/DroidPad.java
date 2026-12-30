@@ -98,6 +98,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		app = (App) getApplication();
 		setContentView(R.layout.main2);
 		getWindow().getDecorView().setBackgroundColor(AppTheme.bg(appliedWhiteTheme));
+		EdgeToEdgeHelper.apply(this, AppTheme.bg(appliedWhiteTheme), appliedWhiteTheme);
 		// tabHost = (TabHost) findViewById(android.R.id.tabhost);
 		tabHost = getTabHost();
 		

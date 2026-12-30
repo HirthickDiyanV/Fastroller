@@ -36,6 +36,7 @@ public class SettingsMenu extends PreferenceActivity {
         addPreferencesFromResource(R.xml.settingsmenu);
         int bgColor = AppTheme.bg(white);
         getWindow().getDecorView().setBackgroundColor(bgColor);
+        EdgeToEdgeHelper.apply(this, bgColor, white);
         if (getListView() != null) {
             getListView().setBackgroundColor(bgColor);
             getListView().setCacheColorHint(bgColor);
