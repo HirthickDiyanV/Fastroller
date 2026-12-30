@@ -89,6 +89,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         app = (App) getApplication();
+        applyImmersiveSticky();
         
         setContentView(R.layout.buttons);
         
@@ -378,6 +379,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     @Override
     public void onResume() {
     	super.onResume();
+        applyImmersiveSticky();
         wakelock.acquire();
 		registerReceiver(statusReceiver, statusFilter);
         registerReceiver(wifiReceiver, wifiFilter);
@@ -385,6 +387,29 @@ public class Buttons extends Activity implements LogTag, OnClickListener
     	getWifiStateText();
     }
     
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveSticky();
+        }
+    }
+
+    private void applyImmersiveSticky() {
+        try {
+            if (Build.VERSION.SDK_INT >= 19) {
+                View decor = getWindow().getDecorView();
+                // IMMERSIVE_STICKY | LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN | HIDE_NAVIGATION | FULLSCREEN
+                int flags = 0x1000 | 0x0100 | 0x0200 | 0x0400 | 0x0002 | 0x0004;
+                decor.setSystemUiVisibility(flags);
+            } else {
+                getWindow().setFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     @Override
     public void onPause() {
         if (mode != null && mode.getLayout() != null) { mode.getLayout().setVolUpPressed(false); mode.getLayout().setVolDownPressed(false); }
