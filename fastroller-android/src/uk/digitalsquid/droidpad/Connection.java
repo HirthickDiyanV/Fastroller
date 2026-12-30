@@ -63,6 +63,10 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	
 	private ConnectionInfo info;
 	private boolean idling = true;
+	private final Object acceptLock = new Object();
+	private volatile Socket pendingSocket = null;
+	private volatile boolean stopAccepting = false;
+	private Thread acceptorThread = null;
 	private volatile Socket activeSocket = null;
 	private volatile ServerSocket activeServerSocket = null;
 	private volatile DatagramSocket activeUdpSocket = null;
@@ -86,15 +90,86 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		
 		app = (App) info.callbacks.getApplication();
 		
-		while(!isCancelled() && isRequired() && acceptSession(serverSocket));
-		
+		startAcceptor(serverSocket);
 		try {
-			serverSocket.close();
-		} catch (IOException e) { }
+			while(!isCancelled() && isRequired() && acceptSession(serverSocket));
+		} finally {
+			stopAcceptor(serverSocket);
+		}
 		
 		Log.i(TAG, "Connection thread ending");
 		
 		return null;
+	}
+	
+	private void startAcceptor(final ServerSocket serverSocket) {
+		stopAccepting = false;
+		Thread t = new Thread(new Runnable() {
+			@Override
+			public void run() {
+				while (!stopAccepting && !isCancelled() && isRequired()) {
+					Socket incoming;
+					try {
+						incoming = serverSocket.accept();
+					} catch (IOException e) {
+						continue;
+					}
+					Socket oldPending = null;
+					Socket oldActive = null;
+					DatagramSocket oldUdp = null;
+					synchronized (acceptLock) {
+						if (stopAccepting || isCancelled() || !isRequired()) {
+							oldPending = incoming;
+						} else {
+							oldPending = pendingSocket;
+							pendingSocket = incoming;
+							if (!idling && activeSocket != null) {
+								// Preempt stale half-open USB/Wi-Fi socket immediately on reconnect
+								oldActive = activeSocket;
+								activeSocket = null;
+								oldUdp = activeUdpSocket;
+								activeUdpSocket = null;
+							}
+							acceptLock.notifyAll();
+						}
+					}
+					if (oldPending != null) {
+						try { oldPending.close(); } catch (IOException ignored) { }
+					}
+					if (oldUdp != null) {
+						try { oldUdp.close(); } catch (Exception ignored) { }
+					}
+					if (oldActive != null) {
+						Log.i(TAG, "Preempted previous session for incoming connection");
+						try { oldActive.close(); } catch (IOException ignored) { }
+					}
+				}
+			}
+		}, "FastrollerAcceptor");
+		t.setDaemon(true);
+		acceptorThread = t;
+		t.start();
+	}
+	
+	private void stopAcceptor(ServerSocket serverSocket) {
+		stopAccepting = true;
+		Socket leftover;
+		synchronized (acceptLock) {
+			leftover = pendingSocket;
+			pendingSocket = null;
+			acceptLock.notifyAll();
+		}
+		if (leftover != null) {
+			try { leftover.close(); } catch (IOException ignored) { }
+		}
+		try {
+			if (serverSocket != null) serverSocket.close();
+		} catch (IOException ignored) { }
+		Thread t = acceptorThread;
+		acceptorThread = null;
+		if (t != null && t != Thread.currentThread()) {
+			try { t.join(250); } catch (InterruptedException ignored) { }
+		}
 	}
 	
 	private ServerSocket createServerSocket(int port, boolean onlyLocal) {
@@ -106,7 +181,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 					ss = new ServerSocket(port, 50, InetAddress.getByName("localhost"));
 				} else 
 					ss = new ServerSocket(port);
-				ss.setSoTimeout(4000);
+				ss.setSoTimeout(1000);
 				return ss;
 			} catch (IOException e) {
 				Log.e(TAG, "Failed to create server socket", e);
@@ -125,10 +200,8 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	 */
 	@SuppressWarnings("resource")
 	private boolean acceptSession(ServerSocket serverSocket) {
-		idling = true;
 		Socket socket = acceptConnection(serverSocket);
 		if(socket == null) return true;
-		activeSocket = socket;
 		Log.i(TAG, "Socket connection created");
 		
 		try {
@@ -153,11 +226,16 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			dataInput = new DataInputStream(rawInput);
 		} catch (IOException e) {
 			Log.e(TAG, "Failed to initialise IO streams", e);
+			releaseActiveState(socket, null);
 			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 			return true; // true means we want another connection
 		}
 		
-		if(isCancelled()) return false;
+		if(isCancelled()) {
+			releaseActiveState(socket, null);
+			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
+			return false;
+		}
 		
 		// Accumulate counts
 		int numRawDevs = 1;
@@ -215,16 +293,20 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
+			releaseActiveState(socket, null);
 			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 			return true; // true means we want another connection
 		}
 		
-		if(isCancelled()) return false;
+		if(isCancelled()) {
+			releaseActiveState(socket, null);
+			closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
+			return false;
+		}
 		
 		publishProgress(new Progress(STATE_CONNECTED, socket.getInetAddress().getHostAddress()));
 		
 		// Begin looping
-		idling = false;
 		boolean sendBinary = false;
 		boolean wantUdp = false;
 		DatagramSocket udpSocket = null;
@@ -344,9 +426,22 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 							sb.append((char) ch);
 						}
 						String st = sb.toString();
-						if (st.startsWith("<STOP>")) {
+						if (st.startsWith("<HANDOFF>")) {
+							Log.i(TAG, "Received <HANDOFF> from PC — keeping listener alive");
+							info.callbacks.onRumble(0, 0);
+							if (udpSocket != null) {
+								try { udpSocket.close(); } catch (Exception ignored) { }
+							}
+							boolean hasNext = releaseActiveState(socket, udpSocket);
+							if (!hasNext) {
+								publishProgress(new Progress(STATE_WAITING, ""));
+							}
+							closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
+							return true;
+						} else if (st.startsWith("<STOP>")) {
 							info.callbacks.onRumble(0, 0);
 							publishProgress(new Progress(STATE_WAITING, ""));
+							releaseActiveState(socket, udpSocket);
 							closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 							return false;
 						} else if (st.startsWith("<BINARY>")) {
@@ -386,11 +481,13 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			} catch (IOException e) {
 				Log.w(TAG, "Lost connection with computer", e);
 				if (udpSocket != null) {
-					udpSocket.close();
-					activeUdpSocket = null;
+					try { udpSocket.close(); } catch (Exception ignored) { }
 				}
+				boolean preempted = releaseActiveState(socket, udpSocket);
 				closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
-				publishProgress(new Progress(STATE_CONNECTION_LOST, ""));
+				if (!preempted) {
+					publishProgress(new Progress(STATE_CONNECTION_LOST, ""));
+				}
 				return true; // true means we want another connection
 			}
 		}
@@ -407,29 +504,40 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			Log.w(TAG, "Failed to send stop message to server", e);
 		}
 		if (udpSocket != null) {
-			udpSocket.close();
-			activeUdpSocket = null;
+			try { udpSocket.close(); } catch (Exception ignored) { }
 		}
+		releaseActiveState(socket, udpSocket);
 		closeConnections(socket, dataInput, rawInput, dataOutput, bufferedOutput);
 		
 		return false;
 	}
 	
+	private boolean releaseActiveState(Socket socket, DatagramSocket udpSocket) {
+		synchronized (acceptLock) {
+			if (udpSocket != null && activeUdpSocket == udpSocket) {
+				activeUdpSocket = null;
+			}
+			if (activeSocket == socket) {
+				activeSocket = null;
+			}
+			idling = true;
+			return pendingSocket != null;
+		}
+	}
+	
 	private Socket acceptConnection(ServerSocket serverSocket) {
-		int fb = 1;
-		while(!isCancelled() && isRequired()) {
-			try {
-				return serverSocket.accept();
-			} catch (IOException e) {
-				String fbs = String.valueOf(fb);
-				if(fb % 15 == 0)
-					fbs = "FIZZBUZZ";
-				else if(fb % 5 == 0)
-					fbs = "BUZZ";
-				else if(fb % 3 == 0)
-					fbs = "FIZZ";
-				Log.v(TAG, "Connection accept timed out, retrying... (" + fbs + " retries)");
-				fb++;
+		while (!isCancelled() && isRequired()) {
+			synchronized (acceptLock) {
+				if (pendingSocket != null) {
+					Socket s = pendingSocket;
+					pendingSocket = null;
+					activeSocket = s;
+					idling = false;
+					return s;
+				}
+				try {
+					acceptLock.wait(500);
+				} catch (InterruptedException ignored) { }
 			}
 		}
 		return null;
@@ -497,18 +605,29 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 	 * (e.g. Joystick -> Mouse -> Slideshow) can bind and reconnect immediately.
 	 */
 	public void forceClose() {
+		stopAccepting = true;
 		this.cancel(true);
-		try {
-			DatagramSocket us = activeUdpSocket;
-			if (us != null) {
-				us.close();
-				activeUdpSocket = null;
-			}
-		} catch (Exception ignored) { }
-		try {
-			Socket s = activeSocket;
-			if (s != null) s.close();
-		} catch (IOException ignored) { }
+		Socket leftover;
+		Socket s;
+		DatagramSocket us;
+		synchronized (acceptLock) {
+			leftover = pendingSocket;
+			pendingSocket = null;
+			s = activeSocket;
+			activeSocket = null;
+			us = activeUdpSocket;
+			activeUdpSocket = null;
+			acceptLock.notifyAll();
+		}
+		if (leftover != null) {
+			try { leftover.close(); } catch (IOException ignored) { }
+		}
+		if (us != null) {
+			try { us.close(); } catch (Exception ignored) { }
+		}
+		if (s != null) {
+			try { s.close(); } catch (IOException ignored) { }
+		}
 		try {
 			ServerSocket ss = activeServerSocket;
 			if (ss != null) ss.close();

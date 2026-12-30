@@ -59,6 +59,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ae. Reliable USB ↔ Wi-Fi Handoff & Auto-Return Fix (v4.5.5)
+
+- **Root-cause fix for `<STOP>` killing Android listener (`Connection.java`, `fastroller_pc.py`):**
+  - During Wi-Fi → USB auto-return, PC previously sent `<STOP>\n`, which caused `Connection.java` to return `false` and close `ServerSocket` completely — resulting in `RETRYING (timed out)` on ADB reconnect.
+  - Added `<HANDOFF>` protocol tag: resets rumble and closes only the old TCP/UDP client sockets while keeping port `3141` listening for immediate reconnect.
+  - `run_session()` now sends `<HANDOFF>\n` (instead of `<STOP>\n`) on handoffs and unexpected disconnects when `pad_holder` is active and the user did not click Disconnect.
+- **Background acceptor with stale-socket preemption (`Connection.java`):**
+  - Added daemon acceptor thread (`FastrollerAcceptor`) that keeps accepting while a session is active, immediately closing stale half-open USB/Wi-Fi sockets when a new connection arrives so fallback/auto-return completes without waiting for timeouts.
+  - Suppressed spurious `STATE_CONNECTION_LOST` / `STATE_WAITING` flashes when preempted by a replacement socket.
+- **Steady status UI & cleaner retry loop (`fastroller_gui.py`):**
+  - Fixed status pill ping-ponging between `USB DROPPED → WIFI` and `RETRYING` during fallback/reconnect loops; status stays steady on `USB LOST → WIFI (...)...` / `USB BACK → CONNECTING ADB...`.
+  - Guarded `return_to_usb_event` so it only fires when `psl.on_wifi_fallback` is `True`, added `0.15s` settle after `adb forward` on Wi-Fi → USB return, and added optional `connect_timeout` (`1.8s` on handoff probes).
+- **Version Bump (`v4.5.5`):** PC `4.5.5`, Android `versionCode=272` / `4.5.5-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.5/` & root):**
+  - `Fastroller.exe` (`15,804,408` bytes, SHA-256 `46AEA1C31366FC8EF29E072542787723537FECA46CA66007C1B64A1B892454B1`)
+  - `Fastroller-Setup.exe` (`22,293,231` bytes, SHA-256 `3B0F8657FBF3AC76C2FD576B8498535EABEA0C8698CB4A86207002324914B573`)
+  - `Fastroller.apk` (`1,095,333` bytes, SHA-256 `545FE6F70F193471830C903E1FC3254FDEBA69157D3845468A92EB07E35F6815`, `versionCode=272`, `4.5.5-fastroller`)
+
 ## 2ad. Seamless Persistent-Pad USB ↔ Wi-Fi Handoff & Auto-Return to ADB (v4.5.4)
 
 - **Zero-disconnect ViGEmBus controller handoff (`fastroller_pc.py`, `fastroller_gui.py`):**

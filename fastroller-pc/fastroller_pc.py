@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.5.4"
+APP_VERSION = "4.5.5"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1675,8 +1675,9 @@ def run_session(
     sync_layouts_dir: Optional[str] = None,
     pad_holder: Optional[Dict[str, object]] = None,
     handoff_event=None,
+    connect_timeout: float = 2.5,
 ) -> None:
-    sock = socket.create_connection((host, port), timeout=2.5)
+    sock = socket.create_connection((host, port), timeout=connect_timeout)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
     sock.settimeout(0.35)
@@ -1928,6 +1929,7 @@ def run_session(
 
     maybe_send_haptic_cfg()
 
+    is_handoff = False
     try:
         while True:
             now_loop = time.perf_counter()
@@ -1975,6 +1977,7 @@ def run_session(
             if stop_event is not None and stop_event.is_set():
                 break
             if handoff_event is not None and handoff_event.is_set():
+                is_handoff = True
                 break
             if last_pkt_t > 0.0 and (now_loop - last_pkt_t) > 1.8:
                 raise ConnectionResetError("Input stream timed out")
@@ -2251,7 +2254,9 @@ def run_session(
                 ds4.close()
         try:
             with send_lock:
-                sock.sendall(b"<STOP>\n")
+                user_stopped = stop_event is not None and stop_event.is_set()
+                end_tag = b"<HANDOFF>\n" if (not user_stopped and (is_handoff or pad_holder is not None)) else b"<STOP>\n"
+                sock.sendall(end_tag)
         except OSError:
             pass
         sock.close()
