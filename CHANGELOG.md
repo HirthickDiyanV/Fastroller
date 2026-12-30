@@ -1417,3 +1417,13 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Removed the redundant mini scroll pad underneath the main Trackpad surface and expanded the main Trackpad (`8×4` on an `8×6` grid) with clean full-height **`Left`**, **`Middle`**, and **`Right`** buttons below.
 - **Version Sync:** Bumped to `4.9.2` (`versionCode="296"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (uses the existing dual-finger `tp_f1`/`tp_f2` fields already sent in every DPAD packet — zero extra bytes or protocol changes).
+
+---
+
+## v4.9.3 (2026-12-31) — Trackpad Idle Drift Fix
+
+- **Trackpad Idle Drift Fix (`fastroller_pc.py`):**
+  - Fixed a regression from `v4.9.2` where removing the redundant mini scroll strip changed the Trackpad element count from `3` → `2`, causing idle frames (`tp_f1 is None`) to fall through into the accelerometer tilt branch (`len(frame.axes) >= 2`) and drift the cursor while resting on a table.
+  - Now guards the tilt fallback behind `len(frame.touchpad) < 2`, keeping Trackpad layouts rock-solid and zero-drift whenever no finger is touching (Simple Mouse tilt layouts continue to work normally).
+- **Version Sync:** Bumped PC & installer to `4.9.3` (Android APK stays `v4.9.2`, unchanged).
+- **Latency impact:** `0 ms`.

@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.9.2"
+APP_VERSION = "4.9.3"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -2392,11 +2392,12 @@ def run_session(
                         dy = int((frame.tp_f1[1] - prev_frame.tp_f1[1]) * cfg.mouse_sensitivity * 0.95)
                         if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
                             wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
-                    elif frame.tp_f1 is None and len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
-                        dx = int((frame.touchpad[0] - prev_frame.touchpad[0]) * cfg.mouse_sensitivity * 0.045)
-                        dy = int(-(frame.touchpad[1] - prev_frame.touchpad[1]) * cfg.mouse_sensitivity * 0.045)
-                        wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
-                    elif len(frame.axes) >= 2:
+                    elif frame.tp_f1 is None and len(frame.touchpad) >= 2:
+                        # Trackpad layout with no finger touching: keep cursor perfectly still!
+                        # (Prevents falling through to accelerometer tilt noise when resting on a table.)
+                        if len(frame.touchpad) >= 3 and len(prev_frame.touchpad) >= 3:
+                            wheel = int(frame.touchpad[2] / 1400) - int(prev_frame.touchpad[2] / 1400)
+                    elif len(frame.axes) >= 2 and len(frame.touchpad) < 2:
                         dx = int(frame.axes[0] * cfg.mouse_sensitivity * 25.0)
                         dy = int(frame.axes[1] * cfg.mouse_sensitivity * 25.0)
                         if len(frame.touchpad) == 1 and len(prev_frame.touchpad) == 1:
