@@ -1248,3 +1248,15 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.4` (`versionCode="285"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.7.5 (2026-12-30) — Dynamic About Dialog Version
+
+- **Android (`SettingsMenu.java`, `res/xml/settingsmenu.xml`):**
+  - Replaced hardcoded `"Fastroller v3.3.3"` inside the **About Fastroller** dialog with `AppUpdater.getCurrentVersionName(SettingsMenu.this)` (matching the dynamic summary already shown in Settings).
+  - Removed stale hardcoded `"Version 3.3.3"` fallback text from `res/xml/settingsmenu.xml`.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.5` (`versionCode="286"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.

@@ -174,7 +174,7 @@ public class SettingsMenu extends PreferenceActivity {
             public boolean onPreferenceClick(Preference p) {
                 showInfoDialog(
                         "About Fastroller",
-                        "Fastroller v3.3.3\n"
+                        "Fastroller v" + AppUpdater.getCurrentVersionName(SettingsMenu.this) + "\n"
                                 + "Made With Love, Hirthick Diyan V\n"
                                 + "Contact: hirthickdiyan.v@gmail.com\n\n"
                                 + "Low-latency Android steering wheel, Xbox 360 controller, spring-return pedals, F1 25 UDP telemetry HUD, and custom layout maker.\n\n"
