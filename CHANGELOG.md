@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ag. Fix Steering Sensors Dying After Manual Disconnect (v4.5.7)
+
+- **Root-cause fix in `BGService.onConnectionFinished()` (`BGService.java`):**
+  - Previously, clicking **Disconnect** manually sent `<STOP>`, which called `onConnectionFinished()`. That method called `createNewConnection(spec)` (re-registering accelerometer/gyroscope listeners and acquiring `wifiLock`/`multicastLock`) **and then immediately released the locks and called `sm.unregisterListener(sensorEvents)`** — killing steering until you reopened the layout on your phone.
+  - Moved lock release, vibrator cancel, and `sm.unregisterListener(sensorEvents)` **before** `createNewConnection(spec)` so restarted sessions keep fresh, active sensors and locks.
+- **Version Bump (`v4.5.7`):** PC `4.5.7`, Android `versionCode=274` / `4.5.7-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.7/` & root):**
+  - `Fastroller.exe` (`15,803,779` bytes, SHA-256 `77FDBC9969B59F99FDDF471F985B3AECD50B5B79A3D229BBCF0A42FC224FBCE5`)
+  - `Fastroller-Setup.exe` (`22,291,631` bytes, SHA-256 `F1FDF0D820019BF93C9C5DA8752A7680583DDAA08A5A17813C01B754032B309E`)
+  - `Fastroller.apk` (`1,095,333` bytes, SHA-256 `410C5C7CEEB56D12148EF1511575FB4CD9C2399F8E913A7096D15CE09A60D16D`, `versionCode=274`, `4.5.7-fastroller`)
+
 ## 2af. Fix Persistent ViGEmBus Rumble Callback Crash on Handoff (v4.5.6)
 
 - **Root-cause fix for `RuntimeError: Cannot register a callback more than once per gamepad.` (`fastroller_pc.py`):**

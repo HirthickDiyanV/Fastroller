@@ -320,10 +320,18 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	@Override
 	public synchronized void onConnectionFinished() {
 		Log.i(TAG, "Connection finishing");
-		// Kill off any remaining threads first.
+		// Kill off any remaining threads and release old resources FIRST
+		// so a restarted connection keeps its fresh locks and sensor listeners.
 		if(connection != null) connection.forceClose();
 		if(secureConnection != null) secureConnection.forceClose();
 		connection = null; secureConnection = null;
+		if (vibrator != null) vibrator.cancel();
+		sm.unregisterListener(sensorEvents);
+		if(locksLocked) {
+			try { wifiLock.release(); } catch (Exception ignored) { }
+			try { multicastLock.release(); } catch (Exception ignored) { }
+			locksLocked = false;
+		}
 		if(app.isServiceRequired()) {
 			// Launch again with old spec
 			Log.i(TAG, "Still required, launching new connection");
@@ -332,14 +340,6 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 			Log.i(TAG, "Not required, stopping service");
 			this.stopSelf();
 		}
-		if(locksLocked) {
-			wifiLock.release();
-			multicastLock.release();
-			locksLocked = false;
-		}
-		
-		if (vibrator != null) vibrator.cancel();
-		sm.unregisterListener(sensorEvents);
 	}
 	
 	public synchronized void disconnectAndStop() {
