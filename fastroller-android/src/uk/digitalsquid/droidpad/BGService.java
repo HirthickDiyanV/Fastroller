@@ -129,6 +129,9 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	 * Rotation about the world's z axis, rather than the phone's.
 	 */
 	private float worldRotation;
+	private final float[] rotMat = new float[9];
+	private final float[] pointerRay = new float[3];
+	private volatile boolean pointerRayAvailable = false;
 	/**
 	 * Data which the user has inputed onscreen.
 	 */
@@ -262,8 +265,10 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 		newSpec.setLandscape(landscape && !newSpec.getLayout().isActivityHorizontal());
 		
 		final boolean needsAccel = true;
-		final boolean needsGyro = newSpec.getLayout().isGyroSteering() || newSpec.getLayout().getExtraDetail() == Layout.EXTRA_MOUSE_ABSOLUTE || newSpec.getMode() == ModeSpec.LAYOUTS_JS || newSpec.getMode() == ModeSpec.LAYOUTS_SLIDE;
-        // Special cases which need extra detail
+		final boolean isPointerMode = newSpec.getLayout().getExtraDetail() == Layout.EXTRA_MOUSE_ABSOLUTE || newSpec.getMode() == ModeSpec.LAYOUTS_SLIDE;
+		final boolean needsGyro = isPointerMode;
+		pointerRayAvailable = false;
+        // Gyro steering removed (accelerometer tilt is drift-free); orientation/gyro only used for laser & pointing mouse.
 		
 		final int sensorDelay = interval <= 15 ? SensorManager.SENSOR_DELAY_FASTEST : SensorManager.SENSOR_DELAY_GAME;
 		
@@ -279,6 +284,18 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 			else
 				Toast.makeText(this, "Accelerometer not found on this device", Toast.LENGTH_SHORT).show();
 		}
+        if(isPointerMode) {
+        	Sensor rotVec = null;
+        	if (Build.VERSION.SDK_INT >= 18) {
+        		rotVec = sm.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        	}
+        	if (rotVec == null && Build.VERSION.SDK_INT >= 9) {
+        		rotVec = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        	}
+        	if (rotVec != null) {
+        		sm.registerListener(sensorEvents, rotVec, sensorDelay);
+        	}
+        }
         if(needsGyro) {
         	Sensor gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         	if(gyro != null)
@@ -443,6 +460,18 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 				}
 				
 				gyroIntegrationTime = nowNs;
+				break;
+			case Sensor.TYPE_GAME_ROTATION_VECTOR:
+			case Sensor.TYPE_ROTATION_VECTOR:
+				try {
+					SensorManager.getRotationMatrixFromVector(rotMat, event.values);
+					// Phone's top center edge (+Y axis, out the mic jack/earpiece) in world space
+					pointerRay[0] = rotMat[1];
+					pointerRay[1] = rotMat[4];
+					pointerRay[2] = rotMat[7];
+					pointerRayAvailable = true;
+				} catch (Throwable ignored) { }
+				break;
 			}
 		}
     };
@@ -460,6 +489,16 @@ public class BGService extends Service implements ConnectionCallbacks, LogTag {
 	@Override
 	public float getWorldRotation() {
 		return worldRotation;
+	}
+
+	@Override
+	public boolean hasPointerRay() {
+		return pointerRayAvailable;
+	}
+
+	@Override
+	public float[] getPointerRay() {
+		return pointerRay;
 	}
     
     public void broadcastState() {

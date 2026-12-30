@@ -325,6 +325,12 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 					info.callbacks.getGyroscopeValues(),
 					info.callbacks.getWorldRotation(),
 					info.reverseX, info.reverseY);
+			if (info.callbacks.hasPointerRay()) {
+				float[] r = info.callbacks.getPointerRay();
+				analogue.setRay(true, r[0], r[1], r[2]);
+			} else {
+				analogue.setRay(false, 0f, 0f, 0f);
+			}
 			try {
 				final long sendStartNs = System.nanoTime();
 				// Check for PC UDP hello ("HI") once if UDP mode requested (opens NAT/firewall pinhole)

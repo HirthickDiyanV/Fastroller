@@ -42,6 +42,8 @@ public interface ConnectionCallbacks {
 	Vec3 getAccelerometerValues();
 	Vec3 getGyroscopeValues();
 	float getWorldRotation();
+	boolean hasPointerRay();
+	float[] getPointerRay();
 
 	void onRumble(int largeMotor, int smallMotor);
 	void onTelemetry(int speed, int gear, int rpmPct, int ersPct, int ersMode, int flags, int rpmBits, int suggestedGear);

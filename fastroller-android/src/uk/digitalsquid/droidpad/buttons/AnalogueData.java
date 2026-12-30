@@ -6,6 +6,10 @@ public class AnalogueData {
 	private Vec3 accelerometer;
 	private Vec3 gyroscope;
 	private float worldRotation;
+	private boolean hasRay;
+	private float rayX;
+	private float rayY;
+	private float rayZ;
 	
 	private boolean invertX;
 	private boolean invertY;
@@ -26,6 +30,18 @@ public class AnalogueData {
 		this.invertX = invX;
 		this.invertY = invY;
 	}
+
+	public void setRay(boolean hasRay, float rx, float ry, float rz) {
+		this.hasRay = hasRay;
+		this.rayX = rx;
+		this.rayY = ry;
+		this.rayZ = rz;
+	}
+
+	public boolean hasRay() { return hasRay; }
+	public float getRayX() { return rayX; }
+	public float getRayY() { return rayY; }
+	public float getRayZ() { return rayZ; }
 	
 	@Deprecated
 	public AnalogueData(float[] accelerometer, float[] gyroscope, boolean invX, boolean invY) {

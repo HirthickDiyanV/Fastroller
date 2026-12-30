@@ -624,7 +624,7 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             # Migrate legacy single-player top-level keys into P1
             src = saved if (sid == 1 and not raw_players) else {}
         cfg = fp.LiveConfig(
-            steering_mode=str(src.get("steering_mode", saved.get("steering_mode", "accel") if sid == 1 else "accel")),
+            steering_mode="accel",  # Gyro steering removed; accelerometer tilt is drift-free.
             controller_type=str(src.get("controller_type", "auto")),
             tp_moves_mouse=bool(src.get("tp_moves_mouse", True)),
             tilt_angle=float(src.get("tilt_angle", saved.get("tilt_angle", 120.0) if sid == 1 else 120.0)),
@@ -649,6 +649,12 @@ def build_player_slots_from_settings(saved: Dict) -> Dict[int, PlayerSlot]:
             pointer_gy_br=float(src.get("pointer_gy_br", -0.30)),
             pointer_pitch_tl=float(src.get("pointer_pitch_tl", 0.30)),
             pointer_pitch_br=float(src.get("pointer_pitch_br", -0.30)),
+            pointer_cal_mode=str(src.get("pointer_cal_mode", "4pt")) if str(src.get("pointer_cal_mode", "4pt")) in ("4pt", "2pt") else "4pt",
+            pointer_cal_rays=[
+                (float(r[0]), float(r[1]), float(r[2]))
+                for r in (src.get("pointer_cal_rays", []) or [])
+                if isinstance(r, (list, tuple)) and len(r) == 3
+            ],
             pointer_smoothing=float(src.get("pointer_stability", 0.65)),
             laser_enabled=bool(src.get("laser_enabled", saved.get("laser_enabled", True))),
             laser_color=str(src.get("laser_color", saved.get("laser_color", "red"))),
@@ -707,6 +713,8 @@ def serialize_player_slots(slots: Dict[int, PlayerSlot]) -> Dict[str, Dict]:
             "pointer_gy_br": round(c.pointer_gy_br, 5),
             "pointer_pitch_tl": round(c.pointer_pitch_tl, 5),
             "pointer_pitch_br": round(c.pointer_pitch_br, 5),
+            "pointer_cal_mode": str(c.pointer_cal_mode),
+            "pointer_cal_rays": [[round(v, 6) for v in r] for r in c.pointer_cal_rays],
             "pointer_stability": round(c.pointer_smoothing, 3),
             "laser_enabled": bool(c.laser_enabled),
             "laser_color": str(c.laser_color),
@@ -1932,19 +1940,14 @@ class FastrollerGUI(tk.Tk):
         steer_card.pack(fill="x", pady=(0, 8))
         tk.Label(steer_card, text="Steering & Controls", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(0, 4))
 
-        self.var_steer = tk.StringVar(value=self.live_cfg.steering_mode)
+        self.var_steer = tk.StringVar(value="accel")
         srow = tk.Frame(steer_card, bg=PANEL)
         srow.pack(fill="x", pady=(0, 4))
-        rb_acc = tk.Radiobutton(srow, text="Tilt (Accelerometer)", variable=self.var_steer, value="accel", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
-        rb_acc.pack(side="left", padx=(0, 12))
-        add_tip(rb_acc, "Steers by gravity tilt angle. Never drifts over time — great for long races.")
-        rb_gyr = tk.Radiobutton(srow, text="Gyro Steering (Wheel)", variable=self.var_steer, value="gyro", command=self._on_steer_mode_switch, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
-        rb_gyr.pack(side="left")
-        add_tip(rb_gyr, "Steers by integrated gyroscope rotation like a real steering wheel. Tap Re-center (or RST) if it drifts.")
+        tk.Label(srow, text="Mode: Tilt (Accelerometer — drift-free)", bg=PANEL, fg="#34d399", font=("Segoe UI", 9, "bold")).pack(side="left")
+        tk.Label(srow, text="  ·  3D Gyro used for Laser & Air Mouse", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
 
-        init_angle = self.live_cfg.rot_angle if self.live_cfg.steering_mode == "gyro" else self.live_cfg.tilt_angle
-        self.var_angle = tk.DoubleVar(value=init_angle)
-        self._add_slider(steer_card, "Tilt / Gyro Angle (°)", self.var_angle, 30, 180, 1, "Total rotation angle from full left to full right. Saved separately for Tilt & Gyro.")
+        self.var_angle = tk.DoubleVar(value=self.live_cfg.tilt_angle)
+        self._add_slider(steer_card, "Tilt Angle (°)", self.var_angle, 30, 180, 1, "Total tilt angle from full left to full right.")
 
         self.var_deadzone = tk.DoubleVar(value=self.live_cfg.deadzone)
         self._add_slider(steer_card, "Deadzone", self.var_deadzone, 0.0, 0.25, 0.01, "Ignores tiny hand shake near straight ahead (0.00–0.25).")
@@ -3338,7 +3341,9 @@ class FastrollerGUI(tk.Tk):
         canvas.pack(fill="both", expand=True)
 
         state = {
-            "step": 0,  # 0 = Top-Left, 1 = Bottom-Right
+            "mode": cfg.pointer_cal_mode if cfg.pointer_cal_mode in ("4pt", "2pt") else "4pt",
+            "step": 0,
+            "rays": [],
             "yaw_tl": cfg.pointer_yaw_tl,
             "gx_tl": cfg.pointer_gx_tl,
             "gy_tl": cfg.pointer_gy_tl,
@@ -3346,37 +3351,65 @@ class FastrollerGUI(tk.Tk):
             "alive": True,
         }
 
+        def corner_list() -> List[Tuple[str, int, int]]:
+            if state["mode"] == "4pt":
+                return [
+                    ("TOP-LEFT", 28, 28),
+                    ("TOP-RIGHT", sw - 28, 28),
+                    ("BOTTOM-RIGHT", sw - 28, sh - 28),
+                    ("BOTTOM-LEFT", 28, sh - 28),
+                ]
+            return [
+                ("TOP-LEFT", 28, 28),
+                ("BOTTOM-RIGHT", sw - 28, sh - 28),
+            ]
+
         def draw_target() -> None:
             canvas.delete("all")
-            if state["step"] == 0:
-                tx, ty = 28, 28
-                title = "STEP 1 OF 2  —  Point your phone at the TOP-LEFT corner target"
-                delta_str = "Move to Top-Left, then tap Left / SPACE"
+            corners = corner_list()
+            total = len(corners)
+            idx = min(state["step"], total - 1)
+            cname, tx, ty = corners[idx]
+            mode_tag = "4-Corner Projector (Side-Angle Safe)" if state["mode"] == "4pt" else "2-Corner Quick (Front)"
+            title = f"STEP {idx + 1} OF {total}  —  Aim the phone's TOP EDGE at {cname}"
+            live_ray = cfg.pointer_live_ray
+            if live_ray is not None:
+                sensor_str = f"3D Ray ✓   ({live_ray[0]:+.2f}, {live_ray[1]:+.2f}, {live_ray[2]:+.2f})"
+                sensor_col = "#34d399"
             else:
-                tx, ty = sw - 28, sh - 28
-                title = "STEP 2 OF 2  —  Point your phone at the BOTTOM-RIGHT corner target"
+                sensor_str = f"Gyro Fallback   Yaw: {math.degrees(cfg.pointer_live_yaw):+5.1f}°   GX: {math.degrees(cfg.pointer_live_gx):+5.1f}°"
+                sensor_col = "#fbbf24"
+            if state["rays"] and live_ray is not None:
+                dot = max(-1.0, min(1.0, sum(a * b for a, b in zip(state["rays"][0], live_ray))))
+                delta_str = f"Angle from TL: {math.degrees(math.acos(dot)):5.1f}°   |   Captured: {len(state['rays'])}/{total}"
+            elif idx > 0:
                 dy_deg = math.degrees(abs(cfg.pointer_live_yaw - state["yaw_tl"]))
                 dp_deg = math.degrees(math.hypot(cfg.pointer_live_gx - state["gx_tl"], cfg.pointer_live_gy - state["gy_tl"]))
-                delta_str = f"Span from TL:  Yaw Δ = {dy_deg:5.1f}°   |   Pitch Δ = {dp_deg:5.1f}°"
-            # Glowing crosshair reticle
-            canvas.create_oval(tx - 24, ty - 24, tx + 24, ty + 24, outline="#d4d4d8", width=3)
-            canvas.create_oval(tx - 8, ty - 8, tx + 8, ty + 8, fill="#d4d4d8", outline="")
-            canvas.create_line(tx - 38, ty, tx + 38, ty, fill="#d4d4d8", width=2)
-            canvas.create_line(tx, ty - 38, tx, ty + 38, fill="#d4d4d8", width=2)
+                delta_str = f"Span from TL: Yaw Δ={dy_deg:4.1f}°  Pitch Δ={dp_deg:4.1f}°"
+            else:
+                delta_str = "Aim top edge (mic jack) straight at the crosshair like a real laser beam."
+
+            # Draw faint markers for already-captured corners
+            for ci, (_, mx, my) in enumerate(corners[:idx]):
+                canvas.create_oval(mx - 10, my - 10, mx + 10, my + 10, outline="#34d399", width=2)
+                canvas.create_text(mx, my + (24 if my < 100 else -24), text=f"#{ci + 1} ✓", fill="#34d399", font=("Segoe UI", 9, "bold"))
+
+            # Glowing active crosshair reticle
+            canvas.create_oval(tx - 26, ty - 26, tx + 26, ty + 26, outline="#f8fafc", width=3)
+            canvas.create_oval(tx - 8, ty - 8, tx + 8, ty + 8, fill="#f87171", outline="")
+            canvas.create_line(tx - 40, ty, tx + 40, ty, fill="#f8fafc", width=2)
+            canvas.create_line(tx, ty - 40, tx, ty + 40, fill="#f8fafc", width=2)
 
             # Center instruction card
             cx, cy = sw // 2, sh // 2
-            canvas.create_rectangle(cx - 350, cy - 115, cx + 350, cy + 115, fill="#101013", outline="#2e2e2e", width=2)
+            canvas.create_rectangle(cx - 380, cy - 132, cx + 380, cy + 128, fill="#101013", outline="#2e2e36", width=2)
+            canvas.create_text(cx, cy - 102, text=mode_tag, fill="#38bdf8", font=("Segoe UI", 9, "bold"))
             canvas.create_text(cx, cy - 72, text=title, fill="#e4e4e7", font=("Segoe UI", 14, "bold"))
-            canvas.create_text(cx, cy - 32, text="Tap 'Left' button on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
-            canvas.create_text(
-                cx, cy + 4,
-                text=f"Screen: {res_label}   |   Yaw: {math.degrees(cfg.pointer_live_yaw):+6.1f}°   GX: {math.degrees(cfg.pointer_live_gx):+6.1f}°   GY: {math.degrees(cfg.pointer_live_gy):+6.1f}°",
-                fill="#34d399", font=("Consolas", 10, "bold"),
-            )
-            canvas.create_text(cx, cy + 32, text=delta_str, fill="#d4d4d8", font=("Consolas", 10, "bold"))
-            cal_txt = "Status: Calibrated ✓" if cfg.pointer_calibrated else "Status: Using defaults"
-            canvas.create_text(cx, cy + 56, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
+            canvas.create_text(cx, cy - 36, text="Tap LASER / Left on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
+            canvas.create_text(cx, cy - 2, text=f"Screen: {res_label}   |   {sensor_str}", fill=sensor_col, font=("Consolas", 10, "bold"))
+            canvas.create_text(cx, cy + 26, text=delta_str, fill="#d4d4d8", font=("Consolas", 10, "bold"))
+            cal_txt = f"Calibrated ({cfg.pointer_cal_mode.upper()}) ✓" if cfg.pointer_calibrated else "Using defaults"
+            canvas.create_text(cx, cy + 50, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
 
         def close_ov(_e=None) -> None:
             state["alive"] = False
@@ -3385,23 +3418,73 @@ class FastrollerGUI(tk.Tk):
             except Exception:
                 pass
 
+        def set_mode(new_mode: str) -> None:
+            if new_mode not in ("4pt", "2pt"):
+                return
+            state["mode"] = new_mode
+            state["step"] = 0
+            state["rays"] = []
+            draw_target()
+
         def reset_defaults() -> None:
             cfg.pointer_calibrated = False
+            cfg.pointer_cal_rays = []
+            cfg.pointer_ray_center = None
+            cfg._ray_cache_key = None
             cfg.pointer_yaw_tl, cfg.pointer_yaw_br = 0.40, -0.40
             cfg.pointer_gx_tl, cfg.pointer_gy_tl = 0.0, 0.30
             cfg.pointer_gx_br, cfg.pointer_gy_br = 0.0, -0.30
             self._schedule_save()
             close_ov()
-            messagebox.showinfo("Pointer Reset", "Reset pointing mouse calibration to natural defaults.")
+            messagebox.showinfo("Pointer Reset", "Reset laser / pointing mouse calibration to natural defaults.")
 
         def capture(_e=None) -> None:
             if not state["alive"]:
                 return
+            corners = corner_list()
+            total = len(corners)
+            live_ray = cfg.pointer_live_ray
+            if live_ray is not None:
+                state["rays"].append(tuple(live_ray))
+                if state["step"] + 1 < total:
+                    state["step"] += 1
+                    draw_target()
+                    return
+                # Finalize 3D ray calibration!
+                rays = state["rays"]
+                cfg.pointer_cal_rays = rays
+                cfg.pointer_cal_mode = state["mode"]
+                cfg._ray_cache_key = None
+                cache = fp._get_ray_projection_cache(cfg)
+                if cache is None:
+                    messagebox.showwarning(
+                        "Corners Invalid / Too Close",
+                        "Could not solve screen plane from those corners.\n"
+                        "Sweep clearly around each corner target (TL → TR → BR → BL) with the phone's top edge aimed straight at the reticle.",
+                        parent=ov,
+                    )
+                    state["step"] = 0
+                    state["rays"] = []
+                    draw_target()
+                    return
+                cfg.pointer_calibrated = True
+                self._schedule_save()
+                close_ov()
+                kind_lbl = "4-Corner Projector Homography (side-angle corrected!)" if state["mode"] == "4pt" else "2-Corner Tangent Plane"
+                messagebox.showinfo(
+                    "Laser / Pointer Calibrated!",
+                    f"Saved {kind_lbl} for {res_label}.\n"
+                    "The imaginary laser now fires straight out of the top center of your phone!",
+                )
+                return
+
+            # Legacy gyro fallback (older phone app without GAME_ROTATION_VECTOR)
             if state["step"] == 0:
                 state["yaw_tl"] = float(cfg.pointer_live_yaw)
                 state["gx_tl"] = float(cfg.pointer_live_gx)
                 state["gy_tl"] = float(cfg.pointer_live_gy)
                 state["step"] = 1
+                state["mode"] = "2pt"
                 draw_target()
             else:
                 y_br = float(cfg.pointer_live_yaw)
@@ -3413,7 +3496,7 @@ class FastrollerGUI(tk.Tk):
                     messagebox.showwarning(
                         "Angles Too Close",
                         f"Measured Yaw Δ={math.degrees(yaw_span):.1f}°, Pitch Δ={math.degrees(pitch_span):.1f}°.\n"
-                        "Make sure your phone is connected in 'Mouse → Pointing' mode and clearly sweep from Top-Left to Bottom-Right.",
+                        "Connect your phone in 'Slideshow' or 'Pointing Mouse' mode and clearly sweep TL → BR.",
                         parent=ov,
                     )
                     state["step"] = 0
@@ -3425,22 +3508,26 @@ class FastrollerGUI(tk.Tk):
                 cfg.pointer_gy_tl = state["gy_tl"]
                 cfg.pointer_gx_br = gx_br
                 cfg.pointer_gy_br = gy_br
+                cfg.pointer_cal_mode = "2pt"
+                cfg.pointer_cal_rays = []
                 cfg.pointer_calibrated = True
                 self._schedule_save()
                 close_ov()
                 messagebox.showinfo(
                     "Pointer Calibrated!",
-                    f"Saved gyro-vector calibration for {sw}×{sh}:\n"
+                    f"Saved gyro-vector calibration for {res_label}:\n"
                     f"  Horizontal Yaw span: {math.degrees(yaw_span):.1f}°\n"
                     f"  Vertical Pitch span: {math.degrees(pitch_span):.1f}°",
                 )
 
         # Floating buttons in center card
         bf = tk.Frame(ov, bg="#101013")
-        bf.place(relx=0.5, rely=0.5, y=72, anchor="center")
-        tk.Button(bf, text="Capture Corner (SPACE)", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=4, command=capture).pack(side="left", padx=6)
-        tk.Button(bf, text="Reset Defaults", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10), padx=12, pady=4, command=reset_defaults).pack(side="left", padx=6)
-        tk.Button(bf, text="Cancel (ESC)", bg=RED, fg=FG, relief="flat", font=("Segoe UI", 10), padx=12, pady=4, command=close_ov).pack(side="left", padx=6)
+        bf.place(relx=0.5, rely=0.5, y=80, anchor="center")
+        tk.Button(bf, text="Capture Corner (SPACE)", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=4, command=capture).pack(side="left", padx=5)
+        tk.Button(bf, text="4-Corner (Projector)", bg="#0c4a6e", fg="#e0f2fe", relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=4, command=lambda: set_mode("4pt")).pack(side="left", padx=4)
+        tk.Button(bf, text="2-Corner (Quick)", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=4, command=lambda: set_mode("2pt")).pack(side="left", padx=4)
+        tk.Button(bf, text="Reset", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=4, command=reset_defaults).pack(side="left", padx=4)
+        tk.Button(bf, text="Cancel (ESC)", bg=RED, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=4, command=close_ov).pack(side="left", padx=4)
 
         ov.bind("<space>", capture)
         ov.bind("<Return>", capture)

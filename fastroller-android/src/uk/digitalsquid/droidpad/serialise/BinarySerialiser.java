@@ -128,8 +128,21 @@ public class BinarySerialiser implements LogTag {
 		} else {
 			buf.putFloat(0);
 		}
-		buf.putFloat(0);
-		buf.putFloat(0);
+		if (analogue.hasRay()) {
+			buf.putShort(packUnit16(analogue.getRayX()));
+			buf.putShort(packUnit16(analogue.getRayY()));
+			buf.putShort(packUnit16(analogue.getRayZ()));
+			buf.putShort((short) 0x5259); // "RY" magic marker
+		} else {
+			buf.putInt(0);
+			buf.putInt(0);
+		}
+	}
+
+	private static short packUnit16(float v) {
+		if (v > 1f) v = 1f;
+		else if (v < -1f) v = -1f;
+		return (short) Math.round(v * 32767f);
 	}
 	
 	/**

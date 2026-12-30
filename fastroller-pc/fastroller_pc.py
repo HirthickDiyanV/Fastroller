@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.7.9"
+APP_VERSION = "4.8.0"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -286,13 +286,15 @@ class FrameData:
     raw_gx: float = 0.0                                    # raw integrated gyro X (radians)
     raw_gy: float = 0.0                                    # raw integrated gyro Y (radians)
     raw_pitch: float = 0.0                                 # fallback gravity pitch (radians)
+    has_ray: bool = False                                  # hardware-fused 3D top-edge ray from GAME_ROTATION_VECTOR
+    ray: Tuple[float, float, float] = (0.0, 0.0, 0.0)
     reset: bool = False
     stopped: bool = False
 
 
 @dataclass
 class LiveConfig:
-    steering_mode: str = "accel"   # "accel" or "gyro"
+    steering_mode: str = "accel"   # accelerometer tilt (drift-free); gyro reserved for laser/pointer
     controller_type: str = "auto"  # "auto" (DS4 on PS5 touchpad, else Xbox), "xbox", or "ds4"
     tp_moves_mouse: bool = True    # Forward DS4/PS5 touchpad swipes to Windows mouse cursor too
     tilt_angle: float = 120.0
@@ -331,6 +333,12 @@ class LiveConfig:
     pointer_live_gy: float = 0.0
     pointer_live_pitch: float = 0.0
     pointer_live_btn: bool = False
+    pointer_cal_mode: str = "4pt"  # "4pt" (projector / side-angle homography) or "2pt" (quick front)
+    pointer_cal_rays: List[Tuple[float, float, float]] = field(default_factory=list)
+    pointer_live_ray: Optional[Tuple[float, float, float]] = None
+    pointer_ray_center: Optional[Tuple[float, float, float]] = None
+    _ray_cache_key: Optional[tuple] = None
+    _ray_cache_val: Optional[tuple] = None
     # Transport & live latency/jitter metrics (default UDP on Wi-Fi, auto TCP over USB ADB)
     transport_mode: str = "udp"
     active_transport: str = "--"
@@ -827,6 +835,13 @@ def decode_binary_packet(
         frame.raw_gy = gy
         frame.axes.append(clamp(g_val / half_rad))
         frame.contains_gyro = True
+    # Unpack optional 3D unit pointer ray packed in header bytes 44..51 (does not touch UDP seq at 40..43!)
+    rx16, ry16, rz16, r_magic = struct.unpack(">hhhH", hdr_bytes[44:52])
+    if r_magic == 0x5259:  # "RY"
+        rn = math.sqrt(rx16 * rx16 + ry16 * ry16 + rz16 * rz16)
+        if rn > 1e-3:
+            frame.ray = (rx16 / rn, ry16 / rn, rz16 / rn)
+            frame.has_ray = True
 
     if num_elems > 0:
         raw_elems = reader.read_exact(num_elems * ELEMENT_SIZE)
@@ -1570,6 +1585,164 @@ def try_setup_adb(
 # ---------------------------------------------------------------------------
 # Main session loop
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Real 3D Top-Edge Laser Ray math (ray-plane + 4-corner projector homography)
+# ---------------------------------------------------------------------------
+def _v_dot(a: Tuple[float, float, float], b: Tuple[float, float, float]) -> float:
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def _v_cross(a: Tuple[float, float, float], b: Tuple[float, float, float]) -> Tuple[float, float, float]:
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def _v_norm(a: Tuple[float, float, float]) -> Tuple[float, float, float]:
+    ln = math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2])
+    if ln < 1e-9:
+        return (0.0, 1.0, 0.0)
+    return (a[0] / ln, a[1] / ln, a[2] / ln)
+
+
+def _make_tangent_basis(center: Tuple[float, float, float]) -> Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]]:
+    """Build orthonormal (forward=center, right, up) basis using world +Z as up."""
+    f = _v_norm(center)
+    world_up = (0.0, 0.0, 1.0)
+    if abs(_v_dot(f, world_up)) > 0.96:
+        world_up = (0.0, 1.0, 0.0)
+    r = _v_norm(_v_cross(f, world_up))
+    u = _v_norm(_v_cross(r, f))
+    return f, r, u
+
+
+def _solve_homography_8x8(
+    src: List[Tuple[float, float]],
+    dst: List[Tuple[float, float]],
+) -> Optional[List[float]]:
+    """Solve 3x3 projective homography H (h22=1) mapping src[i] -> dst[i] for 4 points."""
+    A: List[List[float]] = []
+    for (x, y), (u, v) in zip(src, dst):
+        A.append([x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y, u])
+        A.append([0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y, v])
+    n = 8
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(A[r][col]))
+        if abs(A[piv][col]) < 1e-10:
+            return None
+        if piv != col:
+            A[col], A[piv] = A[piv], A[col]
+        div = A[col][col]
+        for j in range(col, n + 1):
+            A[col][j] /= div
+        for r in range(n):
+            if r == col:
+                continue
+            fac = A[r][col]
+            if fac != 0.0:
+                for j in range(col, n + 1):
+                    A[r][j] -= fac * A[col][j]
+    return [A[i][n] for i in range(n)] + [1.0]
+
+
+def _get_ray_projection_cache(cfg: LiveConfig) -> Optional[tuple]:
+    rays = cfg.pointer_cal_rays
+    if not rays:
+        return None
+    key = (cfg.pointer_cal_mode, tuple((round(r[0], 5), round(r[1], 5), round(r[2], 5)) for r in rays))
+    if cfg._ray_cache_key == key:
+        return cfg._ray_cache_val
+    val = None
+    if len(rays) == 4:
+        c = _v_norm((
+            sum(r[0] for r in rays),
+            sum(r[1] for r in rays),
+            sum(r[2] for r in rays),
+        ))
+        f, right, up = _make_tangent_basis(c)
+        pts = []
+        ok = True
+        for r in rays:
+            d = _v_dot(r, f)
+            if d < 0.08:
+                ok = False
+                break
+            pts.append((_v_dot(r, right) / d, _v_dot(r, up) / d))
+        if ok:
+            H = _solve_homography_8x8(pts, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+            if H is not None:
+                val = ("4pt", f, right, up, H)
+    elif len(rays) == 2:
+        c = _v_norm((rays[0][0] + rays[1][0], rays[0][1] + rays[1][1], rays[0][2] + rays[1][2]))
+        f, right, up = _make_tangent_basis(c)
+        d0 = _v_dot(rays[0], f)
+        d1 = _v_dot(rays[1], f)
+        if d0 > 0.08 and d1 > 0.08:
+            x0, y0 = _v_dot(rays[0], right) / d0, _v_dot(rays[0], up) / d0
+            x1, y1 = _v_dot(rays[1], right) / d1, _v_dot(rays[1], up) / d1
+            if abs(x1 - x0) > 0.03 and abs(y1 - y0) > 0.03:
+                val = ("2pt", f, right, up, (x0, y0, x1, y1))
+    cfg._ray_cache_key = key
+    cfg._ray_cache_val = val
+    return val
+
+
+def map_ray_to_abs(
+    ray: Tuple[float, float, float],
+    cfg: LiveConfig,
+) -> Tuple[int, int]:
+    """
+    Map the phone's 3D top-edge ray (+Y axis out of the mic jack) to screen (0..65535, 0..65535).
+    - 4-Corner Homography: handles ANY projector size, distance, or standing OFF TO THE SIDE (cancels keystone!).
+    - 2-Corner Tangent Plane: exact tan(theta) laser physics, immune to wrist roll/twist.
+    - Uncalibrated Default: natural +/-22° H x +/-14° V cone around the Re-center ray.
+    """
+    r = _v_norm(ray)
+    cache = _get_ray_projection_cache(cfg) if cfg.pointer_calibrated else None
+    if cache is not None:
+        kind = cache[0]
+        f, right, up = cache[1], cache[2], cache[3]
+        denom = _v_dot(r, f)
+        if denom > 0.05:
+            px = _v_dot(r, right) / denom
+            py = _v_dot(r, up) / denom
+            if kind == "4pt":
+                H = cache[4]
+                w = H[6] * px + H[7] * py + H[8]
+                if abs(w) > 1e-6:
+                    u = (H[0] * px + H[1] * py + H[2]) / w
+                    v = (H[3] * px + H[4] * py + H[5]) / w
+                    return (
+                        int(clamp(u, 0.0, 1.0) * 65535.0),
+                        int(clamp(v, 0.0, 1.0) * 65535.0),
+                    )
+            else:
+                x0, y0, x1, y1 = cache[4]
+                u = (px - x0) / (x1 - x0)
+                v = (py - y0) / (y1 - y0)
+                return (
+                    int(clamp(u, 0.0, 1.0) * 65535.0),
+                    int(clamp(v, 0.0, 1.0) * 65535.0),
+                )
+    # Uncalibrated default: natural laser cone centered on Re-center ray (auto-initializes on first frame)
+    if cfg.pointer_ray_center is None:
+        cfg.pointer_ray_center = r
+    f, right, up = _make_tangent_basis(cfg.pointer_ray_center)
+    denom = max(0.1, _v_dot(r, f))
+    px = _v_dot(r, right) / denom
+    py = _v_dot(r, up) / denom
+    half_h = math.tan(math.radians(22.0))
+    half_v = math.tan(math.radians(14.0))
+    u = 0.5 + px / (2.0 * half_h)
+    v = 0.5 - py / (2.0 * half_v)
+    return (
+        int(clamp(u, 0.0, 1.0) * 65535.0),
+        int(clamp(v, 0.0, 1.0) * 65535.0),
+    )
+
+
 def map_pointer_to_abs(
     yaw: float,
     gx: float,
@@ -1677,13 +1850,8 @@ def apply_steering_override(
     rem_sliders = sliders
     if frame.has_steer_switch and not frame.steer_enabled:
         lx, ly = 0.0, 0.0
-    elif cfg.steering_mode == "gyro" and frame.contains_gyro:
-        half_rad = math.radians(cfg.rot_angle if cfg.rot_angle > 0 else 90.0) / 2.0
-        steer = clamp((frame.gyro_raw - gyro_zero) / half_rad)
-        steer = apply_deadzone(apply_gamma(steer, -cfg.gamma / 100.0), cfg.deadzone)
-        lx = steer
-        ly = 0.0 if cfg.lock_steer_y else accel_y
     else:
+        # Accelerometer tilt steering only (drift-free); gyro reserved for laser/pointer.
         lx = accel_x
         ly = 0.0 if cfg.lock_steer_y else accel_y
 
@@ -2161,6 +2329,7 @@ def run_session(
                 cfg.pointer_live_gx = raw_gx
                 cfg.pointer_live_gy = raw_gy
                 cfg.pointer_live_pitch = raw_pitch
+                cfg.pointer_live_ray = frame.ray if frame.has_ray else None
                 bl = frame.buttons[0] if len(frame.buttons) > 0 else False
                 bm = frame.buttons[1] if len(frame.buttons) > 1 else False
                 br = frame.buttons[2] if len(frame.buttons) > 2 else False
@@ -2173,9 +2342,14 @@ def run_session(
                     gyro_x_offset = raw_yaw - mid_yaw
                     gyro_px_offset = raw_gx - mid_gx
                     gyro_py_offset = raw_gy - mid_gy
+                    if frame.has_ray:
+                        cfg.pointer_ray_center = frame.ray
                     cfg.recenter_requested = False
 
-                tx, ty = map_pointer_to_abs(raw_yaw, raw_gx, raw_gy, cfg, yaw_offset=gyro_x_offset, gx_offset=gyro_px_offset, gy_offset=gyro_py_offset)
+                if frame.has_ray:
+                    tx, ty = map_ray_to_abs(frame.ray, cfg)
+                else:
+                    tx, ty = map_pointer_to_abs(raw_yaw, raw_gx, raw_gy, cfg, yaw_offset=gyro_x_offset, gx_offset=gyro_px_offset, gy_offset=gyro_py_offset)
                 smooth_abs = smooth_pointer_step(smooth_abs, tx, ty, cfg.pointer_smoothing)
                 abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
                 abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))
@@ -2210,6 +2384,7 @@ def run_session(
                 cfg.pointer_live_gx = raw_gx
                 cfg.pointer_live_gy = raw_gy
                 cfg.pointer_live_pitch = raw_pitch
+                cfg.pointer_live_ray = frame.ray if frame.has_ray else None
                 cfg.pointer_live_btn = b[8] if len(b) > 8 else False
 
                 if frame.reset or cfg.recenter_requested:
@@ -2219,20 +2394,25 @@ def run_session(
                     gyro_x_offset = raw_yaw - mid_yaw
                     gyro_px_offset = raw_gx - mid_gx
                     gyro_py_offset = raw_gy - mid_gy
+                    if frame.has_ray:
+                        cfg.pointer_ray_center = frame.ray
                     cfg.recenter_requested = False
 
                 laser_hold = b[8] if len(b) > 8 else False
                 laser_lock = b[9] if len(b) > 9 else False
                 if cfg.laser_enabled and (laser_hold or laser_lock):
-                    tx, ty = map_pointer_to_abs(
-                        raw_yaw,
-                        raw_gx,
-                        raw_gy,
-                        cfg,
-                        yaw_offset=gyro_x_offset,
-                        gx_offset=gyro_px_offset,
-                        gy_offset=gyro_py_offset,
-                    )
+                    if frame.has_ray:
+                        tx, ty = map_ray_to_abs(frame.ray, cfg)
+                    else:
+                        tx, ty = map_pointer_to_abs(
+                            raw_yaw,
+                            raw_gx,
+                            raw_gy,
+                            cfg,
+                            yaw_offset=gyro_x_offset,
+                            gx_offset=gyro_px_offset,
+                            gy_offset=gyro_py_offset,
+                        )
                     smooth_abs = smooth_pointer_step(smooth_abs, tx, ty, cfg.pointer_smoothing)
                     abs_x = int(clamp(smooth_abs[0], 0.0, 65535.0))
                     abs_y = int(clamp(smooth_abs[1], 0.0, 65535.0))

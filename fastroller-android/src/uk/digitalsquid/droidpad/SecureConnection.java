@@ -236,6 +236,10 @@ public class SecureConnection extends AsyncTask<ConnectionInfo, Progress, Void> 
 					info.callbacks.getGyroscopeValues(),
 					info.callbacks.getWorldRotation(),
 					info.reverseX, info.reverseY);
+			if (info.callbacks.hasPointerRay()) {
+				float[] r = info.callbacks.getPointerRay();
+				analogue.setRay(true, r[0], r[1], r[2]);
+			}
 			try {
 				final long sendStartNs = System.nanoTime();
 				uk.digitalsquid.droidpad.buttons.Layout screenData = info.callbacks.getScreenData();

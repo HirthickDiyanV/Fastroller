@@ -1315,3 +1315,23 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.9` (`versionCode="290"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.8.0 (2026-12-30) — Real 3D Top-Edge Laser Ray, 4-Corner Projector Calibration & Gyro Steering Removal
+
+- **Removed Gyro Steering (kept Accelerometer):**
+  - Removed the `Gyro Steering (Wheel)` option from the PC Controller tab (`fastroller_gui.py`) and `apply_steering_override()` (`fastroller_pc.py`). Old saved `"gyro"` configs auto-switch to drift-free `"accel"`.
+  - Stopped registering `Sensor.TYPE_GYROSCOPE` in Joystick mode (`BGService.java`) to save phone CPU/battery while racing.
+- **Real 3D Top-Edge Laser Ray (`BGService.java`, `AnalogueData.java`, `BinarySerialiser.java`, `Connection.java`, `SecureConnection.java`):**
+  - Uses hardware-fused `Sensor.TYPE_GAME_ROTATION_VECTOR` (zero magnetometer interference near monitors/PCs; falls back to `TYPE_ROTATION_VECTOR` / legacy gyro) to compute the exact **3D unit ray straight out of the phone's top center edge (`+Y` axis, mic jack/earpiece)**.
+  - Packed as three `int16` components (`0.0017°` precision) + `0x5259` (`"RY"`) marker inside existing unused `DPAD` header bytes `44..51` — zero extra bytes, zero conflict with UDP `seq` (`40..43`), 100% backward compatible.
+- **4-Corner Projector Homography & 2-Corner Tangent-Plane Calibration (`fastroller_pc.py`, `fastroller_gui.py`):**
+  - Added pure-Python `8×8` projective homography solver (`_solve_homography_8x8`) + `map_ray_to_abs()`.
+  - **4-Corner Mode (`TL → TR → BR → BL`, default):** cancels 100% of perspective/keystone distortion even when standing **45° off to the side** of a projector screen (unit-tested: exact `err=(0,0)` on TL/TR/BR/BL/Center!).
+  - **2-Corner Quick Mode (`TL → BR`):** exact `tan(θ)` ray–plane intersection immune to wrist roll/twist.
+  - Persists `pointer_cal_mode` and `pointer_cal_rays` per player slot in `settings.json`.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.8.0` (`versionCode="291"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (packed into existing unused header bytes; saves CPU/battery in Joystick mode).
