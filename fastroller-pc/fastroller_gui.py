@@ -26,7 +26,7 @@ import tempfile
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 from typing import Dict, List, Optional, Tuple
 import urllib.request
 import webbrowser
@@ -802,18 +802,41 @@ def add_tip(widget: tk.Widget, text: str) -> tk.Widget:
 
 
 LASER_PALETTES: Dict[str, Tuple[str, str, str, str]] = {
-    "red":    ("#6e0b14", "#ff1f2d", "#ff8a93", "#e4e4e7"),
-    "green":  ("#0a5730", "#00e676", "#99ffd0", "#e4e4e7"),
-    "cyan":   ("#08505e", "#00e5ff", "#a3f7ff", "#e4e4e7"),
-    "yellow": ("#635300", "#ffd600", "#fff199", "#e4e4e7"),
+    "red":     ("#6e0b14", "#ff1f2d", "#ff8a93", "#e4e4e7"),
+    "green":   ("#0a5730", "#00e676", "#99ffd0", "#e4e4e7"),
+    "cyan":    ("#08505e", "#00e5ff", "#a3f7ff", "#e4e4e7"),
+    "yellow":  ("#635300", "#ffd600", "#fff199", "#e4e4e7"),
+    "magenta": ("#5c0a49", "#ff2ea6", "#ff9cd5", "#f8fafc"),
+    "white":   ("#52525b", "#e4e4e7", "#ffffff", "#ffffff"),
 }
-LASER_COLOR_LABELS: Dict[str, str] = {
-    "Red": "red",
-    "Green": "green",
-    "Cyan": "cyan",
-    "Yellow": "yellow",
-}
-LASER_LABEL_BY_COLOR: Dict[str, str] = {v: k for k, v in LASER_COLOR_LABELS.items()}
+LASER_SWATCHES: List[Tuple[str, str, str]] = [
+    ("Red", "red", "#ff1f2d"),
+    ("Green", "green", "#00e676"),
+    ("Cyan", "cyan", "#00e5ff"),
+    ("Yellow", "yellow", "#ffd600"),
+    ("Magenta", "magenta", "#ff2ea6"),
+    ("White", "white", "#f4f4f5"),
+]
+LASER_COLOR_LABELS: Dict[str, str] = {lbl: key for lbl, key, _hx in LASER_SWATCHES}
+LASER_LABEL_BY_COLOR: Dict[str, str] = {key: lbl for lbl, key, _hx in LASER_SWATCHES}
+
+
+def _resolve_laser_palette(color: str) -> Tuple[str, str, str, str]:
+    c = str(color or "red").strip().lower()
+    if c in LASER_PALETTES:
+        return LASER_PALETTES[c]
+    if re.fullmatch(r"#[0-9a-f]{6}", c):
+        return (
+            _blend_hex(c, "#000000", 0.58),
+            c,
+            _blend_hex(c, "#ffffff", 0.55),
+            "#f8fafc",
+        )
+    return LASER_PALETTES["red"]
+
+
+def _laser_base_hex(color: str) -> str:
+    return _resolve_laser_palette(color)[1]
 
 
 class LaserPointerOverlay:
@@ -835,8 +858,7 @@ class LaserPointerOverlay:
 
     def _ensure_window(self, color: str, radius: int) -> None:
         radius = max(4, min(36, int(radius)))
-        if color not in LASER_PALETTES:
-            color = "red"
+        color_key = str(color or "red").strip().lower()
         win_size = radius * 2 + 8
         if self._win is None or not self._win.winfo_exists():
             win = tk.Toplevel(self.master)
@@ -885,11 +907,11 @@ class LaserPointerOverlay:
             self._canvas = cv
             self._cur_style = ("", 0)
 
-        if self._cur_style != (color, radius) and self._canvas is not None and self._win is not None:
+        if self._cur_style != (color_key, radius) and self._canvas is not None and self._win is not None:
             self._win_size = win_size
             self._canvas.config(width=win_size, height=win_size)
             self._canvas.delete("all")
-            c_outer, c_mid, c_inner, c_core = LASER_PALETTES[color]
+            c_outer, c_mid, c_inner, c_core = _resolve_laser_palette(color_key)
             cx = cy = win_size / 2.0
             r_halo = float(radius)
             r_mid = max(2.0, radius * 0.58)
@@ -900,7 +922,7 @@ class LaserPointerOverlay:
             self._canvas.create_oval(cx - r_mid, cy - r_mid, cx + r_mid, cy + r_mid, fill=c_mid, outline="")
             self._canvas.create_oval(cx - r_in, cy - r_in, cx + r_in, cy + r_in, fill=c_inner, outline="")
             self._canvas.create_oval(cx - r_core, cy - r_core, cx + r_core, cy + r_core, fill=c_core, outline="")
-            self._cur_style = (color, radius)
+            self._cur_style = (color_key, radius)
 
     def show_at_abs(self, abs_x: int, abs_y: int, color: str = "red", radius: int = 8) -> None:
         self._ensure_window(color, radius)
@@ -1603,11 +1625,13 @@ class FastrollerGUI(tk.Tk):
 
         tab_connection = tk.Frame(self.notebook, bg=BG)
         tab_ctrl = tk.Frame(self.notebook, bg=BG)
+        tab_slide = tk.Frame(self.notebook, bg=BG)
         tab_mic = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
         tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
         self._tab_connection = tab_connection
+        self._tab_slide = tab_slide
         self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._community_loaded_once = False
@@ -1630,6 +1654,7 @@ class FastrollerGUI(tk.Tk):
         self._qr_server.start()
         self.notebook.add(tab_connection, text="  Connection  ")
         self.notebook.add(tab_ctrl, text="  Controller  ")
+        self.notebook.add(tab_slide, text="  Slideshow  ")
         self.notebook.add(tab_mic, text="  Mic  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
         self.notebook.add(tab_community, text="  Community Layouts  ")
@@ -1637,6 +1662,7 @@ class FastrollerGUI(tk.Tk):
 
         self._build_connection_tab(tab_connection)
         self._build_controller_tab(tab_ctrl)
+        self._build_slideshow_tab(tab_slide)
         self._build_mic_tab(tab_mic)
         self._build_layout_tab(tab_layout)
         self._build_community_tab(tab_community)
@@ -2038,52 +2064,6 @@ class FastrollerGUI(tk.Tk):
         self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=260)
         self.viz_canvas.pack(fill="both", expand=True)
 
-        # Compact Slideshow Laser Pointer card (always 100% visible below visualizer!)
-        laser_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
-        laser_card.pack(fill="x", pady=(10, 0))
-        laser_top = tk.Frame(laser_card, bg=PANEL)
-        laser_top.pack(fill="x")
-        self.var_laser_en = tk.BooleanVar(value=self.live_cfg.laser_enabled)
-        cb_las = tk.Checkbutton(laser_top, text="Slideshow Laser Pointer", variable=self.var_laser_en, command=self._sync_cfg, bg=PANEL, fg="#f87171", font=("Segoe UI", 9, "bold"), selectcolor=BG, activebackground=PANEL, activeforeground="#f87171")
-        cb_las.pack(side="left")
-        add_tip(cb_las, "Shows a click-through glowing laser dot over PowerPoint, Google Slides, PDFs, or desktop when holding LASER in 'Slideshow + Laser' mode.")
-        tk.Label(laser_top, text="Color:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(14, 4))
-        self.var_laser_color = tk.StringVar(value=LASER_LABEL_BY_COLOR.get(self.live_cfg.laser_color, "Red"))
-        cb_lcol = ttk.Combobox(laser_top, textvariable=self.var_laser_color, values=list(LASER_COLOR_LABELS.keys()), state="readonly", style="Dark.TCombobox", width=8)
-        cb_lcol.pack(side="left")
-        cb_lcol.bind("<<ComboboxSelected>>", lambda _e: self._sync_cfg())
-        self.var_laser_cursor = tk.BooleanVar(value=self.live_cfg.laser_moves_cursor)
-        cb_lcur = tk.Checkbutton(laser_top, text="Also move cursor", variable=self.var_laser_cursor, command=self._sync_cfg, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9))
-        cb_lcur.pack(side="left", padx=(12, 0))
-        add_tip(cb_lcur, "Off by default so only the glowing laser dot floats over your slides. Turn ON if you also want the Windows arrow cursor to follow.")
-        btn_lprev = tk.Button(laser_top, text="Preview Laser", bg="#dc2626", fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=2, cursor="hand2", command=self._preview_laser)
-        btn_lprev.pack(side="right")
-        add_tip(btn_lprev, "Shows a 2.5s animated laser dot preview in the center of your screen so you can check radius & color.")
-
-        laser_sliders = tk.Frame(laser_card, bg=PANEL)
-        laser_sliders.pack(fill="x", pady=(4, 0))
-        laser_sliders.columnconfigure(0, weight=1)
-        laser_sliders.columnconfigure(1, weight=1)
-        f_rad = tk.Frame(laser_sliders, bg=PANEL)
-        f_rad.grid(row=0, column=0, sticky="ew", padx=(0, 8))
-        lbl_rad = tk.Label(f_rad, text="Laser Radius (px)", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
-        lbl_rad.pack(side="left")
-        self.var_laser_radius = tk.DoubleVar(value=float(self.live_cfg.laser_radius))
-        s_rad = tk.Scale(f_rad, from_=4, to=30, resolution=1, orient="horizontal", variable=self.var_laser_radius, bg=PANEL, fg=FG, troughcolor=BG, highlightthickness=0, activebackground="#f87171", command=lambda _v: self._sync_cfg())
-        s_rad.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        add_tip(lbl_rad, "Outer radius of the glowing laser dot in pixels (4 = pinpoint, 8 = default, 30 = large).")
-        add_tip(s_rad, "Outer radius of the glowing laser dot in pixels (4 = pinpoint, 8 = default, 30 = large).")
-
-        f_stab = tk.Frame(laser_sliders, bg=PANEL)
-        f_stab.grid(row=0, column=1, sticky="ew", padx=(8, 0))
-        lbl_stab = tk.Label(f_stab, text="Pointer Stability %", bg=PANEL, fg=MUTED, font=("Segoe UI", 9))
-        lbl_stab.pack(side="left")
-        self.var_ptr_stab = tk.DoubleVar(value=float(self.live_cfg.pointer_smoothing) * 100.0)
-        s_stab = tk.Scale(f_stab, from_=0, to=100, resolution=5, orient="horizontal", variable=self.var_ptr_stab, bg=PANEL, fg=FG, troughcolor=BG, highlightthickness=0, activebackground=ACCENT, command=lambda _v: self._sync_cfg())
-        s_stab.pack(side="left", fill="x", expand=True, padx=(6, 0))
-        add_tip(lbl_stab, "Adaptive anti-jitter filter for BOTH Mouse by pointing & Slideshow Laser.")
-        add_tip(s_stab, "Higher = steadier dot when holding still; stays snappy on fast sweeps.")
-
         log_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
         log_card.pack(fill="x", pady=(10, 0))
         tel_top = tk.Frame(log_card, bg=PANEL)
@@ -2104,6 +2084,151 @@ class FastrollerGUI(tk.Tk):
         self.tel_canvas.pack(fill="x", pady=(6, 4))
         self.lbl_tel_status = tk.Label(log_card, text=f"UDP: Waiting on port {self.live_cfg.telemetry_port} (enable F1 25 UDP Telemetry -> format 2025)", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w")
         self.lbl_tel_status.pack(fill="x")
+
+    def _laser_cal_status_text(self, cfg: fp.LiveConfig) -> Tuple[str, str]:
+        if cfg.pointer_calibrated and len(cfg.pointer_cal_rays) == 4:
+            return ("Calibrated (4-Corner Projector 3D Ray) ✓", "#34d399")
+        if cfg.pointer_calibrated and len(cfg.pointer_cal_rays) == 2:
+            return ("Calibrated (2-Corner 3D Ray) ✓", "#34d399")
+        if cfg.pointer_calibrated:
+            return ("Calibrated (Legacy Gyro) ✓ — recalibrate for 3D Ray", "#fbbf24")
+        return ("Using default beam — click Calibrate Pointer for exact screen edges", MUTED)
+
+    def _build_slideshow_tab(self, parent: tk.Frame) -> None:
+        outer, wrap = self._make_scrollable_col(parent)
+        outer.pack(fill="both", expand=True, padx=14, pady=12)
+
+        # Card 1: Laser Pointer & Color Picker
+        laser_card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=14)
+        laser_card.pack(fill="x", pady=(0, 12))
+
+        hdr = tk.Frame(laser_card, bg=PANEL)
+        hdr.pack(fill="x", pady=(0, 10))
+        tk.Label(hdr, text="Slideshow Laser Pointer", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        self.btn_laser_preview = tk.Button(
+            hdr, text="Preview Laser", bg=_laser_base_hex(self.live_cfg.laser_color), fg="#09090b" if self.live_cfg.laser_color in ("yellow", "white", "cyan", "green") else "#f8fafc",
+            relief="flat", font=("Segoe UI", 9, "bold"), padx=14, pady=5, cursor="hand2", command=self._preview_laser,
+        )
+        self.btn_laser_preview.pack(side="right")
+
+        toggles = tk.Frame(laser_card, bg=PANEL)
+        toggles.pack(fill="x", pady=(0, 10))
+        self.var_laser_en = tk.BooleanVar(value=self.live_cfg.laser_enabled)
+        tk.Checkbutton(
+            toggles, text="Enable glowing laser overlay", variable=self.var_laser_en, command=self._sync_cfg,
+            bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold"), selectcolor=BG, activebackground=PANEL, activeforeground=FG,
+        ).pack(side="left", padx=(0, 18))
+        self.var_laser_cursor = tk.BooleanVar(value=self.live_cfg.laser_moves_cursor)
+        tk.Checkbutton(
+            toggles, text="Also move Windows cursor", variable=self.var_laser_cursor, command=self._sync_cfg,
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), selectcolor=BG, activebackground=PANEL, activeforeground=FG,
+        ).pack(side="left")
+
+        # Color picker row (6 swatches + native color wheel + live preview dot)
+        col_row = tk.Frame(laser_card, bg=PANEL)
+        col_row.pack(fill="x", pady=(4, 10))
+        tk.Label(col_row, text="Laser Color:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 10))
+        self._laser_swatch_btns: Dict[str, tk.Button] = {}
+        for lbl, key, hx in LASER_SWATCHES:
+            sb = tk.Button(
+                col_row, text="", bg=hx, activebackground=hx, relief="flat", width=3, height=1,
+                bd=0, highlightthickness=2, highlightbackground=BORDER, cursor="hand2",
+                command=lambda k=key: self._set_laser_color(k),
+            )
+            sb.pack(side="left", padx=3, ipady=1)
+            add_tip(sb, lbl)
+            self._laser_swatch_btns[key] = sb
+
+        tk.Button(
+            col_row, text="Pick Color...", bg=CARD, fg=FG, relief="flat",
+            font=("Segoe UI", 9, "bold"), padx=12, pady=3, cursor="hand2",
+            command=self._pick_laser_color,
+        ).pack(side="left", padx=(10, 8))
+        self.lbl_laser_hex = tk.Label(col_row, text="", bg=PANEL, fg=MUTED, font=("Consolas", 9, "bold"))
+        self.lbl_laser_hex.pack(side="left", padx=(0, 12))
+
+        self.laser_preview_canvas = tk.Canvas(col_row, width=72, height=44, bg="#0a0a0c", highlightthickness=1, highlightbackground=BORDER)
+        self.laser_preview_canvas.pack(side="right")
+
+        self.var_laser_radius = tk.DoubleVar(value=float(self.live_cfg.laser_radius))
+        self._add_slider(laser_card, "Laser Radius (px)", self.var_laser_radius, 4, 30, 1, "Outer radius of the glowing laser dot in pixels (4 = pinpoint, 8 = default, 30 = large).")
+        self.var_ptr_stab = tk.DoubleVar(value=float(self.live_cfg.pointer_smoothing) * 100.0)
+        self._add_slider(laser_card, "Pointer Stability %", self.var_ptr_stab, 0, 100, 5, "Adaptive anti-jitter filter for Slideshow Laser & Air Mouse.")
+
+        self.var_laser_radius.trace_add("write", lambda *_: self._refresh_laser_swatch_ui())
+        self._refresh_laser_swatch_ui()
+
+        # Card 2: Projector Calibration & Presenter Tools
+        cal_card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=14)
+        cal_card.pack(fill="x", pady=(0, 12))
+        tk.Label(cal_card, text="Projector Calibration & Controls", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(0, 4))
+        self.lbl_slide_cal_status = tk.Label(cal_card, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 9, "bold"), anchor="w")
+        self.lbl_slide_cal_status.pack(fill="x", pady=(0, 10))
+
+        crow = tk.Frame(cal_card, bg=PANEL)
+        crow.pack(fill="x", pady=(0, 10))
+        tk.Button(
+            crow, text="Calibrate Pointer (4-Corner Projector)", bg=PURPLE, fg=FG, relief="flat",
+            font=("Segoe UI", 10, "bold"), padx=16, pady=7, cursor="hand2", command=self._open_pointer_calibration,
+        ).pack(side="left", padx=(0, 10))
+        tk.Button(
+            crow, text="Re-center Beam", bg=AMBER, fg=FG, relief="flat",
+            font=("Segoe UI", 10, "bold"), padx=16, pady=7, cursor="hand2", command=self._recenter,
+        ).pack(side="left")
+
+        tk.Label(
+            cal_card,
+            text=(
+                "1. Connect your phone (Connection tab) and open a Slideshow layout on your phone.\n"
+                "2. Standing wherever you'll present (even off to the side of a projector!), click Calibrate Pointer.\n"
+                "3. Aim the top center edge of your phone at TL → TR → BR → BL and tap LASER / SPACE on each corner.\n"
+                "4. Hold LASER (or toggle Lock) during your presentation to point cleanly over PowerPoint, Slides, or PDFs."
+            ),
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
+        ).pack(fill="x")
+        self._refresh_slide_cal_label()
+
+    def _set_laser_color(self, color_val: str) -> None:
+        self.live_cfg.laser_color = str(color_val or "red").strip().lower()
+        self._refresh_laser_swatch_ui()
+        self._schedule_save()
+
+    def _pick_laser_color(self) -> None:
+        cur_hex = _laser_base_hex(self.live_cfg.laser_color)
+        picked = colorchooser.askcolor(color=cur_hex, title="Pick Laser Pointer Color", parent=self)
+        if picked and picked[1]:
+            self._set_laser_color(picked[1].lower())
+
+    def _refresh_laser_swatch_ui(self) -> None:
+        cur = str(self.live_cfg.laser_color or "red").strip().lower()
+        c_outer, c_mid, c_inner, c_core = _resolve_laser_palette(cur)
+        if hasattr(self, "lbl_laser_hex"):
+            lbl = LASER_LABEL_BY_COLOR.get(cur, cur.upper())
+            self.lbl_laser_hex.config(text=f"{lbl} ({c_mid.upper()})")
+        if hasattr(self, "_laser_swatch_btns"):
+            for k, btn in self._laser_swatch_btns.items():
+                btn.config(highlightbackground="#f8fafc" if k == cur else BORDER)
+        if hasattr(self, "btn_laser_preview"):
+            r, g, b = _hex_to_rgb(c_mid)
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            self.btn_laser_preview.config(bg=c_mid, fg="#09090b" if lum > 150 else "#f8fafc")
+        if hasattr(self, "laser_preview_canvas"):
+            cv = self.laser_preview_canvas
+            cv.delete("all")
+            rad = max(4, min(18, int(round(self.var_laser_radius.get() if hasattr(self, "var_laser_radius") else self.live_cfg.laser_radius))))
+            cx, cy = 36.0, 22.0
+            cv.create_oval(cx - rad, cy - rad, cx + rad, cy + rad, fill=c_outer, outline=c_mid, width=1)
+            rm = max(2.0, rad * 0.58)
+            ri = max(1.5, rad * 0.36)
+            rc = max(1.2, rad * 0.22)
+            cv.create_oval(cx - rm, cy - rm, cx + rm, cy + rm, fill=c_mid, outline="")
+            cv.create_oval(cx - ri, cy - ri, cx + ri, cy + ri, fill=c_inner, outline="")
+            cv.create_oval(cx - rc, cy - rc, cx + rc, cy + rc, fill=c_core, outline="")
+
+    def _refresh_slide_cal_label(self) -> None:
+        if hasattr(self, "lbl_slide_cal_status"):
+            txt, col = self._laser_cal_status_text(self.live_cfg)
+            self.lbl_slide_cal_status.config(text=txt, fg=col)
 
     def _add_slider(self, parent: tk.Frame, label: str, var: tk.DoubleVar, lo: float, hi: float, res: float, tip: str = "") -> None:
         f = tk.Frame(parent, bg=PANEL)
@@ -3028,10 +3153,11 @@ class FastrollerGUI(tk.Tk):
                 self.var_tp_mouse.set(sl.live_cfg.tp_moves_mouse)
             if hasattr(self, "var_laser_en"):
                 self.var_laser_en.set(sl.live_cfg.laser_enabled)
-                self.var_laser_color.set(LASER_LABEL_BY_COLOR.get(sl.live_cfg.laser_color, "Red"))
                 self.var_laser_radius.set(float(sl.live_cfg.laser_radius))
                 self.var_laser_cursor.set(sl.live_cfg.laser_moves_cursor)
                 self.var_ptr_stab.set(float(sl.live_cfg.pointer_smoothing) * 100.0)
+                self._refresh_laser_swatch_ui()
+                self._refresh_slide_cal_label()
             if hasattr(self, "var_transport"):
                 self.var_transport.set(sl.live_cfg.transport_mode.upper())
             self._update_transport_visibility()
@@ -3204,7 +3330,6 @@ class FastrollerGUI(tk.Tk):
             self.live_cfg.tp_moves_mouse = self.var_tp_mouse.get()
         if hasattr(self, "var_laser_en"):
             self.live_cfg.laser_enabled = self.var_laser_en.get()
-            self.live_cfg.laser_color = LASER_COLOR_LABELS.get(self.var_laser_color.get(), "red")
             self.live_cfg.laser_radius = int(round(self.var_laser_radius.get()))
             self.live_cfg.laser_moves_cursor = self.var_laser_cursor.get()
             self.live_cfg.pointer_smoothing = float(self.var_ptr_stab.get()) / 100.0
@@ -3373,7 +3498,11 @@ class FastrollerGUI(tk.Tk):
             mode_tag = "4-Corner Projector (Side-Angle Safe)" if state["mode"] == "4pt" else "2-Corner Quick (Front)"
             title = f"STEP {idx + 1} OF {total}  —  Aim the phone's TOP EDGE at {cname}"
             live_ray = cfg.pointer_live_ray
-            if live_ray is not None:
+            slot_connected = self._active_slot().is_running()
+            if not slot_connected and live_ray is None:
+                sensor_str = "⚠ Phone NOT connected! Connect in Slideshow / Pointing Mouse first."
+                sensor_col = "#f87171"
+            elif live_ray is not None:
                 sensor_str = f"3D Ray ✓   ({live_ray[0]:+.2f}, {live_ray[1]:+.2f}, {live_ray[2]:+.2f})"
                 sensor_col = "#34d399"
             else:
@@ -3408,7 +3537,7 @@ class FastrollerGUI(tk.Tk):
             canvas.create_text(cx, cy - 36, text="Tap LASER / Left on phone   OR   press SPACE / ENTER   OR   click Capture below", fill="#94a3b8", font=("Segoe UI", 10))
             canvas.create_text(cx, cy - 2, text=f"Screen: {res_label}   |   {sensor_str}", fill=sensor_col, font=("Consolas", 10, "bold"))
             canvas.create_text(cx, cy + 26, text=delta_str, fill="#d4d4d8", font=("Consolas", 10, "bold"))
-            cal_txt = f"Calibrated ({cfg.pointer_cal_mode.upper()}) ✓" if cfg.pointer_calibrated else "Using defaults"
+            cal_txt, _cal_col = self._laser_cal_status_text(cfg)
             canvas.create_text(cx, cy + 50, text=f"{cal_txt}   |   Press ESC to cancel", fill="#64748b", font=("Segoe UI", 9))
 
         def close_ov(_e=None) -> None:
@@ -3468,6 +3597,7 @@ class FastrollerGUI(tk.Tk):
                     draw_target()
                     return
                 cfg.pointer_calibrated = True
+                self._refresh_slide_cal_label()
                 self._schedule_save()
                 close_ov()
                 kind_lbl = "4-Corner Projector Homography (side-angle corrected!)" if state["mode"] == "4pt" else "2-Corner Tangent Plane"
@@ -3511,6 +3641,7 @@ class FastrollerGUI(tk.Tk):
                 cfg.pointer_cal_mode = "2pt"
                 cfg.pointer_cal_rays = []
                 cfg.pointer_calibrated = True
+                self._refresh_slide_cal_label()
                 self._schedule_save()
                 close_ov()
                 messagebox.showinfo(

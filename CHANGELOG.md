@@ -1335,3 +1335,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.8.0` (`versionCode="291"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (packed into existing unused header bytes; saves CPU/battery in Joystick mode).
+
+
+---
+
+## v4.8.1 (2026-12-31) — Dedicated Slideshow & Laser Tab + Custom Color Picker
+
+- **Dedicated `Slideshow` Tab (PC — `fastroller_gui.py`):**
+  - Moved all Slideshow Laser Pointer controls off the `Controller` tab into a clean, presentation-ready **`Slideshow`** tab (no Xbox/gaming UI visible when presenting!).
+  - Added **6 one-click color swatches** (`Red`, `Green`, `Cyan`, `Yellow`, `Magenta`, `White`), a **`Pick Color...`** native Windows color wheel (`tkinter.colorchooser`) supporting **any `#rrggbb` hex color**, a live glowing dot preview, `Laser Radius`, `Pointer Stability %`, **`Preview Laser`**, **`Calibrate Pointer (4-Corner Projector)`**, **`Re-center Beam`**, and a concise presenter checklist.
+- **Custom Hex Glow Renderer (`_resolve_laser_palette`):**
+  - Preset names use curated palettes; any custom `#rrggbb` hex color auto-generates a 4-layer glowing laser halo on the click-through Windows overlay.
+- **Calibration UX Fixes:**
+  - Shows a clear **`⚠ Phone NOT connected! Connect in Slideshow / Pointing Mouse first.`** warning inside the calibration wizard when idle.
+  - Accurately distinguishes **`4-Corner Projector 3D Ray ✓`**, **`2-Corner 3D Ray ✓`**, and **`Legacy Gyro ✓`**.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
+  - Bumped to `4.8.1` (`versionCode="292"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.
