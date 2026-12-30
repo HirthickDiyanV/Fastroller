@@ -106,6 +106,11 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		
 		// set up tabs
 		TabSpec spec;
+		spec = tabHost.newTabSpec("connectTab");
+		spec.setIndicator("Connect", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setContent(new Intent(this, ConnectActivity.class));
+		tabHost.addTab(spec);
+
 		spec = tabHost.newTabSpec("jsTab");
 		spec.setIndicator(
 				getResources().getString(R.string.js),
@@ -154,11 +159,6 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		spec = tabHost.newTabSpec("communityTab");
 		spec.setIndicator("Hub", getResources().getDrawable(R.drawable.ic_tab_js));
 		spec.setContent(new Intent(this, CommunityActivity.class));
-		tabHost.addTab(spec);
-
-		spec = tabHost.newTabSpec("connectTab");
-		spec.setIndicator("Connect", getResources().getDrawable(R.drawable.ic_tab_js));
-		spec.setContent(new Intent(this, ConnectActivity.class));
 		tabHost.addTab(spec);
 
 		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {

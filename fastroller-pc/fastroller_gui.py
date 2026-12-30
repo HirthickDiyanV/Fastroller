@@ -1495,9 +1495,24 @@ class FastrollerGUI(tk.Tk):
         style.configure(".", background=BG, foreground=FG, font=("Segoe UI", 10))
         style.configure("TFrame", background=BG)
         style.configure("Panel.TFrame", background=PANEL)
-        style.configure("TNotebook", background=BG, borderwidth=0)
-        style.configure("TNotebook.Tab", background=PANEL, foreground=MUTED, padding=(16, 8), font=("Segoe UI", 10, "bold"))
-        style.map("TNotebook.Tab", background=[("selected", ACCENT)], foreground=[("selected", on_acc)])
+        style.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(4, 6, 4, 0))
+        style.configure(
+            "TNotebook.Tab",
+            background=PANEL,
+            foreground=MUTED,
+            padding=(16, 6),
+            font=("Segoe UI", 10, "bold"),
+            borderwidth=0,
+            focuscolor=PANEL,
+        )
+        style.map(
+            "TNotebook.Tab",
+            background=[("selected", ACCENT), ("active", CARD)],
+            foreground=[("selected", on_acc), ("active", FG)],
+            padding=[("selected", (18, 10))],
+            expand=[("selected", (2, 4, 2, 0))],
+            focuscolor=[("selected", ACCENT)],
+        )
         style.configure("TLabel", background=PANEL, foreground=FG)
         style.configure("Muted.TLabel", background=PANEL, foreground=MUTED, font=("Segoe UI", 9))
         style.configure("Header.TLabel", background=BG, foreground=FG, font=("Segoe UI", 15, "bold"))

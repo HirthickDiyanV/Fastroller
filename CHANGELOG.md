@@ -1276,3 +1276,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.6`.
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.7.7 (2026-12-30) — Connect Tab First (Android) & Raised Bookmark Tabs (PC)
+
+- **Android (`DroidPad.java`):**
+  - Moved **Connect** to the front (first tab, matching PC): `Connect | Joystick | Mouse | Slide | Mic | Hub`.
+- **PC (`fastroller_gui.py`):**
+  - Inverted and raised the active `TNotebook.Tab` (`selected` padding `(18, 10)`, `expand=(2, 4, 2, 0)`, `background=ACCENT`, `foreground=on_acc` vs unselected `(16, 6)`, `PANEL`/`MUTED`, hover `CARD`/`FG`) so the active tab rises taller like an open bookmark across all 6 themes instead of looking smaller than inactive tabs.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.7` (`versionCode="288"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.
