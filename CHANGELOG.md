@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ab. Revert to Clean Simple Controller Visualizer (v4.5.2)
+
+- **Restored clean simple visualizer (`fastroller_gui.py` from `v4.4.4`):**
+  - Rolled back the 2D controller silhouette and Xbox photo visualizer in favor of the simple, ultra-readable anti-aliased two-stick + LT/RT bar + 15-button strip layout across all 6 themes.
+  - Removed `xbox_ctrl.png` from `fastroller-pc/` and dropped it from the EXE bundle (~115 KB smaller).
+- **Version Bump (`v4.5.2`):** PC `4.5.2`, Android `versionCode=268` / `4.5.2-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.2/` & root):**
+  - `Fastroller.exe` (`15,797,957` bytes, SHA-256 `5285F233E33575B1C89AB3FC77171053CC884982DEC70C00991D6E0C818326D6`)
+  - `Fastroller-Setup.exe` (`22,200,088` bytes, SHA-256 `D75260086A85735955E2F87226CEDC135297F4EF378752032B28F9F5E3D7CAEF`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `2469633B93563FB5EA45D6B470D4236066FE269C5897129C1CA9763FC95FF98A`, `versionCode=268`, `4.5.2-fastroller`)
+
 ## 2aa. Real Xbox Series X|S Controller Photo Visualizer (v4.5.1)
 
 - **Real white Xbox Series X|S photo visualizer (`fastroller_gui.py`, `xbox_ctrl.png` — Unsplash, no licensing restrictions):**

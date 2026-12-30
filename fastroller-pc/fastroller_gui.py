@@ -333,164 +333,6 @@ def _render_aa_circle_btn(diameter: int, fill_hex: str, outline_hex: str) -> byt
     return _encode_rgba_png(size, size, buf)
 
 
-def _smin_sdf(a: float, b: float, k: float) -> float:
-    h = max(k - abs(a - b), 0.0) / k
-    return min(a, b) - h * h * k * 0.25
-
-
-def _sd_rbox(px: float, py: float, cx: float, cy: float, hw: float, hh: float, r: float) -> float:
-    qx = abs(px - cx) - hw + r
-    qy = abs(py - cy) - hh + r
-    return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
-
-
-def _sd_capsule(px: float, py: float, ax: float, ay: float, bx: float, by: float, r: float) -> float:
-    pax, pay = px - ax, py - ay
-    bax, bay = bx - ax, by - ay
-    h = max(0.0, min(1.0, (pax * bax + pay * bay) / (bax * bax + bay * bay)))
-    return math.hypot(pax - bax * h, pay - bay * h) - r
-
-
-def _sd_controller_body(px: float, py: float, is_ps: bool) -> float:
-    sx = 220.0 - abs(px - 220.0)
-    if is_ps:
-        deck = _sd_rbox(sx, py, 220.0, 148.0, 118.0, 62.0, 38.0)
-        grip = _sd_capsule(sx, py, 112.0, 142.0, 82.0, 238.0, 30.0)
-        d = _smin_sdf(deck, grip, 38.0)
-        cut = _sd_rbox(sx, py, 220.0, 248.0, 66.0, 32.0, 26.0)
-        return max(d, -cut)
-    deck = _sd_rbox(sx, py, 220.0, 148.0, 120.0, 62.0, 44.0)
-    grip = _sd_capsule(sx, py, 108.0, 144.0, 82.0, 236.0, 32.0)
-    d = _smin_sdf(deck, grip, 40.0)
-    cut = _sd_rbox(sx, py, 220.0, 248.0, 68.0, 32.0, 26.0)
-    return max(d, -cut)
-
-
-def _render_controller_shell(is_ps: bool, th: Dict[str, str]) -> bytes:
-    """Pure-Python SDF ergonomic Xbox / PS5 DualSense shell sprite (440x300, theme-matched)."""
-    w, h = 440, 300
-    is_light = th.get("is_light") == "1"
-    shell_hex = "#e4e4ec" if is_light else _blend_hex(th["panel"], th["fg"], 0.06)
-    lip_hex = "#b8b8c6" if is_light else _blend_hex(th["bg"], "#000000", 0.35)
-    rim_hex = "#7a7a8a" if is_light else _blend_hex(th["well_rim"], th["fg"], 0.10)
-    well_hex = th["well_fill"]
-    wrim_hex = "#9a9aa8" if is_light else _blend_hex(th["border"], th["well_rim"], 0.65)
-    seam_hex = "#c6c6d4" if is_light else _blend_hex(th["panel"], th["well_rim"], 0.45)
-
-    shell = _hex_to_rgb(shell_hex)
-    lip = _hex_to_rgb(lip_hex)
-    rim = _hex_to_rgb(rim_hex)
-    well = _hex_to_rgb(well_hex)
-    wrim = _hex_to_rgb(wrim_hex)
-    seam = _hex_to_rgb(seam_hex)
-
-    if is_ps:
-        wells = ((124.0, 134.0, 31.0), (316.0, 134.0, 31.0), (174.0, 178.0, 28.0), (266.0, 178.0, 28.0))
-    else:
-        wells = ((132.0, 134.0, 31.0), (312.0, 134.0, 31.0), (176.0, 178.0, 26.0), (266.0, 178.0, 28.0))
-
-    buf = bytearray(w * h * 4)
-    for y in range(80, 286):
-        row_off = y * w * 4
-        t = max(0.0, min(1.0, (y - 86.0) / 180.0))
-        shade = 1.08 - 0.13 * t
-        s_r = int(min(255, shell[0] * shade))
-        s_g = int(min(255, shell[1] * shade))
-        s_b = int(min(255, shell[2] * shade))
-        for x in range(42, 398):
-            idx = row_off + x * 4
-            d_lip = _sd_controller_body(x, y - 9.0, is_ps)
-            d_body = _sd_controller_body(x, y, is_ps)
-            a_lip = _cov(d_lip)
-            a_body = _cov(d_body)
-            if a_lip <= 0.0 and a_body <= 0.0:
-                continue
-            if a_body > 0.0:
-                cr, cg, cb = s_r, s_g, s_b
-                sx = 220.0 - abs(x - 220.0)
-                if 158.0 < y < 226.0 and 58.0 < sx < 134.0:
-                    seam_d = abs((y - 166.0) - (132.0 - sx) * 0.72)
-                    sa = 0.55 * _cov(seam_d - 0.65)
-                    if sa > 0.0:
-                        cr = int(cr + (seam[0] - cr) * sa)
-                        cg = int(cg + (seam[1] - cg) * sa)
-                        cb = int(cb + (seam[2] - cb) * sa)
-                for wcx, wcy, wr in wells:
-                    wd = math.hypot(x - wcx, y - wcy)
-                    wa = _cov(wd - wr)
-                    if wa > 0.0:
-                        cr = int(cr + (well[0] - cr) * wa)
-                        cg = int(cg + (well[1] - cg) * wa)
-                        cb = int(cb + (well[2] - cb) * wa)
-                    wra = _cov(abs(wd - (wr - 0.9)) - 0.95)
-                    if wra > 0.0:
-                        cr = int(cr + (wrim[0] - cr) * wra)
-                        cg = int(cg + (wrim[1] - cg) * wra)
-                        cb = int(cb + (wrim[2] - cb) * wra)
-                if is_ps:
-                    tpd = _sd_rbox(x, y, 220.0, 118.0, 48.0, 26.0, 8.0)
-                    tpa = _cov(tpd)
-                    if tpa > 0.0:
-                        cr = int(cr + (well[0] - cr) * tpa)
-                        cg = int(cg + (well[1] - cg) * tpa)
-                        cb = int(cb + (well[2] - cb) * tpa)
-                    tpra = _cov(abs(tpd + 0.9) - 1.0)
-                    if tpra > 0.0:
-                        cr = int(cr + (wrim[0] - cr) * tpra)
-                        cg = int(cg + (wrim[1] - cg) * tpra)
-                        cb = int(cb + (wrim[2] - cb) * tpra)
-                ra = _cov(abs(d_body + 0.95) - 1.15)
-                if ra > 0.0:
-                    cr = int(cr + (rim[0] - cr) * ra)
-                    cg = int(cg + (rim[1] - cg) * ra)
-                    cb = int(cb + (rim[2] - cb) * ra)
-                out_a = a_body + a_lip * (1.0 - a_body)
-                if a_lip > 0.0 and a_body < 1.0:
-                    cr = int((cr * a_body + lip[0] * a_lip * (1.0 - a_body)) / out_a)
-                    cg = int((cg * a_body + lip[1] * a_lip * (1.0 - a_body)) / out_a)
-                    cb = int((cb * a_body + lip[2] * a_lip * (1.0 - a_body)) / out_a)
-                buf[idx] = max(0, min(255, cr))
-                buf[idx + 1] = max(0, min(255, cg))
-                buf[idx + 2] = max(0, min(255, cb))
-                buf[idx + 3] = int(round(out_a * 255))
-            else:
-                buf[idx] = lip[0]
-                buf[idx + 1] = lip[1]
-                buf[idx + 2] = lip[2]
-                buf[idx + 3] = int(round(a_lip * 255))
-    return _encode_rgba_png(w, h, buf)
-
-
-def _render_aa_rbox_sprite(bw: int, bh: int, radius: float, fill_hex: str, outline_hex: str) -> bytes:
-    w = bw + 4
-    h = bh + 4
-    cx = (w - 1) * 0.5
-    cy = (h - 1) * 0.5
-    hw = bw * 0.5
-    hh = bh * 0.5
-    fill = _hex_to_rgb(fill_hex)
-    rim = _hex_to_rgb(outline_hex)
-    buf = bytearray(w * h * 4)
-    idx = 0
-    for y in range(h):
-        for x in range(w):
-            d = _sd_rbox(x, y, cx, cy, hw, hh, radius)
-            oa = _cov(d)
-            if oa > 0.0:
-                cr, cg, cb = fill
-                ra = _cov(abs(d + 0.9) - 0.95)
-                if ra > 0.0:
-                    cr = int(cr + (rim[0] - cr) * ra)
-                    cg = int(cg + (rim[1] - cg) * ra)
-                    cb = int(cb + (rim[2] - cb) * ra)
-                buf[idx] = cr
-                buf[idx + 1] = cg
-                buf[idx + 2] = cb
-                buf[idx + 3] = int(round(oa * 255))
-            idx += 4
-    return _encode_rgba_png(w, h, buf)
-
-
 def _app_data_dir() -> str:
     exe_dir = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
     try:
@@ -762,9 +604,6 @@ class PlayerSlot:
     last_has_steer_sw: bool = False
     last_steer_on: bool = True
     last_tp_text: str = "TP: --"
-    last_tp_f1: Optional[Tuple[int, int]] = None
-    last_tp_f2: Optional[Tuple[int, int]] = None
-    last_tp_click: bool = False
 
     def is_running(self) -> bool:
         return self.worker_thread is not None and self.worker_thread.is_alive()
@@ -1957,9 +1796,8 @@ class FastrollerGUI(tk.Tk):
 
         viz_card = tk.Frame(right, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=10, pady=10)
         viz_card.pack(fill="both", expand=True)
-        self.lbl_viz_title = tk.Label(viz_card, text="Live Virtual Xbox 360 Controller (ViGEmBus)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"))
-        self.lbl_viz_title.pack(anchor="w", padx=4, pady=(0, 6))
-        self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=340)
+        tk.Label(viz_card, text="Live Virtual Xbox 360 Controller (ViGEmBus)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=4, pady=(0, 6))
+        self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=260)
         self.viz_canvas.pack(fill="both", expand=True)
 
         # Compact Slideshow Laser Pointer card (always 100% visible below visualizer!)
@@ -3336,9 +3174,6 @@ class FastrollerGUI(tk.Tk):
                     sl.last_steer_on = frame.steer_enabled
                     sl.last_axes = [lx, ly, rx, ry, lt * 2.0 - 1.0, rt * 2.0 - 1.0]
                     sl.last_btns = btns
-                    sl.last_tp_f1 = frame.tp_f1
-                    sl.last_tp_f2 = frame.tp_f2
-                    sl.last_tp_click = bool(frame.tp_click)
                     if frame.tp_click:
                         sl.last_tp_text = "TP: CLICK"
                     elif frame.tp_f1 and frame.tp_f2:
@@ -3635,262 +3470,50 @@ class FastrollerGUI(tk.Tk):
         ).pack(fill="x", padx=16, pady=(0, 10))
         tk.Button(dlg, text="Got it", bg=GREEN, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=18, pady=5, command=dlg.destroy).pack(pady=(0, 14))
 
-    def _get_ctrl_shell_sprite(self, is_ps: bool) -> tk.PhotoImage:
-        key = ("shell", bool(is_ps), self._theme_id)
-        img = self._aa_sprites.get(key)
-        if img is None:
-            png = _render_controller_shell(bool(is_ps), _THEME)
-            img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
-            self._aa_sprites[key] = img
-        return img
-
-    def _get_aa_rbox_sprite(self, bw: int, bh: int, radius: float, fill_hex: str, outline_hex: str) -> tk.PhotoImage:
-        key = ("rbox", int(bw), int(bh), round(radius, 1), fill_hex, outline_hex)
-        img = self._aa_sprites.get(key)
-        if img is None:
-            png = _render_aa_rbox_sprite(int(bw), int(bh), float(radius), fill_hex, outline_hex)
-            img = tk.PhotoImage(data=base64.b64encode(png).decode("ascii"))
-            self._aa_sprites[key] = img
-        return img
-
-    def _get_xbox_photo(self) -> Optional[tk.PhotoImage]:
-        if hasattr(self, "_xbox_photo_loaded"):
-            return self._xbox_photo_img
-        self._xbox_photo_loaded = True
-        self._xbox_photo_img: Optional[tk.PhotoImage] = None
-        try:
-            p = _asset_path("xbox_ctrl.png")
-            if os.path.isfile(p):
-                self._xbox_photo_img = tk.PhotoImage(file=p)
-        except Exception:
-            self._xbox_photo_img = None
-        return self._xbox_photo_img
-
     def _draw_xbox_viz(self, axes: List[float], btns: List[bool]) -> None:
         c = self.viz_canvas
         c.delete("all")
-        w = max(440, c.winfo_width())
-        h = max(340, c.winfo_height())
-
-        sl = self._active_slot()
-        is_ps = ("DS4" in sl.last_mode) or (sl.live_cfg.controller_type == "ds4")
-        if hasattr(self, "lbl_viz_title"):
-            want_t = "Live Virtual PlayStation DualSense / DS4 (ViGEmBus)" if is_ps else "Live Virtual Xbox Series Controller (ViGEmBus)"
-            if str(self.lbl_viz_title.cget("text")) != want_t:
-                self.lbl_viz_title.config(text=want_t)
-
-        def b_on(i: int) -> bool:
-            return i < len(btns) and bool(btns[i])
+        w = max(300, c.winfo_width())
+        h = max(240, c.winfo_height())
 
         lx, ly, rx, ry = axes[0], axes[1], axes[2], axes[3]
         lt = max(0.0, min(1.0, (axes[4] + 1.0) * 0.5))
         rt = max(0.0, min(1.0, (axes[5] + 1.0) * 0.5))
 
-        fg_c = _THEME["fg"]
-        muted_c = _THEME["muted"]
-        well_c = _THEME["well_fill"]
-        rim_c = _THEME["well_rim"]
-        canvas_c = _THEME["canvas"]
-        is_light = _THEME.get("is_light") == "1"
+        # Triggers (theme-matched neutral bars)
+        self._draw_bar(c, 40, 26, 130, 14, lt, "LT", _THEME["bar_fill"])
+        self._draw_bar(c, w - 170, 26, 130, 14, rt, "RT", _THEME["bar_fill"])
 
-        # Real Xbox Series photo visualizer (Unsplash CC-free asset bundled in EXE)
-        xbox_photo = None if is_ps else self._get_xbox_photo()
-        if xbox_photo is not None:
-            pw, ph = xbox_photo.width(), xbox_photo.height()  # 380x271
-            # Reserve 62px above shoulders for floating LT/RT + LB/RB
-            ox = (w - pw) * 0.5
-            oy = max(58.0, (h - ph + 32.0) * 0.5)
+        # Sticks
+        r = min(56, int(min(w, h) * 0.16))
+        self._draw_stick(c, int(w * 0.27), int(h * 0.50), r, lx, ly, "LEFT STICK (STEER)")
+        self._draw_stick(c, int(w * 0.73), int(h * 0.50), r, rx, ry, "RIGHT STICK")
 
-            # Floating LT / RT vertical analog fill triggers above shoulders
-            for tcx, tval, tlbl, side_off in ((96.0, lt, "LT", -30), (266.0, rt, "RT", 30)):
-                tx, ty = ox + tcx, oy - 36.0
-                tw, th_p = 24, 34
-                c.create_image(tx, ty, image=self._get_aa_rbox_sprite(tw, th_p, 9.0, well_c, fg_c if tval > 0.05 else rim_c))
-                if tval > 0.01:
-                    fh = max(3.0, (th_p - 6.0) * tval)
-                    fx0 = tx - (tw - 6.0) * 0.5
-                    fy1 = ty + (th_p - 6.0) * 0.5
-                    c.create_rectangle(fx0, fy1 - fh, fx0 + (tw - 6.0), fy1, fill="#22c55e" if tval > 0.05 else fg_c, outline="")
-                c.create_text(tx + side_off, ty - 6, text=tlbl, fill=fg_c if tval > 0.05 else muted_c, font=("Segoe UI", 8, "bold"))
-                c.create_text(tx + side_off, ty + 7, text=f"{int(round(tval * 100))}%", fill=fg_c if tval > 0.05 else muted_c, font=("Consolas", 8))
-
-            # Floating LB / RB shoulder bumper pills
-            for bcx, pressed, blbl in ((96.0, b_on(4), "LB"), (266.0, b_on(5), "RB")):
-                bx, by = ox + bcx, oy - 9.0
-                bfill = "#22c55e" if pressed else well_c
-                brim = "#86efac" if pressed else rim_c
-                c.create_image(bx, by, image=self._get_aa_rbox_sprite(50, 15, 7.0, bfill, brim))
-                c.create_text(bx, by, text=blbl, fill="#0d0d0f" if pressed else muted_c, font=("Segoe UI", 7, "bold"))
-
-            # Draw the real Xbox Series photo!
-            c.create_image(ox + pw * 0.5, oy + ph * 0.5, image=xbox_photo)
-
-            # Live moving thumbsticks + L3/R3 click halo
-            for scx, scy, vx, vy, clk, tag in (
-                (77.0, 74.0, lx, ly, b_on(8), "L3"),
-                (235.0, 134.0, rx, ry, b_on(9), "R3"),
-            ):
-                sx, sy = ox + scx, oy + scy
-                dx = max(-11.0, min(11.0, vx * 11.0))
-                dy = max(-11.0, min(11.0, -vy * 11.0))
-                moving = (vx * vx + vy * vy) > 0.004
-                if clk:
-                    c.create_oval(sx - 23, sy - 23, sx + 23, sy + 23, outline="#a855f7", width=3)
-                if moving or clk:
-                    c.create_oval(sx + dx - 16, sy + dy - 16, sx + dx + 16, sy + dy + 16, fill="#18181c", outline="#a855f7" if clk else "#22c55e", width=2)
-                    c.create_oval(sx + dx - 10, sy + dy - 10, sx + dx + 10, sy + dy + 10, fill="#24242a", outline="#3f3f4a", width=1)
-                    if clk:
-                        c.create_text(sx + dx, sy + dy, text=tag, fill="#e9d5ff", font=("Segoe UI", 7, "bold"))
-
-            # Live ABXY glow rings aligned directly over real photo buttons
-            for fcx, fcy, pressed, lbl, col in (
-                (286.0, 100.0, b_on(0), "A", "#22c55e"),
-                (313.0, 74.0, b_on(1), "B", "#ef4444"),
-                (258.0, 74.0, b_on(2), "X", "#3b82f6"),
-                (286.0, 48.0, b_on(3), "Y", "#eab308"),
-            ):
-                if pressed:
-                    fx, fy = ox + fcx, oy + fcy
-                    c.create_image(fx, fy, image=self._get_aa_btn_sprite(28, col, "#ffffff"))
-                    c.create_text(fx, fy, text=lbl, fill="#0d0d0f", font=("Segoe UI", 10, "bold"))
-
-            # Live D-Pad directional highlights over real cross D-Pad
-            for dcx, dcy, pressed, sym in (
-                (130.0, 114.0, b_on(11), "▲"),
-                (130.0, 154.0, b_on(12), "▼"),
-                (110.0, 134.0, b_on(13), "◄"),
-                (150.0, 134.0, b_on(14), "►"),
-            ):
-                if pressed:
-                    dx_p, dy_p = ox + dcx, oy + dcy
-                    c.create_image(dx_p, dy_p, image=self._get_aa_btn_sprite(18, "#22c55e", "#bbf7d0"))
-                    c.create_text(dx_p, dy_p, text=sym, fill="#0d0d0f", font=("Segoe UI", 7, "bold"))
-
-            # Live View (BK), Menu (ST), and Xbox Guide button glow rings
-            if b_on(6):
-                c.create_oval(ox + 152 - 12, oy + 74 - 12, ox + 152 + 12, oy + 74 + 12, outline="#22c55e", width=3)
-            if b_on(7):
-                c.create_oval(ox + 210 - 12, oy + 74 - 12, ox + 210 + 12, oy + 74 + 12, outline="#22c55e", width=3)
-            if b_on(10):
-                c.create_oval(ox + 181 - 18, oy + 36 - 18, ox + 181 + 18, oy + 36 + 18, outline="#22c55e", width=4)
-
-            # Subtle stick coordinate readouts under grips
-            c.create_text(ox + 54.0, oy + ph - 6.0, text=f"LS ({lx:+.2f}, {ly:+.2f})", fill=muted_c, font=("Consolas", 8))
-            c.create_text(ox + pw - 54.0, oy + ph - 6.0, text=f"RS ({rx:+.2f}, {ry:+.2f})", fill=muted_c, font=("Consolas", 8))
-            return
-
-        # Center 440x300 ergonomic procedural SDF controller silhouette (DualSense & Xbox fallback)
-        ox = (w - 440) * 0.5
-        oy = (h - 300) * 0.5
-        active_text = "#ffffff" if not is_light else "#18181b"
-
-        # 1. Floating analog triggers (LT/RT or L2/R2) above shoulders
-        trig_positions = ((128.0, lt, "L2" if is_ps else "LT"), (312.0, rt, "R2" if is_ps else "RT"))
-        for tcx, tval, tlbl in trig_positions:
-            tx, ty = ox + tcx, oy + 36.0
-            tw, th_p = 28, 44
-            c.create_image(tx, ty, image=self._get_aa_rbox_sprite(tw, th_p, 11.0, well_c, fg_c if tval > 0.05 else rim_c))
-            if tval > 0.01:
-                fh = max(4.0, (th_p - 6.0) * tval)
-                fx0 = tx - (tw - 6.0) * 0.5
-                fy1 = ty + (th_p - 6.0) * 0.5
-                c.create_rectangle(fx0, fy1 - fh, fx0 + (tw - 6.0), fy1, fill=_THEME["bar_fill"] if not is_light else "#27272a", outline="")
-            c.create_text(tx - 28 if tcx < 220 else tx + 28, ty - 7, text=tlbl, fill=fg_c if tval > 0.05 else muted_c, font=("Segoe UI", 8, "bold"))
-            c.create_text(tx - 28 if tcx < 220 else tx + 28, ty + 7, text=f"{int(round(tval * 100))}%", fill=fg_c if tval > 0.05 else muted_c, font=("Consolas", 8))
-
-        # 2. Floating shoulder bumpers (LB/RB or L1/R1)
-        for bcx, pressed, blbl in ((128.0, b_on(4), "L1" if is_ps else "LB"), (312.0, b_on(5), "R1" if is_ps else "RB")):
-            bx, by = ox + bcx, oy + 72.0
-            bfill = fg_c if pressed else well_c
-            brim = fg_c if pressed else rim_c
-            c.create_image(bx, by, image=self._get_aa_rbox_sprite(48, 16, 7.0, bfill, brim))
-            c.create_text(bx, by, text=blbl, fill=canvas_c if pressed else muted_c, font=("Segoe UI", 7, "bold"))
-
-        # 3. Cached anti-aliased controller shell silhouette
-        c.create_image(ox + 220.0, oy + 150.0, image=self._get_ctrl_shell_sprite(is_ps))
-
-        def draw_mini_stick(cx: float, cy: float, vx: float, vy: float, click: bool, tag: str) -> None:
-            sx, sy = ox + cx, oy + cy
-            if click:
-                c.create_image(sx, sy, image=self._get_aa_btn_sprite(50, "#a855f7", "#d8b4fe"))
-            dx = max(-14.0, min(14.0, vx * 14.0))
-            dy = max(-14.0, min(14.0, -vy * 14.0))
-            moving = (vx * vx + vy * vy) > 0.004 or click
-            c.create_image(sx + dx, sy + dy, image=self._get_aa_knob_sprite(14, moving))
-            if click:
-                c.create_text(sx + dx, sy + dy, text=tag, fill="#101013", font=("Segoe UI", 7, "bold"))
-
-        def draw_dpad(cx: float, cy: float) -> None:
-            dx0, dy0 = ox + cx, oy + cy
-            # 11=UP, 12=DOWN, 13=LEFT, 14=RIGHT
-            arms = (
-                (0, -14, 14, 17, b_on(11), "▲"),
-                (0, 14, 14, 17, b_on(12), "▼"),
-                (-14, 0, 17, 14, b_on(13), "◄"),
-                (14, 0, 17, 14, b_on(14), "►"),
-            )
-            for ax, ay, aw, ah, pr, sym in arms:
-                afill = fg_c if pr else _THEME["btn_off"]
-                arim = fg_c if pr else _THEME["btn_off_rim"]
-                c.create_image(dx0 + ax, dy0 + ay, image=self._get_aa_rbox_sprite(aw, ah, 4.0, afill, arim))
-                c.create_text(dx0 + ax, dy0 + ay, text=sym, fill=canvas_c if pr else muted_c, font=("Segoe UI", 7, "bold"))
-
-        def draw_face_btn(cx: float, cy: float, pressed: bool, lbl: str, col: str) -> None:
-            fx, fy = ox + cx, oy + cy
-            fcol = col if pressed else _THEME["btn_off"]
-            ocol = col if pressed else _blend_hex(_THEME["btn_off_rim"], col, 0.38)
-            c.create_image(fx, fy, image=self._get_aa_btn_sprite(20, fcol, ocol))
-            c.create_text(fx, fy, text=lbl, fill="#0d0d0f" if pressed else (col if not is_light else fg_c), font=("Segoe UI", 8, "bold"))
-
-        def draw_small_btn(cx: float, cy: float, pressed: bool, lbl: str, diam: int = 16, on_col: Optional[str] = None) -> None:
-            sx, sy = ox + cx, oy + cy
-            ac = on_col or fg_c
-            fcol = ac if pressed else _THEME["btn_off"]
-            ocol = ac if pressed else rim_c
-            c.create_image(sx, sy, image=self._get_aa_btn_sprite(diam, fcol, ocol))
-            c.create_text(sx, sy, text=lbl, fill=canvas_c if pressed else muted_c, font=("Segoe UI", 6 if diam < 22 else 7, "bold"))
-
-        if is_ps:
-            # PS5 DualSense layout: D-Pad top-left, Face top-right, Symmetric bottom sticks, Live Touchpad center!
-            draw_dpad(124.0, 134.0)
-            draw_face_btn(316.0, 117.0, b_on(3), "△", "#34d399")
-            draw_face_btn(333.0, 134.0, b_on(1), "○", "#f87171")
-            draw_face_btn(316.0, 151.0, b_on(0), "✕", "#60a5fa")
-            draw_face_btn(299.0, 134.0, b_on(2), "□", "#f472b6")
-            draw_mini_stick(174.0, 178.0, lx, ly, b_on(8), "L3")
-            draw_mini_stick(266.0, 178.0, rx, ry, b_on(9), "R3")
-            draw_small_btn(160.0, 108.0, b_on(6), "CR", 15)
-            draw_small_btn(280.0, 108.0, b_on(7), "OP", 15)
-            draw_small_btn(220.0, 170.0, b_on(10), "PS", 20, "#60a5fa")
-
-            # Live DualSense Touchpad overlay (0..1919 x 0..941 mapped inside touchpad plate!)
-            tp_x0, tp_y0, tp_w, tp_h = ox + 172.0, oy + 92.0, 96.0, 52.0
-            with self._state_lock:
-                f1, f2, tpc = sl.last_tp_f1, sl.last_tp_f2, sl.last_tp_click
-            if tpc:
-                c.create_rectangle(tp_x0 + 2, tp_y0 + 2, tp_x0 + tp_w - 2, tp_y0 + tp_h - 2, fill="#2563eb", outline="#93c5fd", width=1)
-            c.create_text(tp_x0 + tp_w * 0.5, tp_y0 + tp_h * 0.5, text="CLICK" if tpc else "TOUCHPAD", fill="#ffffff" if tpc else _blend_hex(muted_c, well_c, 0.45), font=("Segoe UI", 6, "bold"))
-            for pt in (f1, f2):
-                if pt:
-                    px = tp_x0 + 5.0 + max(0.0, min(1.0, pt[0] / 1919.0)) * (tp_w - 10.0)
-                    py = tp_y0 + 5.0 + max(0.0, min(1.0, pt[1] / 941.0)) * (tp_h - 10.0)
-                    c.create_oval(px - 5, py - 5, px + 5, py + 5, fill="#60a5fa", outline="#ffffff", width=1)
+        # Buttons strip (dual Xbox / PlayStation labels matching resolve_xbox_buttons order!)
+        is_ds4 = ("DS4" in self._active_slot().last_mode) or (self._active_slot().live_cfg.controller_type == "ds4")
+        if is_ds4:
+            labels = ["✕", "○", "□", "△", "L1", "R1", "CR", "OP", "L3", "R3", "PS", "▲", "▼", "◄", "►"]
         else:
-            # Xbox 360 layout: LS top-left, D-Pad bottom-left, RS bottom-right, ABXY top-right
-            draw_mini_stick(132.0, 134.0, lx, ly, b_on(8), "L3")
-            draw_dpad(176.0, 178.0)
-            draw_mini_stick(266.0, 178.0, rx, ry, b_on(9), "R3")
-            draw_face_btn(312.0, 117.0, b_on(3), "Y", "#eab308")
-            draw_face_btn(329.0, 134.0, b_on(1), "B", "#ef4444")
-            draw_face_btn(312.0, 151.0, b_on(0), "A", "#22c55e")
-            draw_face_btn(295.0, 134.0, b_on(2), "X", "#3b82f6")
-            draw_small_btn(192.0, 132.0, b_on(6), "BK", 17)
-            draw_small_btn(248.0, 132.0, b_on(7), "ST", 17)
-            draw_small_btn(220.0, 108.0, b_on(10), "X", 24, "#22c55e")
-
-        # Subtle stick coordinate readouts under grips
-        c.create_text(ox + 92.0, oy + 278.0, text=f"LS ({lx:+.2f}, {ly:+.2f})", fill=muted_c, font=("Consolas", 8))
-        c.create_text(ox + 348.0, oy + 278.0, text=f"RS ({rx:+.2f}, {ry:+.2f})", fill=muted_c, font=("Consolas", 8))
+            labels = ["A", "B", "X", "Y", "LB", "RB", "BK", "ST", "L3", "R3", "GD", "▲", "▼", "◄", "►"]
+        colors = [
+            "#22c55e", "#ef4444", "#3b82f6", "#eab308",
+            "#94a3b8", "#94a3b8", "#94a3b8", "#94a3b8",
+            "#a855f7", "#a855f7", "#e4e4e7",
+            "#d4d4d8", "#d4d4d8", "#d4d4d8", "#d4d4d8",
+        ]
+        bw = 30
+        gap = 5
+        total_w = len(labels) * bw + (len(labels) - 1) * gap
+        sx = (w - total_w) // 2
+        sy = h - 48
+        for i, lbl in enumerate(labels):
+            active = i < len(btns) and btns[i]
+            x0 = sx + i * (bw + gap)
+            fcol = colors[i] if active else _THEME["btn_off"]
+            ocol = colors[i] if active else _THEME["btn_off_rim"]
+            spr = self._get_aa_btn_sprite(bw, fcol, ocol)
+            c.create_image(x0 + bw / 2, sy + bw / 2, image=spr)
+            c.create_text(x0 + bw / 2, sy + bw / 2, text=lbl, fill=_THEME["canvas"] if active else MUTED, font=("Segoe UI", 8, "bold"))
 
     def _get_aa_well_sprite(self, r: int) -> tk.PhotoImage:
         key = ("well", int(r), self._theme_id)

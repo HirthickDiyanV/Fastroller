@@ -3,7 +3,7 @@
 Low-latency Android-to-Windows **steering wheel**, **Xbox 360 / PS4 (DualShock 4) controller**, **Trackpad / Pointing Mouse**, and **Slideshow Laser Pointer** fork of **DroidPad**, built with **ViGEmBus** (`vgamepad`) + Win32 `SendInput`.
 
 > Made With Love, **Hirthick Diyan V** (`hirthickdiyan.v@gmail.com`)  
-> Based on **DroidPad** by William Shackleton (`digitalsquid.co.uk`) · Icon by Sascha Lücking (Noun Project) · Xbox photo by Pedro Bariak (Unsplash) · Licensed under **GPL v3**.
+> Based on **DroidPad** by William Shackleton (`digitalsquid.co.uk`) · Icon by Sascha Lücking (Noun Project) · Licensed under **GPL v3**.
 
 ## Downloads
 
@@ -11,11 +11,7 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.5.1)
-
-- **Live Xbox Series & PlayStation DualSense Visualizer (`v4.5.0–v4.5.1`)**
-  - **Xbox mode:** uses a clean transparent **Xbox Series X|S photo** (Unsplash, courtesy of Pedro Bariak) with pixel-aligned live moving thumbsticks (`L3`/`R3` halo), colored `A/B/X/Y` glow highlights, `D-Pad` arrows, `View/Menu/Guide` rings, floating analog `LT/RT` fill triggers, and `LB/RB` bumper pills.
-  - **PlayStation mode:** auto-switches live to the procedural anti-aliased SDF **PlayStation DualSense** silhouette with symmetric sticks, `△/○/□/✕`, `L1/R1/L2/R2`, and a **live 2-finger Touchpad** showing real-time finger dots + click flash.
+## Key Features (v4.5.2)
 
 - **6 Matching Themes + Instant PC Theme Switcher (`v4.3.3–v4.4.0`)**
   - Choose between **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** on both **PC** (live **Theme** dropdown in the top bar — zero restart!) and **Android** (**Settings → Theme**).
