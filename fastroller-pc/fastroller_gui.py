@@ -1709,7 +1709,7 @@ class FastrollerGUI(tk.Tk):
         self.btn_mic_inline.pack(side="left", padx=(6, 4))
         self.btn_mic_mute_inline = tk.Button(mic_inline, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
         self.btn_mic_mute_inline.pack(side="left", padx=(0, 6))
-        self.lbl_mic_inline = tk.Label(mic_inline, text="Fastroller Controller Mic (OFF)", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.lbl_mic_inline = tk.Label(mic_inline, text="Mic via VB-CABLE (OFF)", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w")
         self.lbl_mic_inline.pack(side="left", fill="x", expand=True)
 
         # Steering & Sensitivity card
@@ -2445,7 +2445,7 @@ class FastrollerGUI(tk.Tk):
 
         hdr = tk.Frame(card, bg=PANEL)
         hdr.pack(fill="x", pady=(0, 6))
-        tk.Label(hdr, text="Fastroller Controller Mic", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        tk.Label(hdr, text="Phone Microphone (via VB-CABLE)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
         self.lbl_mic_status = tk.Label(hdr, text="OFF", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
         self.lbl_mic_status.pack(side="right")
 
@@ -2498,10 +2498,10 @@ class FastrollerGUI(tk.Tk):
         tk.Label(
             tips,
             text=(
-                "1. Install free VB-CABLE once (click the button above if missing).\n"
-                "2. Open the Mic tab on your phone (or tap the top-right MIC button inside any Controller layout).\n"
-                "3. Select CABLE Output (VB-Audio Virtual Cable) as your Microphone in Discord / Zoom / your game.\n"
-                "   Tip: Click 'Rename in Windows Sound' above to rename CABLE Output to 'Fastroller Controller Mic'."
+                "1. Reminder: Your phone mic appears in Windows / Discord / Zoom / games as:\n"
+                "   \"CABLE Output (VB-Audio Virtual Cable)\" — pick that as your Microphone.\n"
+                "2. Open the Mic tab on your phone (or tap the top-right MIC pill inside any Controller layout).\n"
+                "3. VB-CABLE is free donationware from www.vb-cable.com (install once if missing)."
             ),
             bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
         ).pack(fill="x")
@@ -2530,11 +2530,11 @@ class FastrollerGUI(tk.Tk):
         self._mic_vb_installed = (vb_id is not None)
         if self._mic_vb_installed:
             self.frame_vb_banner.config(bg="#064e3b", highlightbackground="#34d399")
-            self.lbl_vb_banner.config(text="Fastroller Controller Mic (VB-CABLE) ready!", bg="#064e3b", fg="#a7f3d0")
-            self.btn_vb_action.config(text="Rename in Windows Sound", bg="#047857", fg="#ecfdf5")
+            self.lbl_vb_banner.config(text="VB-CABLE ready — select \"CABLE Output (VB-Audio Virtual Cable)\" as your mic in Discord, Zoom, or games.", bg="#064e3b", fg="#a7f3d0")
+            self.btn_vb_action.config(text="Open Sound Settings", bg="#047857", fg="#ecfdf5")
         else:
             self.frame_vb_banner.config(bg="#451a03", highlightbackground="#f59e0b")
-            self.lbl_vb_banner.config(text="VB-CABLE not installed — install it so Discord/Zoom/games see 'Fastroller Controller Mic' (speakers work for testing).", bg="#451a03", fg="#fde68a")
+            self.lbl_vb_banner.config(text="VB-CABLE not installed — download free donationware from www.vb-cable.com (speakers work for testing).", bg="#451a03", fg="#fde68a")
             self.btn_vb_action.config(text="Download VB-CABLE", bg="#78350f", fg="#fef3c7")
         self.frame_vb_banner.pack(fill="x", pady=(0, 8), before=self.mic_dev_combo.master)
         self._apply_mic_device()
@@ -3649,7 +3649,7 @@ class FastrollerGUI(tk.Tk):
             self.lbl_mic_status.config(text=mst, fg=msc)
             if hasattr(self, "lbl_mic_inline"):
                 short_m = "OFF" if not self._mic_rx.is_running() else ("MUTED" if self._mic_rx.muted else (f"LIVE {self._mic_rx.sample_rate // 1000}kHz" if self._mic_rx.sample_rate else "WAITING"))
-                self.lbl_mic_inline.config(text=f"Fastroller Controller Mic ({short_m})", fg=AMBER if self._mic_rx.muted else msc)
+                self.lbl_mic_inline.config(text=f"VB-CABLE Mic ({short_m})", fg=AMBER if self._mic_rx.muted else msc)
             w = max(1, self.mic_vu_canvas.winfo_width())
             lv = 0.0 if (not self._mic_rx.is_running() or self._mic_rx.muted) else max(0.0, min(1.0, self._mic_rx.level))
             col_vu = "#ef4444" if lv > 0.85 else ("#f59e0b" if lv > 0.65 else "#34d399")

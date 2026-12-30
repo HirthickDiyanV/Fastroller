@@ -75,14 +75,14 @@ public class MicActivity extends Activity {
 				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
 		TextView title = new TextView(this);
-		title.setText("Fastroller Controller Mic");
+		title.setText("Phone Microphone (VB-CABLE)");
 		title.setTextColor(fg);
 		title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
 		title.setTypeface(null, Typeface.BOLD);
 		card.addView(title);
 
 		TextView sub = new TextView(this);
-		sub.setText("Routes over USB (ADB) or Wi-Fi on port 3145 to VB-CABLE on PC — zero impact on controller latency.");
+		sub.setText("Routes over USB (ADB) or Wi-Fi (port 3145) to VB-CABLE on PC. Select 'CABLE Output (VB-Audio Virtual Cable)' as your mic in Discord/Zoom/games.");
 		sub.setTextColor(muted);
 		sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
 		sub.setPadding(0, Math.round(4 * d), 0, Math.round(12 * d));

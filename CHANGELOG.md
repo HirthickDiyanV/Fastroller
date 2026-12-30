@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ai. Clear VB-CABLE Mic Labels & Donationware Credit (v4.6.1)
+
+- **Simplified VB-CABLE labeling & user reminder (`fastroller_mic.py`, `fastroller_gui.py`, `MicActivity.java`):**
+  - Replaced custom "Fastroller Controller Mic" label / rename button with clear **VB-CABLE** labeling (`VB-CABLE (select 'CABLE Output' in apps)`).
+  - Reminds users to select **`CABLE Output (VB-Audio Virtual Cable)`** as their microphone in Discord, Zoom, and games, with donationware credit to `www.vb-cable.com`.
+  - **Latency impact:** 0 ms (text/label changes only).
+- **Version Bump (`v4.6.1`):** PC `4.6.1`, Android `versionCode=276` / `4.6.1-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.1/` & root):**
+  - `Fastroller.exe` (`15,821,922` bytes, SHA-256 `C0670483F0050C2A7B57E2389624D5D8D253EB6ECC1DD19BAAA474C9550BBC5E`)
+  - `Fastroller-Setup.exe` (`22,318,798` bytes, SHA-256 `EA1014B516F73046F9A941476B28BCFFCC77719F2ECCA114022D250604855FA`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `A1F4D5E4077A64B4FDCEDCDC41B46B995067C775A3F789E58E7FDF87EED4EBA9`, `versionCode=276`, `4.6.1-fastroller`)
+
 ## 2ah. Fastroller Controller Mic (VB-CABLE, Port 3145) (v4.6.0)
 
 - **Dedicated low-latency phone microphone streamer (`MicStreamer.java`, `MicActivity.java`, `DroidPad.java`, `Buttons.java`):**
