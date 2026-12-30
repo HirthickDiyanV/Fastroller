@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.9.3"
+APP_VERSION = "4.9.4"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -222,15 +222,17 @@ class WinMouseKeyboard:
         self.prev_buttons = (left, middle, right)
         return flags
 
-    def send_mouse(self, dx: int, dy: int, left: bool, middle: bool, right: bool, wheel_clicks: int, hwheel_clicks: int = 0) -> None:
+    def send_mouse(self, dx: int, dy: int, left: bool, middle: bool, right: bool, wheel_clicks: int, hwheel_clicks: int = 0, wheel_raw: int = 0, hwheel_raw: int = 0) -> None:
         events: List[INPUT] = []
         bflags = self._button_flags(left, middle, right)
         if bflags:
             events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, 0, bflags, 0, 0))))
-        if wheel_clicks:
-            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, wheel_clicks * 120, MOUSEEVENTF_WHEEL, 0, 0))))
-        if hwheel_clicks:
-            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, hwheel_clicks * 120, MOUSEEVENTF_HWHEEL, 0, 0))))
+        w_data = wheel_raw if wheel_raw else wheel_clicks * 120
+        hw_data = hwheel_raw if hwheel_raw else hwheel_clicks * 120
+        if w_data:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, w_data, MOUSEEVENTF_WHEEL, 0, 0))))
+        if hw_data:
+            events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(0, 0, hw_data, MOUSEEVENTF_HWHEEL, 0, 0))))
         if dx or dy:
             events.append(INPUT(type=INPUT_MOUSE, u=_INPUT_UNION(mi=MOUSEINPUT(dx, dy, 0, MOUSEEVENTF_MOVE, 0, 0))))
         self._send_events(events)
@@ -2078,10 +2080,14 @@ def run_session(
     tp_gest_start_dist = 0.0
     tp_gest_prev_mid = (0.0, 0.0)
     tp_gest_prev_dist = 0.0
+    tp_gest_prev_t = 0.0
     tp_gest_start_t = 0.0
     tp_gest_moved = 0.0
     tp_scroll_acc = 0.0
     tp_hscroll_acc = 0.0
+    tp_vel_y = 0.0
+    tp_vel_x = 0.0
+    tp_inertia_t = 0.0
     tp_pinch_acc = 0.0
     tp_rclick_until = 0.0
 
@@ -2324,10 +2330,10 @@ def run_session(
                 if on_state is not None:
                     on_state(mode_label, mapped, current_hz)
             elif mode_type == MODE_MOUSE:
-                dx = dy = wheel = hwheel = pinch_wheel = 0
+                dx = dy = wheel = hwheel = wheel_raw = hwheel_raw = pinch_wheel = 0
                 now_g = time.perf_counter()
                 if frame.tp_f1 is not None and frame.tp_f2 is not None:
-                    # Two-finger Trackpad gestures: Scroll (V/H) & Pinch-to-Zoom (Ctrl+Wheel)
+                    # Two-finger Trackpad gestures: Pixel-smooth Scroll (V/H + inertia) & Pinch-to-Zoom (Ctrl+Wheel)
                     fx1, fy1 = frame.tp_f1[0] / 1919.0, frame.tp_f1[1] / 941.0
                     fx2, fy2 = frame.tp_f2[0] / 1919.0, frame.tp_f2[1] / 941.0
                     mid = ((fx1 + fx2) * 0.5, (fy1 + fy2) * 0.5)
@@ -2340,16 +2346,21 @@ def run_session(
                         tp_gest_start_dist = dist
                         tp_gest_prev_dist = dist
                         tp_gest_start_t = now_g
+                        tp_gest_prev_t = now_g
                         tp_gest_moved = 0.0
                         tp_scroll_acc = 0.0
                         tp_hscroll_acc = 0.0
+                        tp_vel_y = 0.0
+                        tp_vel_x = 0.0
                         tp_pinch_acc = 0.0
                     else:
+                        dt_g = clamp(now_g - tp_gest_prev_t, 0.002, 0.08)
                         d_mx = mid[0] - tp_gest_prev_mid[0]
                         d_my = mid[1] - tp_gest_prev_mid[1]
                         d_dist = dist - tp_gest_prev_dist
                         tp_gest_prev_mid = mid
                         tp_gest_prev_dist = dist
+                        tp_gest_prev_t = now_g
                         tp_gest_moved += abs(d_mx) + abs(d_my) + abs(d_dist)
 
                         if tp_gest_mode == "":
@@ -2357,34 +2368,68 @@ def run_session(
                             tot_mid = math.hypot((mid[0] - tp_gest_start_mid[0]) * 1.4, mid[1] - tp_gest_start_mid[1])
                             if tot_dist > 0.055 and tot_dist > tot_mid * 0.85:
                                 tp_gest_mode = "pinch"
-                            elif tot_mid > 0.032:
+                            elif tot_mid > 0.025:
                                 tp_gest_mode = "scroll"
 
                         if tp_gest_mode == "pinch":
-                            tp_pinch_acc += d_dist / 0.065
+                            tp_pinch_acc += d_dist / 0.075
                             if abs(tp_pinch_acc) >= 1.0:
                                 pinch_wheel = int(tp_pinch_acc)
                                 tp_pinch_acc -= pinch_wheel
                         elif tp_gest_mode == "scroll":
-                            # Natural laptop scrolling: fingers up -> scroll down (-wheel), fingers down -> scroll up (+wheel)
-                            tp_scroll_acc += d_my * 16.0
+                            # High-resolution sub-notch deltas (Windows smooth scroll — no chunky 120-unit jumps!)
+                            ry = d_my * 1500.0
+                            rx = -d_mx * 1200.0
+                            tp_scroll_acc += ry
+                            tp_hscroll_acc += rx
                             if abs(tp_scroll_acc) >= 1.0:
-                                wheel = int(tp_scroll_acc)
-                                tp_scroll_acc -= wheel
-                            tp_hscroll_acc += -d_mx * 14.0
+                                wheel_raw = int(tp_scroll_acc)
+                                tp_scroll_acc -= wheel_raw
                             if abs(tp_hscroll_acc) >= 1.0:
-                                hwheel = int(tp_hscroll_acc)
-                                tp_hscroll_acc -= hwheel
+                                hwheel_raw = int(tp_hscroll_acc)
+                                tp_hscroll_acc -= hwheel_raw
+                            # EMA velocity for smooth coasting inertia after lift
+                            tp_vel_y = tp_vel_y * 0.55 + (ry / dt_g) * 0.45
+                            tp_vel_x = tp_vel_x * 0.55 + (rx / dt_g) * 0.45
                 else:
                     if tp_gest_active:
                         # Quick two-finger tap fires Right-click
                         if tp_gest_mode == "" and tp_gest_moved < 0.06 and (now_g - tp_gest_start_t) < 0.24:
                             tp_rclick_until = now_g + 0.08
+                        # Start inertia coast if lifting cleanly from a scroll flick
+                        if tp_gest_mode == "scroll" and (abs(tp_vel_y) > 220.0 or abs(tp_vel_x) > 220.0):
+                            tp_inertia_t = now_g
+                        else:
+                            tp_vel_y = 0.0
+                            tp_vel_x = 0.0
                         tp_gest_active = False
                         tp_gest_mode = ""
                         tp_scroll_acc = 0.0
                         tp_hscroll_acc = 0.0
                         tp_pinch_acc = 0.0
+
+                    if frame.tp_f1 is not None:
+                        # Touching the pad immediately cancels any active coasting inertia
+                        tp_vel_y = 0.0
+                        tp_vel_x = 0.0
+                    elif tp_vel_y != 0.0 or tp_vel_x != 0.0:
+                        dt_i = clamp(now_g - tp_inertia_t, 0.002, 0.05)
+                        tp_inertia_t = now_g
+                        decay = math.exp(-dt_i * 6.5)
+                        tp_vel_y *= decay
+                        tp_vel_x *= decay
+                        if abs(tp_vel_y) < 35.0:
+                            tp_vel_y = 0.0
+                        if abs(tp_vel_x) < 35.0:
+                            tp_vel_x = 0.0
+                        tp_scroll_acc += tp_vel_y * dt_i
+                        tp_hscroll_acc += tp_vel_x * dt_i
+                        if abs(tp_scroll_acc) >= 1.0:
+                            wheel_raw = int(tp_scroll_acc)
+                            tp_scroll_acc -= wheel_raw
+                        if abs(tp_hscroll_acc) >= 1.0:
+                            hwheel_raw = int(tp_hscroll_acc)
+                            tp_hscroll_acc -= hwheel_raw
 
                     if frame.tp_f1 is not None and prev_frame.tp_f1 is not None and prev_frame.tp_f2 is None:
                         # Pixel-exact continuous single-finger cursor tracking (zero jump!)
@@ -2408,7 +2453,7 @@ def run_session(
                 br = (frame.buttons[2] if len(frame.buttons) > 2 else False) or (now_g < tp_rclick_until)
                 if pinch_wheel:
                     winio.send_ctrl_wheel(pinch_wheel)
-                winio.send_mouse(dx, dy, bl, bm, br, wheel, hwheel)
+                winio.send_mouse(dx, dy, bl, bm, br, wheel, hwheel, wheel_raw=wheel_raw, hwheel_raw=hwheel_raw)
                 if emit_ui:
                     on_state(mode_label, frame, current_hz)
             elif mode_type == MODE_ABSMOUSE:

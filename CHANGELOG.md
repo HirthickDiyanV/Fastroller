@@ -1427,3 +1427,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Now guards the tilt fallback behind `len(frame.touchpad) < 2`, keeping Trackpad layouts rock-solid and zero-drift whenever no finger is touching (Simple Mouse tilt layouts continue to work normally).
 - **Version Sync:** Bumped PC & installer to `4.9.3` (Android APK stays `v4.9.2`, unchanged).
 - **Latency impact:** `0 ms`.
+
+---
+
+## v4.9.4 (2026-12-31) — Pixel-Smooth Trackpad Scrolling & Coasting Inertia
+
+- **High-Resolution Sub-Notch Scrolling (`fastroller_pc.py`):**
+  - Added `wheel_raw` / `hwheel_raw` parameters to `WinInput.send_mouse()` so Trackpad two-finger scrolling sends smooth sub-notch deltas (`±1..±40` per frame) instead of chunky discrete `120`-unit wheel clicks (= 3-line jumps).
+  - Works natively with Windows 10/11 smooth scrolling across Chrome, Edge, Firefox, VS Code, Electron apps, Office, and PDF viewers.
+- **Coasting Inertia:**
+  - Tracks EMA scroll velocity while dragging; flicking and lifting your fingers glides smoothly to a stop (`exp(-dt * 6.5)` decay).
+  - Touching the trackpad again cancels inertia immediately so scrolling stays locked to your hand.
+  - Slightly gentler pinch-to-zoom threshold (`0.075`) keeping discrete `Ctrl + Wheel` clicks for broad app compatibility.
+- **Version Sync:** Bumped PC & installer to `4.9.4` (Android APK stays `v4.9.2`, unchanged).
+- **Latency impact:** `0 ms` (runs inside the existing mouse packet loop; no extra threads, timers, or wire bytes).
