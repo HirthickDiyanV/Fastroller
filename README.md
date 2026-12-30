@@ -3,7 +3,7 @@
 Low-latency Android-to-Windows **steering wheel**, **Xbox 360 / PS4 (DualShock 4) controller**, **Trackpad / Pointing Mouse**, and **Slideshow Laser Pointer** fork of **DroidPad**, built with **ViGEmBus** (`vgamepad`) + Win32 `SendInput`.
 
 > Made With Love, **Hirthick Diyan V** (`hirthickdiyan.v@gmail.com`)  
-> Based on **DroidPad** by William Shackleton (`digitalsquid.co.uk`) · Icon by Sascha Lücking (Noun Project) · Licensed under **GPL v3**.
+> Based on **DroidPad** by William Shackleton (`digitalsquid.co.uk`) · Icon by Sascha Lücking (Noun Project) · Xbox photo by Pedro Bariak (Unsplash) · Licensed under **GPL v3**.
 
 ## Downloads
 
@@ -11,11 +11,11 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.5.0)
+## Key Features (v4.5.1)
 
-- **Live Ergonomic Xbox & PlayStation DualSense Visualizer (`v4.5.0`)**
-  - Auto-switches live between procedural anti-aliased SDF **Xbox 360** and **PlayStation DualSense** controller silhouettes (zero extra deps, only ~7.5 KB, theme-matched across all 6 themes!).
-  - Floating vertical analog **LT/RT** (**L2/R2**) triggers, **LB/RB** (**L1/R1**) bumper pills, asymmetric vs. symmetric thumbsticks with `L3`/`R3` glow rings, 4-way D-Pad, colored face buttons, and a **live DualSense Touchpad** displaying real-time 2-finger dots + click state.
+- **Live Xbox Series & PlayStation DualSense Visualizer (`v4.5.0–v4.5.1`)**
+  - **Xbox mode:** uses a clean transparent **Xbox Series X|S photo** (Unsplash, courtesy of Pedro Bariak) with pixel-aligned live moving thumbsticks (`L3`/`R3` halo), colored `A/B/X/Y` glow highlights, `D-Pad` arrows, `View/Menu/Guide` rings, floating analog `LT/RT` fill triggers, and `LB/RB` bumper pills.
+  - **PlayStation mode:** auto-switches live to the procedural anti-aliased SDF **PlayStation DualSense** silhouette with symmetric sticks, `△/○/□/✕`, `L1/R1/L2/R2`, and a **live 2-finger Touchpad** showing real-time finger dots + click flash.
 
 - **6 Matching Themes + Instant PC Theme Switcher (`v4.3.3–v4.4.0`)**
   - Choose between **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** on both **PC** (live **Theme** dropdown in the top bar — zero restart!) and **Android** (**Settings → Theme**).

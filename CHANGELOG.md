@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2aa. Real Xbox Series X|S Controller Photo Visualizer (v4.5.1)
+
+- **Real white Xbox Series X|S photo visualizer (`fastroller_gui.py`, `xbox_ctrl.png` — Unsplash, no licensing restrictions):**
+  - Cleaned, connected-component-filtered (removed stray cutout lines), tightly cropped, and resized the Unsplash Xbox Series photo (`pedro-bariak-eH0OZXKAkYI-unsplash.png`) from `2.7 MB` → crisp `380×271` transparent PNG (`107 KB`, `xbox_ctrl.png`).
+  - Overlaid pixel-aligned live moving thumbsticks (`LS`/`RS` + purple `L3`/`R3` glow ring), colored `A/B/X/Y` active glow highlights, `D-Pad` directional highlights, `View/Menu/Guide` glow rings, floating analog `LT/RT` fill triggers, and `LB/RB` bumper pills directly over the real photo.
+  - PlayStation DualSense mode continues using the procedural SDF DualSense silhouette with live 2-finger touchpad; procedural Xbox silhouette kept as fallback if `xbox_ctrl.png` is missing.
+  - Vecteezy files were strictly excluded from the repo, EXE, and installer.
+- **Version Bump (`v4.5.1`):** PC `4.5.1`, Android `versionCode=267` / `4.5.1-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.1/` & root):**
+  - `Fastroller.exe` (`15,914,626` bytes, SHA-256 `DE14DB81BDBF9A16B322D3999EF69D18958630DC9B1D3F69CA8775EB68A923D8`)
+  - `Fastroller-Setup.exe` (`22,317,938` bytes, SHA-256 `FD2860E7B230F28463FC3D7CDF7CA3297C38D0293FA1670173B3D517D17431D4`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `26FAF959420EED9334E70ECBE3904A69AFE8F579E93E677481ADB6837E05CDF0`, `versionCode=267`, `4.5.1-fastroller`)
+
 ## 2z. Live Ergonomic Xbox & PlayStation DualSense Controller Visualizer (v4.5.0)
 
 - **Procedural SDF Xbox & PS5 DualSense visualizer (`fastroller_gui.py` — +7.5 KB, zero extra deps):**

@@ -1959,7 +1959,7 @@ class FastrollerGUI(tk.Tk):
         viz_card.pack(fill="both", expand=True)
         self.lbl_viz_title = tk.Label(viz_card, text="Live Virtual Xbox 360 Controller (ViGEmBus)", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold"))
         self.lbl_viz_title.pack(anchor="w", padx=4, pady=(0, 6))
-        self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=300)
+        self.viz_canvas = tk.Canvas(viz_card, bg=_THEME["canvas"], highlightthickness=0, height=340)
         self.viz_canvas.pack(fill="both", expand=True)
 
         # Compact Slideshow Laser Pointer card (always 100% visible below visualizer!)
@@ -3653,16 +3653,29 @@ class FastrollerGUI(tk.Tk):
             self._aa_sprites[key] = img
         return img
 
+    def _get_xbox_photo(self) -> Optional[tk.PhotoImage]:
+        if hasattr(self, "_xbox_photo_loaded"):
+            return self._xbox_photo_img
+        self._xbox_photo_loaded = True
+        self._xbox_photo_img: Optional[tk.PhotoImage] = None
+        try:
+            p = _asset_path("xbox_ctrl.png")
+            if os.path.isfile(p):
+                self._xbox_photo_img = tk.PhotoImage(file=p)
+        except Exception:
+            self._xbox_photo_img = None
+        return self._xbox_photo_img
+
     def _draw_xbox_viz(self, axes: List[float], btns: List[bool]) -> None:
         c = self.viz_canvas
         c.delete("all")
         w = max(440, c.winfo_width())
-        h = max(300, c.winfo_height())
+        h = max(340, c.winfo_height())
 
         sl = self._active_slot()
         is_ps = ("DS4" in sl.last_mode) or (sl.live_cfg.controller_type == "ds4")
         if hasattr(self, "lbl_viz_title"):
-            want_t = "Live Virtual PlayStation DualSense / DS4 (ViGEmBus)" if is_ps else "Live Virtual Xbox 360 Controller (ViGEmBus)"
+            want_t = "Live Virtual PlayStation DualSense / DS4 (ViGEmBus)" if is_ps else "Live Virtual Xbox Series Controller (ViGEmBus)"
             if str(self.lbl_viz_title.cget("text")) != want_t:
                 self.lbl_viz_title.config(text=want_t)
 
@@ -3673,15 +3686,102 @@ class FastrollerGUI(tk.Tk):
         lt = max(0.0, min(1.0, (axes[4] + 1.0) * 0.5))
         rt = max(0.0, min(1.0, (axes[5] + 1.0) * 0.5))
 
-        # Center 440x300 ergonomic controller silhouette on canvas
-        ox = (w - 440) * 0.5
-        oy = (h - 300) * 0.5
         fg_c = _THEME["fg"]
         muted_c = _THEME["muted"]
         well_c = _THEME["well_fill"]
         rim_c = _THEME["well_rim"]
         canvas_c = _THEME["canvas"]
         is_light = _THEME.get("is_light") == "1"
+
+        # Real Xbox Series photo visualizer (Unsplash CC-free asset bundled in EXE)
+        xbox_photo = None if is_ps else self._get_xbox_photo()
+        if xbox_photo is not None:
+            pw, ph = xbox_photo.width(), xbox_photo.height()  # 380x271
+            # Reserve 62px above shoulders for floating LT/RT + LB/RB
+            ox = (w - pw) * 0.5
+            oy = max(58.0, (h - ph + 32.0) * 0.5)
+
+            # Floating LT / RT vertical analog fill triggers above shoulders
+            for tcx, tval, tlbl, side_off in ((96.0, lt, "LT", -30), (266.0, rt, "RT", 30)):
+                tx, ty = ox + tcx, oy - 36.0
+                tw, th_p = 24, 34
+                c.create_image(tx, ty, image=self._get_aa_rbox_sprite(tw, th_p, 9.0, well_c, fg_c if tval > 0.05 else rim_c))
+                if tval > 0.01:
+                    fh = max(3.0, (th_p - 6.0) * tval)
+                    fx0 = tx - (tw - 6.0) * 0.5
+                    fy1 = ty + (th_p - 6.0) * 0.5
+                    c.create_rectangle(fx0, fy1 - fh, fx0 + (tw - 6.0), fy1, fill="#22c55e" if tval > 0.05 else fg_c, outline="")
+                c.create_text(tx + side_off, ty - 6, text=tlbl, fill=fg_c if tval > 0.05 else muted_c, font=("Segoe UI", 8, "bold"))
+                c.create_text(tx + side_off, ty + 7, text=f"{int(round(tval * 100))}%", fill=fg_c if tval > 0.05 else muted_c, font=("Consolas", 8))
+
+            # Floating LB / RB shoulder bumper pills
+            for bcx, pressed, blbl in ((96.0, b_on(4), "LB"), (266.0, b_on(5), "RB")):
+                bx, by = ox + bcx, oy - 9.0
+                bfill = "#22c55e" if pressed else well_c
+                brim = "#86efac" if pressed else rim_c
+                c.create_image(bx, by, image=self._get_aa_rbox_sprite(50, 15, 7.0, bfill, brim))
+                c.create_text(bx, by, text=blbl, fill="#0d0d0f" if pressed else muted_c, font=("Segoe UI", 7, "bold"))
+
+            # Draw the real Xbox Series photo!
+            c.create_image(ox + pw * 0.5, oy + ph * 0.5, image=xbox_photo)
+
+            # Live moving thumbsticks + L3/R3 click halo
+            for scx, scy, vx, vy, clk, tag in (
+                (77.0, 74.0, lx, ly, b_on(8), "L3"),
+                (235.0, 134.0, rx, ry, b_on(9), "R3"),
+            ):
+                sx, sy = ox + scx, oy + scy
+                dx = max(-11.0, min(11.0, vx * 11.0))
+                dy = max(-11.0, min(11.0, -vy * 11.0))
+                moving = (vx * vx + vy * vy) > 0.004
+                if clk:
+                    c.create_oval(sx - 23, sy - 23, sx + 23, sy + 23, outline="#a855f7", width=3)
+                if moving or clk:
+                    c.create_oval(sx + dx - 16, sy + dy - 16, sx + dx + 16, sy + dy + 16, fill="#18181c", outline="#a855f7" if clk else "#22c55e", width=2)
+                    c.create_oval(sx + dx - 10, sy + dy - 10, sx + dx + 10, sy + dy + 10, fill="#24242a", outline="#3f3f4a", width=1)
+                    if clk:
+                        c.create_text(sx + dx, sy + dy, text=tag, fill="#e9d5ff", font=("Segoe UI", 7, "bold"))
+
+            # Live ABXY glow rings aligned directly over real photo buttons
+            for fcx, fcy, pressed, lbl, col in (
+                (286.0, 100.0, b_on(0), "A", "#22c55e"),
+                (313.0, 74.0, b_on(1), "B", "#ef4444"),
+                (258.0, 74.0, b_on(2), "X", "#3b82f6"),
+                (286.0, 48.0, b_on(3), "Y", "#eab308"),
+            ):
+                if pressed:
+                    fx, fy = ox + fcx, oy + fcy
+                    c.create_image(fx, fy, image=self._get_aa_btn_sprite(28, col, "#ffffff"))
+                    c.create_text(fx, fy, text=lbl, fill="#0d0d0f", font=("Segoe UI", 10, "bold"))
+
+            # Live D-Pad directional highlights over real cross D-Pad
+            for dcx, dcy, pressed, sym in (
+                (130.0, 114.0, b_on(11), "▲"),
+                (130.0, 154.0, b_on(12), "▼"),
+                (110.0, 134.0, b_on(13), "◄"),
+                (150.0, 134.0, b_on(14), "►"),
+            ):
+                if pressed:
+                    dx_p, dy_p = ox + dcx, oy + dcy
+                    c.create_image(dx_p, dy_p, image=self._get_aa_btn_sprite(18, "#22c55e", "#bbf7d0"))
+                    c.create_text(dx_p, dy_p, text=sym, fill="#0d0d0f", font=("Segoe UI", 7, "bold"))
+
+            # Live View (BK), Menu (ST), and Xbox Guide button glow rings
+            if b_on(6):
+                c.create_oval(ox + 152 - 12, oy + 74 - 12, ox + 152 + 12, oy + 74 + 12, outline="#22c55e", width=3)
+            if b_on(7):
+                c.create_oval(ox + 210 - 12, oy + 74 - 12, ox + 210 + 12, oy + 74 + 12, outline="#22c55e", width=3)
+            if b_on(10):
+                c.create_oval(ox + 181 - 18, oy + 36 - 18, ox + 181 + 18, oy + 36 + 18, outline="#22c55e", width=4)
+
+            # Subtle stick coordinate readouts under grips
+            c.create_text(ox + 54.0, oy + ph - 6.0, text=f"LS ({lx:+.2f}, {ly:+.2f})", fill=muted_c, font=("Consolas", 8))
+            c.create_text(ox + pw - 54.0, oy + ph - 6.0, text=f"RS ({rx:+.2f}, {ry:+.2f})", fill=muted_c, font=("Consolas", 8))
+            return
+
+        # Center 440x300 ergonomic procedural SDF controller silhouette (DualSense & Xbox fallback)
+        ox = (w - 440) * 0.5
+        oy = (h - 300) * 0.5
         active_text = "#ffffff" if not is_light else "#18181b"
 
         # 1. Floating analog triggers (LT/RT or L2/R2) above shoulders
