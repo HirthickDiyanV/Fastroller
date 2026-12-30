@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2al. Show Custom Layout Maker Button Only on Joystick & Hub Tabs (v4.6.4)
+
+- **Android UI polish (`DroidPad.java`):**
+  - The bottom **`+ Custom Layout Maker`** button is now shown only on the **`Joystick`** and **`Hub`** tabs and automatically hidden on **`Mouse`**, **`Slide`**, and **`Mic`**.
+- **Latency impact:** **0 ms** (single `setVisibility()` call on tab switch).
+- **Version Bump (`v4.6.4`):** PC `4.6.4`, Android `versionCode=279` / `4.6.4-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.4/` & root):**
+  - `Fastroller.exe` (`15,823,378` bytes, SHA-256 `53E81079CD93808B2523C04DD841C4D9E82D22B10AABDAE372ABAABCCF17D586`)
+  - `Fastroller-Setup.exe` (`22,321,595` bytes, SHA-256 `C85C17F3FAF5F7B685384EBC68FF63158B7C431DC92B4D5F779BD69FC69CB24C`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `50AEC091E0A489544040BE31EC6AFDDF5ED8798DACAFD6148FDB370FBECD6569`, `versionCode=279`, `4.6.4-fastroller`)
+
 ## 2ak. Live Active Connection Badge (`USB` / `WI-FI`) on PC & Phone (v4.6.3)
 
 - **PC live transport status (`fastroller_gui.py`):**

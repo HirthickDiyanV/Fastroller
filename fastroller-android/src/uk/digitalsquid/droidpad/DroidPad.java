@@ -161,6 +161,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
+				updateLayoutMakerBtnVisibility(tabId);
 				if (!suppressAutoTabAnim && tabHost != null && Build.VERSION.SDK_INT >= 12) {
 					int newIdx = tabHost.getCurrentTab();
 					int dir = newIdx >= lastTabIndex ? 1 : -1;
@@ -207,6 +208,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			if (layoutMakerBtn instanceof TextView) {
 				((TextView) layoutMakerBtn).setTextColor(AppTheme.onAccent(appliedWhiteTheme));
 			}
+			updateLayoutMakerBtnVisibility(tabHost != null ? tabHost.getCurrentTabTag() : "jsTab");
 		}
 
 		// Auto-check GitHub Releases once per launch (works over Wi-Fi/mobile data, no ADB needed!)
@@ -312,6 +314,13 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 	
+	private void updateLayoutMakerBtnVisibility(String tabId) {
+		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
+		if (layoutMakerBtn == null) return;
+		boolean show = "jsTab".equals(tabId) || "communityTab".equals(tabId);
+		layoutMakerBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+	}
+
 	private int lastTabIndex = 0;
 	private boolean suppressAutoTabAnim = false;
 
