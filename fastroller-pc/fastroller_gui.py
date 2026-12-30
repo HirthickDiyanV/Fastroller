@@ -2891,12 +2891,15 @@ class FastrollerGUI(tk.Tk):
             btn = self._player_btn_widgets.get(sid)
             if not btn:
                 continue
-            dot_col = "#34d399" if st == "CONNECTED" else (AMBER if sl.is_running() else MUTED)
+            is_conn = (st == "CONNECTED")
+            is_wifi_now = is_conn and (sl.on_wifi_fallback or sl.conn_mode == "wifi")
+            dot_col = ("#38bdf8" if is_wifi_now else "#34d399") if is_conn else (AMBER if sl.is_running() else MUTED)
             is_sel = (sid == self.active_slot_id)
+            tag_short = (" WF" if is_wifi_now else " USB") if is_conn else ""
             btn.config(
                 bg=ACCENT if is_sel else CARD,
                 fg="#e4e4e7" if is_sel else dot_col,
-                text=("● " if st == "CONNECTED" else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}",
+                text=("● " if is_conn else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}{tag_short}",
             )
         if hasattr(self, "lbl_active_players"):
             note = " (1P = zero extra overhead)" if active_cnt <= 1 else f" ({active_cnt}-player local mode)"
@@ -3673,7 +3676,25 @@ class FastrollerGUI(tk.Tk):
             return
 
         self._update_player_bar()
-        self.lbl_status_pill.config(text=f"P{sl.slot_id}: {st}", fg=sc)
+        if st == "CONNECTED":
+            tr = str(sl.live_cfg.active_transport or "")
+            if tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
+                pill_txt = f"P{sl.slot_id}: CONNECTED · USB (ADB)"
+                pill_col = "#34d399"
+            elif tr == "UDP":
+                tag = "WI-FI FALLBACK (UDP)" if (sl.conn_mode == "usb" and sl.on_wifi_fallback) else "WI-FI (UDP)"
+                pill_txt = f"P{sl.slot_id}: CONNECTED · {tag}"
+                pill_col = "#38bdf8"
+            elif tr == "TCP":
+                tag = "WI-FI FALLBACK (TCP)" if (sl.conn_mode == "usb" and sl.on_wifi_fallback) else "WI-FI (TCP)"
+                pill_txt = f"P{sl.slot_id}: CONNECTED · {tag}"
+                pill_col = "#38bdf8"
+            else:
+                pill_txt = f"P{sl.slot_id}: CONNECTED"
+                pill_col = sc
+            self.lbl_status_pill.config(text=pill_txt, fg=pill_col)
+        else:
+            self.lbl_status_pill.config(text=f"P{sl.slot_id}: {st}", fg=sc)
         self.lbl_adb.config(text=adb_txt, fg=adb_col)
         self.lbl_mode.config(text=f"P{sl.slot_id} Mode: {mode}")
         self.lbl_gyro_badge.config(text="GYRO: READY" if has_gyro else "GYRO: --", fg="#34d399" if has_gyro else MUTED)

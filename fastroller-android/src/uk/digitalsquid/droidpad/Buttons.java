@@ -76,6 +76,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 	ProgressBar connectionStatusProgress;
 	TextView connectionStatus, connectionIp;
 	TextView micOverlayBtn;
+	TextView linkBadge;
 	
 	Animation fadeIn, fadeOut;
 	
@@ -126,6 +127,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
         connectionStatus.setText(R.string.connectWaiting);
         
         findViewById(R.id.softMenuButton).setOnClickListener(this);
+        linkBadge = (TextView) findViewById(R.id.linkBadge);
         micOverlayBtn = (TextView) findViewById(R.id.micOverlayBtn);
         if (micOverlayBtn != null) {
             micOverlayBtn.setOnClickListener(this);
@@ -195,7 +197,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		@Override
 		public void onReceive(Context context, Intent intent) {
 			if(intent.getAction().equals(BGService.INTENT_STATUSUPDATE))
-				updateStatus(intent.getIntExtra(BGService.INTENT_EXTRA_STATE, BGService.STATE_WAITING));
+				updateStatus(intent.getIntExtra(BGService.INTENT_EXTRA_STATE, BGService.STATE_WAITING), intent.getStringExtra(BGService.INTENT_EXTRA_IP));
 			else if(intent.getAction().equals(BGService.INTENT_ALERT)) {
 				int type = intent.getIntExtra(BGService.INTENT_EXTRA_ALERT_TYPE, 0);
 				if (type == ConnectionCallbacks.ALERT_VERSION_WARN) {
@@ -209,7 +211,20 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		}
 	};
 	
-	void updateStatus(int status) {
+	void updateStatus(int status) { updateStatus(status, null); }
+	void updateStatus(int status, String peerIp) {
+		if (linkBadge != null) {
+			if (status == BGService.STATE_CONNECTED) {
+				String ip = peerIp != null ? peerIp.trim().toLowerCase() : "";
+				boolean isUsb = ip.equals("127.0.0.1") || ip.equals("::1") || ip.equals("::ffff:127.0.0.1") || ip.equals("0:0:0:0:0:0:0:1") || ip.equals("localhost");
+				linkBadge.setText(isUsb ? "USB" : "WI-FI");
+				linkBadge.setTextColor(isUsb ? 0xFF34D399 : 0xFF38BDF8);
+				linkBadge.setBackgroundColor(isUsb ? 0xC0064E3B : 0xC00C4A6E);
+				linkBadge.setVisibility(View.VISIBLE);
+			} else {
+				linkBadge.setVisibility(View.GONE);
+			}
+		}
 		switch(status) {
 		case BGService.STATE_WAITING:
 			if(connectionContainer.getVisibility() != View.VISIBLE) { // Anim in

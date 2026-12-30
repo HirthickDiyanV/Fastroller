@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ak. Live Active Connection Badge (`USB` / `WI-FI`) on PC & Phone (v4.6.3)
+
+- **PC live transport status (`fastroller_gui.py`):**
+  - Top status pill now displays the exact active link: `CONNECTED · USB (ADB)` (green), `CONNECTED · WI-FI (UDP)` / `WI-FI (TCP)` (sky blue), or `CONNECTED · WI-FI FALLBACK (UDP/TCP)` during USB drop fallback.
+  - P1–P4 slot buttons now show live `USB` / `WF` indicators (`● P1 USB` / `● P1 WF`) colored green for USB and sky blue for Wi-Fi.
+- **Android live link pill (`Buttons.java`, `buttons.xml`):**
+  - Added a compact top-right `USB` (green) / `WI-FI` (sky blue) badge beside the `MIC` pill using the existing `BGService.INTENT_EXTRA_IP` broadcast — updates instantaneously on connect and mid-game USB ↔ Wi-Fi handoffs.
+- **Latency impact:** **0 ms** (UI label update only on GUI tick / state broadcast; zero hot-path or protocol change).
+- **Version Bump (`v4.6.3`):** PC `4.6.3`, Android `versionCode=278` / `4.6.3-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.3/` & root):**
+  - `Fastroller.exe` (`15,822,417` bytes, SHA-256 `20899CDE0EFE7FF5A99A0B4345630D751CD4B21DE016019806804EC226B8E774`)
+  - `Fastroller-Setup.exe` (`22,320,306` bytes, SHA-256 `616D127B0B35175BE8EB986367923C01378F2E5009975227E21421CA6B1B95C7`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `1B394A27B8F77850021FF8F884CBE72AB04C73FB79E7A4FC8A1334B1EC6CC8BA`, `versionCode=278`, `4.6.3-fastroller`)
+
 ## 2aj. Fix Multi-Slot P1/P2 ADB Serial Stealing & Clean Mic Dropdown (v4.6.2)
 
 - **Fixed P1/P2 cross-slot ADB fighting (`fastroller_pc.py`, `fastroller_gui.py`):**
