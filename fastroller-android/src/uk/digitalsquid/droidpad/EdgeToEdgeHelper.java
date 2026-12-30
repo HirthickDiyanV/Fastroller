@@ -30,6 +30,9 @@ public final class EdgeToEdgeHelper {
             Window win = act.getWindow();
             if (win == null) return;
 
+            // Keep the screen awake across the whole app while Fastroller is open
+            win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
             if (Build.VERSION.SDK_INT >= 21 && Build.VERSION.SDK_INT < 35) {
                 win.setStatusBarColor(bgColor);
                 win.setNavigationBarColor(bgColor);

@@ -1232,3 +1232,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
   - Bumped to `4.7.3` (`versionCode="284"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` over USB; steadier Wi-Fi audio when screen dims/locks thanks to `PARTIAL_WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`.
+
+
+---
+
+## v4.7.4 (2026-12-30) — Larger MIC Pill, Removed Bottom-Right Menu Button & Whole-App Stay Awake
+
+- **Larger MIC & Link Pills (`res/layout/buttons.xml`):**
+  - Enlarged `micOverlayBtn` (`13sp`, `14dp`×`7dp` padding, `minHeight="36dp"`, `8dp` margins) and `linkBadge` (`12sp`, `10dp`×`7dp` padding, `minHeight="36dp"`) so toggling MIC mid-race is effortless.
+- **Removed Bottom-Right Calibrate/Stop Button (`res/layout/buttons.xml`, `Buttons.java`):**
+  - Removed `softMenuButton` and its click/visibility handlers since Android's Back gesture/button cleanly disconnects and exits the layout (`Buttons.onDestroy()` stops `BGService`).
+- **Whole-App Stay Awake (`EdgeToEdgeHelper.java`, `MicActivity.java`):**
+  - Added `FLAG_KEEP_SCREEN_ON` in `EdgeToEdgeHelper.apply()` so every screen in Fastroller (Home tabs, Community, Custom Layout Maker, Settings, About, Web, Mic, Controller) stays awake while open.
+  - Removed the now-redundant per-Mic checkbox from `MicActivity.java`.
+- **Version Sync (`AndroidManifest.xml`, `fastroller_pc.py`, `Fastroller-Setup.iss`):**
+  - Bumped to `4.7.4` (`versionCode="285"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.

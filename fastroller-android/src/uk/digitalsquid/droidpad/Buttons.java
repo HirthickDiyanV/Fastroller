@@ -127,7 +127,6 @@ public class Buttons extends Activity implements LogTag, OnClickListener
         
         connectionStatus.setText(R.string.connectWaiting);
         
-        findViewById(R.id.softMenuButton).setOnClickListener(this);
         linkBadge = (TextView) findViewById(R.id.linkBadge);
         micOverlayBtn = (TextView) findViewById(R.id.micOverlayBtn);
         if (micOverlayBtn != null) {
@@ -146,10 +145,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
             });
             updateMicOverlayBtn();
         }
-        if(Build.VERSION.SDK_INT > Build.VERSION_CODES.ICE_CREAM_SANDWICH)
-	        if(ViewConfiguration.get(this).hasPermanentMenuKey())
-	        	findViewById(R.id.softMenuButton).setVisibility(View.GONE);
-        
+                
         // Wifi management etc.
         wm = (WifiManager) getSystemService(Context.WIFI_SERVICE);
         wL = wm.createWifiLock(
@@ -570,10 +566,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 	@Override
 	public void onClick(View v) {
 		switch(v.getId()) {
-		case R.id.softMenuButton:
-			openOptionsMenu();
-			break;
-		case R.id.micOverlayBtn:
+				case R.id.micOverlayBtn:
 			MicStreamer mic = MicStreamer.get();
 			if (mic.isRunning()) {
 				mic.stop();
