@@ -59,6 +59,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2af. Fix Persistent ViGEmBus Rumble Callback Crash on Handoff (v4.5.6)
+
+- **Root-cause fix for `RuntimeError: Cannot register a callback more than once per gamepad.` (`fastroller_pc.py`):**
+  - When reusing a persistent virtual Xbox 360 / DualShock 4 pad across USB ↔ Wi-Fi handoffs, `register_rumble()` called `vgamepad`'s `register_notification()` a second time, crashing `run_session()` immediately on every single fallback and auto-return before any frames were processed.
+  - Registered the native ViGEmBus notification callback **once** per pad and routed it through a mutable `_rumble_target` reference (cleared on session exit in `finally:`), so zero C-callback churn occurs across unlimited handoffs.
+  - Moved `MODE_JS` pad initialization inside `try ... finally` so sockets are always cleaned up on error.
+- **Stopped `adbd` sync spam on retry loop (`fastroller_gui.py`):**
+  - Changed `_schedule_auto_adb_sync(serial, force=True)` → `force=False` inside the reconnect worker loop (respects the 10s cooldown; `_adb_poll_loop` still forces a sync on newly attached devices).
+- **Verified live on Redmi Note 13 5G (5/5 handoffs, `same_pad=True`):**
+  - `USB → Wi-Fi (UDP) → USB → Wi-Fi (UDP) → USB` completed seamlessly on the exact same virtual Xbox 360 controller (`62–75` frames per leg, zero exceptions).
+- **Version Bump (`v4.5.6`):** PC `4.5.6`, Android `versionCode=273` / `4.5.6-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.6/` & root):**
+  - `Fastroller.exe` (`15,804,393` bytes, SHA-256 `9FDC2A296F20523601290360A922B3A28EF8B57E38770756B7C56EEDE461293D`)
+  - `Fastroller-Setup.exe` (`22,294,362` bytes, SHA-256 `21469421562EDA3EE8AA2E4E912B30173B088109AF2355FA73A6784918F8EC10`)
+  - `Fastroller.apk` (`1,095,333` bytes, SHA-256 `88386018885DB7DF1513367C72F35651EAC1344E0075424C03AFEE807E103F69`, `versionCode=273`, `4.5.6-fastroller`)
+
 ## 2ae. Reliable USB ↔ Wi-Fi Handoff & Auto-Return Fix (v4.5.5)
 
 - **Root-cause fix for `<STOP>` killing Android listener (`Connection.java`, `fastroller_pc.py`):**

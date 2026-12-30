@@ -3275,7 +3275,7 @@ class FastrollerGUI(tk.Tk):
                             self._set_slot_status(sid, wait_msg, AMBER)
                             sl.stop_event.wait(0.8)
                             continue
-                        self._schedule_auto_adb_sync(serial, force=True)
+                        self._schedule_auto_adb_sync(serial, force=False)
                         if switching_to_usb:
                             self._set_slot_status(sid, "USB BACK → CONNECTING ADB...", AMBER)
                             sl.stop_event.wait(0.15)

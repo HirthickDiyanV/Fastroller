@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.5.5"
+APP_VERSION = "4.5.6"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1048,16 +1048,26 @@ class XboxOutput:
         self.pad.update()
 
     def register_rumble(self, callback) -> None:
+        self._rumble_target = callback
+        if getattr(self, "_rumble_registered", False):
+            return
         def _cb(client, target, large_motor, small_motor, led_number, user_data):
-            try:
-                callback(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
-            except Exception:
-                pass
+            fn = getattr(self, "_rumble_target", None)
+            if fn is not None:
+                try:
+                    fn(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
+                except Exception:
+                    pass
         self._rumble_cb_ref = _cb
         self.pad.register_notification(callback_function=_cb)
+        self._rumble_registered = True
 
     def unregister_rumble(self) -> None:
+        self._rumble_target = None
+        if not getattr(self, "_rumble_registered", False):
+            return
         self._rumble_cb_ref = None
+        self._rumble_registered = False
         try:
             self.pad.unregister_notification()
         except Exception:
@@ -1179,16 +1189,26 @@ class DS4Output:
         self.pad.update()
 
     def register_rumble(self, callback) -> None:
+        self._rumble_target = callback
+        if getattr(self, "_rumble_registered", False):
+            return
         def _cb(client, target, large_motor, small_motor, led_number, user_data):
-            try:
-                callback(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
-            except Exception:
-                pass
+            fn = getattr(self, "_rumble_target", None)
+            if fn is not None:
+                try:
+                    fn(int(large_motor) & 0xFF, int(small_motor) & 0xFF)
+                except Exception:
+                    pass
         self._rumble_cb_ref = _cb
         self.pad.register_notification(callback_function=_cb)
+        self._rumble_registered = True
 
     def unregister_rumble(self) -> None:
+        self._rumble_target = None
+        if not getattr(self, "_rumble_registered", False):
+            return
         self._rumble_cb_ref = None
+        self._rumble_registered = False
         try:
             self.pad.unregister_notification()
         except Exception:
@@ -1853,38 +1873,6 @@ def run_session(
             except OSError:
                 pass
 
-    if mode_type == MODE_JS:
-        want_ds4_pad = cfg.controller_type == "ds4" or (cfg.controller_type == "auto" and wants_ds4)
-        if want_ds4_pad:
-            if pad_holder is not None and pad_holder.get("ds4") is not None:
-                ds4 = pad_holder["ds4"]  # type: ignore[assignment]
-            else:
-                if pad_holder is not None and pad_holder.get("xbox") is not None:
-                    try:
-                        pad_holder["xbox"].close()  # type: ignore[union-attr]
-                    except Exception:
-                        pass
-                    pad_holder["xbox"] = None
-                ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
-                if pad_holder is not None:
-                    pad_holder["ds4"] = ds4
-            ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
-            mode_label = "PS4 / PS5 DualSense (DS4)"
-        else:
-            if pad_holder is not None and pad_holder.get("xbox") is not None:
-                xbox = pad_holder["xbox"]  # type: ignore[assignment]
-            else:
-                if pad_holder is not None and pad_holder.get("ds4") is not None:
-                    try:
-                        pad_holder["ds4"].close()  # type: ignore[union-attr]
-                    except Exception:
-                        pass
-                    pad_holder["ds4"] = None
-                xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
-                if pad_holder is not None:
-                    pad_holder["xbox"] = xbox
-            xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
-
     prev_frame = FrameData()
     smooth_abs: Optional[Tuple[float, float]] = None
     gyro_x_offset = 0.0
@@ -1927,10 +1915,41 @@ def run_session(
             except OSError:
                 pass
 
-    maybe_send_haptic_cfg()
-
     is_handoff = False
     try:
+        maybe_send_haptic_cfg()
+        if mode_type == MODE_JS:
+            want_ds4_pad = cfg.controller_type == "ds4" or (cfg.controller_type == "auto" and wants_ds4)
+            if want_ds4_pad:
+                if pad_holder is not None and pad_holder.get("ds4") is not None:
+                    ds4 = pad_holder["ds4"]  # type: ignore[assignment]
+                else:
+                    if pad_holder is not None and pad_holder.get("xbox") is not None:
+                        try:
+                            pad_holder["xbox"].close()  # type: ignore[union-attr]
+                        except Exception:
+                            pass
+                        pad_holder["xbox"] = None
+                    ds4 = DS4Output(swap_sticks=cfg.swap_sticks)
+                    if pad_holder is not None:
+                        pad_holder["ds4"] = ds4
+                ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
+                mode_label = "PS4 / PS5 DualSense (DS4)"
+            else:
+                if pad_holder is not None and pad_holder.get("xbox") is not None:
+                    xbox = pad_holder["xbox"]  # type: ignore[assignment]
+                else:
+                    if pad_holder is not None and pad_holder.get("ds4") is not None:
+                        try:
+                            pad_holder["ds4"].close()  # type: ignore[union-attr]
+                        except Exception:
+                            pass
+                        pad_holder["ds4"] = None
+                    xbox = XboxOutput(swap_sticks=cfg.swap_sticks)
+                    if pad_holder is not None:
+                        pad_holder["xbox"] = xbox
+                xbox.register_rumble(lambda l, s: send_rumble_packet(l, s))
+
         while True:
             now_loop = time.perf_counter()
             maybe_send_haptic_cfg()
@@ -2246,10 +2265,12 @@ def run_session(
             print()
         if xbox is not None:
             send_rumble_packet(0, 0, force=True)
+            xbox._rumble_target = None
             if pad_holder is None:
                 xbox.close()
         if ds4 is not None:
             send_rumble_packet(0, 0, force=True)
+            ds4._rumble_target = None
             if pad_holder is None:
                 ds4.close()
         try:
