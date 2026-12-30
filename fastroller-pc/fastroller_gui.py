@@ -1519,6 +1519,26 @@ class FastrollerGUI(tk.Tk):
             foreground=[("readonly", FG)],
             background=[("readonly", CARD)],
         )
+        border_hover = _THEME.get("border_hover", BORDER)
+        for sb_style in ("Vertical.TScrollbar", "Horizontal.TScrollbar"):
+            style.configure(
+                sb_style,
+                background=BORDER,
+                troughcolor=PANEL,
+                bordercolor=PANEL,
+                lightcolor=BORDER,
+                darkcolor=BORDER,
+                arrowcolor=MUTED,
+                gripcount=0,
+                relief="flat",
+                arrowsize=11,
+                width=10,
+            )
+            style.map(
+                sb_style,
+                background=[("pressed", ACCENT_HOVER), ("active", border_hover)],
+                arrowcolor=[("pressed", FG), ("active", FG)],
+            )
         self.option_add("*TCombobox*Listbox.background", BG)
         self.option_add("*TCombobox*Listbox.foreground", FG)
         self.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
@@ -1601,6 +1621,23 @@ class FastrollerGUI(tk.Tk):
         self.notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed)
         self.after(4000, self._lm_live_sync_tick)
 
+    @staticmethod
+    def _bind_autohide_scrollbar(canvas: tk.Canvas, sb: ttk.Scrollbar) -> None:
+        def _yscroll(first: str, last: str) -> None:
+            sb.set(first, last)
+            try:
+                f, l = float(first), float(last)
+                if f <= 0.001 and l >= 0.999:
+                    if sb.winfo_ismapped():
+                        sb.pack_forget()
+                else:
+                    if not sb.winfo_ismapped():
+                        sb.pack(side="right", fill="y")
+            except Exception:
+                pass
+
+        canvas.configure(yscrollcommand=_yscroll)
+
     def _make_scrollable_col(self, parent: tk.Frame) -> Tuple[tk.Frame, tk.Frame]:
         outer = tk.Frame(parent, bg=BG)
         canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
@@ -1609,9 +1646,8 @@ class FastrollerGUI(tk.Tk):
         win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
-        canvas.configure(yscrollcommand=sb.set)
         canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        self._bind_autohide_scrollbar(canvas, sb)
 
         def _on_wheel(ev) -> None:
             try:
@@ -1795,7 +1831,12 @@ class FastrollerGUI(tk.Tk):
         qr_btns = tk.Frame(qr_card, bg=PANEL)
         qr_btns.pack()
         tk.Button(qr_btns, text="Copy Link", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._copy_qr_url).pack(side="left", padx=4)
-        tk.Button(qr_btns, text="Refresh IP", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._render_qr_card).pack(side="left", padx=4)
+        tk.Button(qr_btns, text="Refresh IP", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._refresh_qr_card).pack(side="left", padx=4)
+        self._render_qr_card()
+
+    def _refresh_qr_card(self) -> None:
+        if hasattr(self, "_qr_server") and not self._qr_server.is_running():
+            self._qr_server.start()
         self._render_qr_card()
 
     def _render_qr_card(self) -> None:
@@ -1811,14 +1852,17 @@ class FastrollerGUI(tk.Tk):
             url = f"http://{pc_ip}:{self._qr_server.port}/go?slot={slot}"
             sl = self._active_slot()
             known_ip = sl.live_cfg.phone_wifi_ip or sl.ip
-            if fqr.same_subnet_24(pc_ip, known_ip):
+            if not self._qr_server.is_running():
+                sub_txt = f"QR server port {self._qr_server.port} could not bind — click Refresh IP or close duplicate instance."
+                sub_col = AMBER
+            elif fqr.same_subnet_24(pc_ip, known_ip):
                 sub_txt = f"PC Wi-Fi: {pc_ip} · Phone {known_ip} is on the SAME Wi-Fi!"
                 sub_col = "#34d399"
             elif pc_ip.startswith("127."):
                 sub_txt = "No Wi-Fi/LAN IP found — switch to Mobile Data QR or connect PC to Wi-Fi."
                 sub_col = AMBER
             else:
-                sub_txt = f"PC Wi-Fi: {pc_ip} · Join same Wi-Fi on phone (or switch to Mobile Data QR)."
+                sub_txt = f"PC Wi-Fi: {pc_ip} · Connect phone to the same Wi-Fi (disable mobile data/VPN/guest isolation)."
                 sub_col = MUTED
         self._current_qr_url = url
         self.lbl_qr_url.config(text=url)
@@ -2110,9 +2154,8 @@ class FastrollerGUI(tk.Tk):
         self.comm_inner.bind("<Configure>", lambda _e: self.comm_canvas.configure(scrollregion=self.comm_canvas.bbox("all")))
         self._comm_win = self.comm_canvas.create_window((0, 0), window=self.comm_inner, anchor="nw")
         self.comm_canvas.bind("<Configure>", lambda e: self.comm_canvas.itemconfigure(self._comm_win, width=e.width))
-        self.comm_canvas.configure(yscrollcommand=sb.set)
         self.comm_canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        self._bind_autohide_scrollbar(self.comm_canvas, sb)
 
     def _lm_live_sync_tick(self) -> None:
         if self._closing:
@@ -2516,9 +2559,8 @@ class FastrollerGUI(tk.Tk):
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
         win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
-        canvas.configure(yscrollcommand=sb.set)
         canvas.pack(side="left", fill="both", expand=True)
-        sb.pack(side="right", fill="y")
+        self._bind_autohide_scrollbar(canvas, sb)
 
         def add_card(title: str, accent: str, rows: List[Tuple[str, str]]) -> None:
             card = tk.Frame(inner, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=16, pady=12)

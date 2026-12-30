@@ -384,8 +384,22 @@ class QRPairingServer:
             def log_message(self, _fmt, *_args) -> None:
                 pass
 
+            def do_HEAD(self) -> None:
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path == "/favicon.ico":
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+
             def do_GET(self) -> None:
                 parsed = urllib.parse.urlparse(self.path)
+                if parsed.path == "/favicon.ico":
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 qs = urllib.parse.parse_qs(parsed.query)
                 try:
                     slot = max(1, min(4, int(qs.get("slot", ["1"])[0])))
@@ -403,7 +417,10 @@ class QRPairingServer:
                     self.send_header("Content-Type", "text/plain")
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
-                    self.wfile.write(body)
+                    try:
+                        self.wfile.write(body)
+                    except OSError:
+                        pass
                     return
 
                 if parsed.path == "/Fastroller.apk":
@@ -415,12 +432,15 @@ class QRPairingServer:
                         self.send_header("Content-Disposition", 'attachment; filename="Fastroller.apk"')
                         self.send_header("Content-Length", str(size))
                         self.end_headers()
-                        with open(apk_path, "rb") as fh:
-                            while True:
-                                chunk = fh.read(65536)
-                                if not chunk:
-                                    break
-                                self.wfile.write(chunk)
+                        try:
+                            with open(apk_path, "rb") as fh:
+                                while True:
+                                    chunk = fh.read(65536)
+                                    if not chunk:
+                                        break
+                                    self.wfile.write(chunk)
+                        except OSError:
+                            pass
                         return
                     self.send_response(302)
                     self.send_header("Location", GITHUB_APK_URL)
@@ -428,9 +448,6 @@ class QRPairingServer:
                     return
 
                 # Smart /go landing page (both Connect + Install APK from one QR!)
-                if srv.on_paired and client_ip and not client_ip.startswith("127."):
-                    # Only auto-fill IP silently when opened from LAN; button/deep-link confirms connect
-                    pass
                 deep_link = f"fastroller://connect?host={pc_ip}&port={ctrl_port}&qrport={srv.port}&slot={slot}"
                 apk_href = "/Fastroller.apk" if srv.find_apk() else GITHUB_APK_URL
                 apk_note = "Offline download directly from your PC (instant!)" if srv.find_apk() else "Latest release from GitHub"
@@ -459,10 +476,16 @@ a.btn{{display:block;padding:13px 16px;border-radius:10px;text-decoration:none;f
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
-                self.wfile.write(html)
+                try:
+                    self.wfile.write(html)
+                except OSError:
+                    pass
+
+        class _ReuseServer(http.server.ThreadingHTTPServer):
+            allow_reuse_address = True
 
         try:
-            self._httpd = http.server.ThreadingHTTPServer(("0.0.0.0", self.port), _Handler)
+            self._httpd = _ReuseServer(("0.0.0.0", self.port), _Handler)
             self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True, name="FastrollerQR")
             self._thread.start()
             return True

@@ -1172,3 +1172,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - Prefer **USB (ADB)** mode over Wi-Fi when possible.
 - On a trusted local/USB link, insecure mode avoids SpongyCastle TLSv1 CPU overhead on Android.
 - Rebuild and reinstall `Fastroller/droidpad-pc` and `Fastroller/droidpad-pc-driver` (in addition to installing `Fastroller.apk`) to get the full end-to-end latency improvement.
+
+
+---
+
+## v4.7.1 (2026-12-30) — Themed Auto-Hiding Scrollbars & QR Server Resilience
+
+- **PC UI (`fastroller_gui.py`):**
+  - Styled `Vertical.TScrollbar` and `Horizontal.TScrollbar` under `clam` using the active theme palette (`troughcolor=PANEL`, `background=BORDER`, `arrowcolor=MUTED`, hover/pressed `BORDER_HOVER`/`ACCENT`), live-recolored across all 6 themes (eliminates bright white scrollbars on dark themes).
+  - Added `_bind_autohide_scrollbar()` across Connection, Controller, Community, and Help scroll containers so scrollbars hide cleanly whenever content fits and only appear when scrolling is actually needed.
+  - QR card now detects if port `3146` failed to bind, retries binding on **Refresh IP**, and shows a clear same-Wi-Fi hint (disable mobile data/VPN/guest isolation if unreachable).
+- **QR Server (`fastroller_qr.py`):**
+  - Added `do_HEAD` support, `204 No Content` for `/favicon.ico`, explicit `allow_reuse_address = True`, and safe `OSError` guards around socket writes.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
+  - Bumped PC & installer to `4.7.1` and Android to `versionCode="282"` / `4.7.1-fastroller`.
+- **Latency impact:** `0 ms` (UI styling + idle HTTP handler only).
