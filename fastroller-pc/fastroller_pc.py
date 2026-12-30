@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "4.5.2"
+APP_VERSION = "4.5.3"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -338,6 +338,7 @@ class LiveConfig:
     # Handshake version / protocol check state
     phone_app_version: str = ""
     phone_proto_version: int = 0
+    phone_wifi_ip: str = ""
     version_notice: str = ""
     version_incompatible: bool = False
     # Slideshow Laser Pointer overlay settings & live state (reuses pointer calibration)
@@ -1695,6 +1696,11 @@ def run_session(
     mode_line = reader.read_line()
     mode_type, _num_raw, num_axes, num_buttons, supports_binary = parse_mode_line(mode_line)
     phone_ver, phone_proto = parse_version_tags(mode_line)
+    m_ip = re.search(r"<IP=(\d{1,3}(?:\.\d{1,3}){3})>", mode_line)
+    if m_ip:
+        cand_ip = m_ip.group(1).strip()
+        if cand_ip not in ("0.0.0.0", "127.0.0.1"):
+            cfg.phone_wifi_ip = cand_ip
     supports_warn = "<WARN>" in mode_line
     incompatible, notice = evaluate_version_match(phone_ver, phone_proto)
     cfg.phone_app_version = phone_ver

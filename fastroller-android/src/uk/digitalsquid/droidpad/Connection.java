@@ -195,9 +195,23 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			}
 			String appVer = AppUpdater.getCurrentVersionName(app);
 			if (appVer == null || appVer.length() == 0) appVer = "0.0.0";
+			String wifiIpTag = "";
+			try {
+				android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) app.getSystemService(android.content.Context.WIFI_SERVICE);
+				if (wm != null && wm.getConnectionInfo() != null) {
+					int ipInt = wm.getConnectionInfo().getIpAddress();
+					if (ipInt != 0) {
+						String ipStr = String.format("%d.%d.%d.%d",
+								(ipInt & 0xff), (ipInt >> 8 & 0xff), (ipInt >> 16 & 0xff), (ipInt >> 24 & 0xff));
+						if (!"0.0.0.0".equals(ipStr) && !"127.0.0.1".equals(ipStr)) {
+							wifiIpTag = "<IP=" + ipStr + ">";
+						}
+					}
+				}
+			} catch (Throwable ignored) { }
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wantsDs4 ? "<DS4>" : "").getBytes());
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s%s\n",
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);

@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ac. Stop Auto Setup Guide Popup & Instant USB → Wi-Fi Fallback (v4.5.3)
+
+- **Disabled auto-popup for F1 25 UDP Telemetry Setup Guide (`fastroller_gui.py`):**
+  - The Setup Guide dialog no longer opens automatically 4 seconds after connecting; it now opens only when you click **`Setup Guide`**.
+- **Instant automatic USB → Wi-Fi fallback (`Connection.java`, `fastroller_pc.py`, `fastroller_gui.py`):**
+  - Android now advertises its Wi-Fi LAN IP once during the initial handshake (`<IP=192.168.x.x>`, zero runtime overhead), so fallback works even if you never typed your IP on PC.
+  - Added toggleable **`Auto-fallback to Wi-Fi if USB drops`** checkbox (default **ON**, saved in `settings.json`). If a USB cable disconnects mid-session, Fastroller immediately switches to Wi-Fi (`UDP` preferred) with zero wait and automatically switches back to USB if Wi-Fi drops after USB returns.
+- **Version Bump (`v4.5.3`):** PC `4.5.3`, Android `versionCode=270` / `4.5.3-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.3/` & root):**
+  - `Fastroller.exe` (`15,800,808` bytes, SHA-256 `D97722760AB5E8FDE836278688402B5ECFFBEF74F46CD617BA12389CD097B506`)
+  - `Fastroller-Setup.exe` (`22,204,563` bytes, SHA-256 `32C1AA0998BCA4104FAB87B8111030753E6FA9EEC35552349CAA5FB9E8080FBC`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `074BCFD5A339DD3C117B44D4F0175F423073BC96BC8064ABE2F0486C51700567`, `versionCode=270`, `4.5.3-fastroller`)
+
 ## 2ab. Revert to Clean Simple Controller Visualizer (v4.5.2)
 
 - **Restored clean simple visualizer (`fastroller_gui.py` from `v4.4.4`):**
