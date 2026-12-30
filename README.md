@@ -11,7 +11,11 @@ Grab prebuilt binaries from the **[Releases](../../releases)** page:
 - **`Fastroller-Setup.exe`** — Windows installer (bundles `Fastroller.exe`, modern `adb`, ViGEmBus driver installer, and `Fastroller.apk`)
 - **`Fastroller.apk`** — Android app (`minSdk 7`, `targetSdk 25` — works on Android 15)
 
-## Key Features (v4.4.4)
+## Key Features (v4.5.0)
+
+- **Live Ergonomic Xbox & PlayStation DualSense Visualizer (`v4.5.0`)**
+  - Auto-switches live between procedural anti-aliased SDF **Xbox 360** and **PlayStation DualSense** controller silhouettes (zero extra deps, only ~7.5 KB, theme-matched across all 6 themes!).
+  - Floating vertical analog **LT/RT** (**L2/R2**) triggers, **LB/RB** (**L1/R1**) bumper pills, asymmetric vs. symmetric thumbsticks with `L3`/`R3` glow rings, 4-way D-Pad, colored face buttons, and a **live DualSense Touchpad** displaying real-time 2-finger dots + click state.
 
 - **6 Matching Themes + Instant PC Theme Switcher (`v4.3.3–v4.4.0`)**
   - Choose between **Soft Dark** (default), **OLED Black**, **Soft Light**, **Midnight Slate**, **Racing Carbon**, and **Nord Frost** on both **PC** (live **Theme** dropdown in the top bar — zero restart!) and **Android** (**Settings → Theme**).

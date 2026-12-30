@@ -59,6 +59,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2z. Live Ergonomic Xbox & PlayStation DualSense Controller Visualizer (v4.5.0)
+
+- **Procedural SDF Xbox & PS5 DualSense visualizer (`fastroller_gui.py` — +7.5 KB, zero extra deps):**
+  - Replaced the flat two-circle + button-strip readout with full ergonomic **Xbox 360** and **PlayStation DualSense** controller silhouettes rendered via pure-Python SDF anti-aliased RGBA PNG sprites (with subtle 3D bottom depth lip, faint grip seam curves, recessed stick/D-pad wells, and automatic theme matching across all 6 themes).
+  - **Auto-switches live** between **Xbox** (asymmetric LS top-left, D-Pad bottom-left, RS bottom-right, `A/B/X/Y`, `BK/ST/Guide`, `LB/RB`, floating analog `LT/RT` triggers) and **PlayStation DualSense** (symmetric bottom sticks, D-Pad top-left, `△/○/□/✕`, `CR/OPT/PS`, `L1/R1`, floating analog `L2/R2` triggers, and a **live center Touchpad** displaying real-time finger dots + click highlight!).
+  - Adds purple `L3`/`R3` glow rings when clicking sticks and live `(vx, vy)` coordinate readouts under each grip.
+  - Zero runtime lag: shells are cached once per `(is_ps, theme_id)` and skipped completely while hidden in tray.
+- **Version Bump (`v4.5.0`):** PC `4.5.0`, Android `versionCode=266` / `4.5.0-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.5.0/` & root):**
+  - `Fastroller.exe` (`15,806,841` bytes, SHA-256 `D0EBDE976CEC44162D15286E0538D2A27390F8A0B2A5AA637D4E57D115510FED`)
+  - `Fastroller-Setup.exe` (`22,208,302` bytes, SHA-256 `E4A8D6E17D4993B7FB18067A585B14A9DF801EF45AEB6090BE284E004629BD7D`)
+  - `Fastroller.apk` (`1,009,317` bytes, SHA-256 `2BB0F285DDC7ACDC07792262D5CE6068513FFCCE1EBCAF0B531B741D583814A1`, `versionCode=266`, `4.5.0-fastroller`)
+
 ## 2y. Full-Width Labeled Previews (PC + Web Hub) & True DPI Calibration Resolution (v4.4.4)
 
 - **Full-width labeled Community previews on PC & Web Hub (`fastroller_gui.py`, `community/hub/app.js`, `styles.css`):**
