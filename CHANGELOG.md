@@ -1352,3 +1352,15 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
   - Bumped to `4.8.1` (`versionCode="292"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+
+---
+
+## v4.8.2 (2026-12-31) — Cleaned Up Controller Tab
+
+- **PC (`fastroller_gui.py`):**
+  - Removed the redundant `Calibrate Pointer` & `Re-center` buttons from the **Controller** tab player bar (now live exclusively on the **Slideshow** tab).
+  - Removed the `"· 3D Gyro used for Laser & Air Mouse"` note from the **Controller** tab steering card.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
+  - Bumped to `4.8.2` (`versionCode="293"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms`.

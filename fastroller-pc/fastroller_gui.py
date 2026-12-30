@@ -1954,7 +1954,7 @@ class FastrollerGUI(tk.Tk):
         parent.rowconfigure(0, weight=0)
         parent.rowconfigure(1, weight=1)
 
-        pbar = self._build_player_bar(parent, include_quick_btns=True)
+        pbar = self._build_player_bar(parent, include_quick_btns=False)
         pbar.grid(row=0, column=0, columnspan=2, sticky="ew", padx=6, pady=(8, 0))
 
         # Left column (SCROLLABLE — Rumble & Haptics NEVER clip on 1080p / 125% / 150% DPI!)
@@ -1970,7 +1970,6 @@ class FastrollerGUI(tk.Tk):
         srow = tk.Frame(steer_card, bg=PANEL)
         srow.pack(fill="x", pady=(0, 4))
         tk.Label(srow, text="Mode: Tilt (Accelerometer — drift-free)", bg=PANEL, fg="#34d399", font=("Segoe UI", 9, "bold")).pack(side="left")
-        tk.Label(srow, text="  ·  3D Gyro used for Laser & Air Mouse", bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
 
         self.var_angle = tk.DoubleVar(value=self.live_cfg.tilt_angle)
         self._add_slider(steer_card, "Tilt Angle (°)", self.var_angle, 30, 180, 1, "Total tilt angle from full left to full right.")
