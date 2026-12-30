@@ -34,6 +34,7 @@ from xml.sax.saxutils import escape as xml_escape
 import zlib
 
 import community_client as cc
+import fastroller_cam as fcam
 import fastroller_mic as fmic
 import fastroller_pc as fp
 import fastroller_qr as fqr
@@ -1341,7 +1342,7 @@ class FastrollerGUI(tk.Tk):
         self.lm_name = tk.StringVar(value="Racing Wheel (Pedals + Gyro)")
         self.lm_folder_filter = tk.StringVar(value="[All Folders]")
         self.lm_mode = tk.StringVar(value="joystick")
-        self.lm_steering = tk.StringVar(value="gyro")
+        self.lm_steering = tk.StringVar(value="accel")
         self.lm_landscape = tk.BooleanVar(value=True)
         self.lm_vol_up = tk.StringVar(value="")
         self.lm_vol_down = tk.StringVar(value="")
@@ -1627,17 +1628,25 @@ class FastrollerGUI(tk.Tk):
         tab_ctrl = tk.Frame(self.notebook, bg=BG)
         tab_slide = tk.Frame(self.notebook, bg=BG)
         tab_mic = tk.Frame(self.notebook, bg=BG)
+        tab_cam = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
         tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
         self._tab_connection = tab_connection
         self._tab_slide = tab_slide
+        self._tab_cam = tab_cam
         self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
         self._mic_rx = fmic.MicReceiver()
         self._mic_dev_map: Dict[str, int] = {}
+        self._cam_rx = fcam.CamReceiver()
+        self._cam_rx.want_preview = False
+        self._cam_pv_seq = -1
+        self._cam_photo: Optional[tk.PhotoImage] = None
+        self._cam_poll_job: Optional[str] = None
+        self._cam_uc_installed = False
         self._player_btn_lists: Dict[int, List[tk.Button]] = {1: [], 2: [], 3: [], 4: []}
         self._lbl_active_players_list: List[tk.Label] = []
         self._qr_queue: "queue.Queue[Tuple[str, int]]" = queue.Queue()
@@ -1656,6 +1665,7 @@ class FastrollerGUI(tk.Tk):
         self.notebook.add(tab_ctrl, text="  Controller  ")
         self.notebook.add(tab_slide, text="  Slideshow  ")
         self.notebook.add(tab_mic, text="  Mic  ")
+        self.notebook.add(tab_cam, text="  Webcam  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
         self.notebook.add(tab_community, text="  Community Layouts  ")
         self.notebook.add(tab_help, text="  Help & Guides  ")
@@ -1664,6 +1674,7 @@ class FastrollerGUI(tk.Tk):
         self._build_controller_tab(tab_ctrl)
         self._build_slideshow_tab(tab_slide)
         self._build_mic_tab(tab_mic)
+        self._build_webcam_tab(tab_cam)
         self._build_layout_tab(tab_layout)
         self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
@@ -2324,6 +2335,11 @@ class FastrollerGUI(tk.Tk):
             cur = self.notebook.nametowidget(self.notebook.select())
         except Exception:
             return
+        if cur is self._tab_cam:
+            self._cam_rx.want_preview = True
+            self._cam_start_poll()
+        else:
+            self._cam_rx.want_preview = False
         if cur is self._tab_layout:
             dev = self._lm_phone_var.get() or "default"
             with self._state_lock:
@@ -2916,6 +2932,9 @@ class FastrollerGUI(tk.Tk):
             if hasattr(self, "btn_mic_inline"):
                 self.btn_mic_inline.config(text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"])
                 self.btn_mic_mute_inline.config(state="disabled", text="Mute")
+            if hasattr(self, "btn_cam_mic_toggle"):
+                self.btn_cam_mic_toggle.config(text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"])
+                self.btn_cam_mic_mute.config(state="disabled", text="Mute")
         else:
             self._apply_mic_device()
             self._mic_rx.start(self.adb_path, self._get_mic_target)
@@ -2924,6 +2943,9 @@ class FastrollerGUI(tk.Tk):
             if hasattr(self, "btn_mic_inline"):
                 self.btn_mic_inline.config(text="Stop Mic", bg=RED, fg=FG)
                 self.btn_mic_mute_inline.config(state="normal", text="Mute")
+            if hasattr(self, "btn_cam_mic_toggle"):
+                self.btn_cam_mic_toggle.config(text="Stop Mic", bg=RED, fg=FG)
+                self.btn_cam_mic_mute.config(state="normal", text="Mute")
 
     def _toggle_mic_mute(self) -> None:
         self._mic_rx.muted = not self._mic_rx.muted
@@ -2933,6 +2955,244 @@ class FastrollerGUI(tk.Tk):
         self.btn_mic_mute.config(text=txt, bg=bg, fg=fg)
         if hasattr(self, "btn_mic_mute_inline"):
             self.btn_mic_mute_inline.config(text=txt, bg=bg, fg=fg)
+        if hasattr(self, "btn_cam_mic_mute"):
+            self.btn_cam_mic_mute.config(text=txt, bg=bg, fg=fg)
+
+    # ── Webcam tab (Unity Capture MIT + local MJPEG HTTP) ──────────────────────
+    _CAM_RES_MAP = {
+        "480p (640×480)": (640, 480),
+        "720p (1280×720)": (1280, 720),
+        "1080p (1920×1080)": (1920, 1080),
+    }
+
+    def _build_webcam_tab(self, parent: tk.Frame) -> None:
+        wrap = tk.Frame(parent, bg=BG, padx=16, pady=14)
+        wrap.pack(fill="both", expand=True)
+
+        card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=14)
+        card.pack(fill="x")
+
+        hdr = tk.Frame(card, bg=PANEL)
+        hdr.pack(fill="x", pady=(0, 6))
+        tk.Label(hdr, text="Phone Webcam (Unity Capture)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        self.lbl_cam_status = tk.Label(hdr, text="Webcam off", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
+        self.lbl_cam_status.pack(side="right")
+
+        tk.Label(
+            card,
+            text="Dedicated TCP port 3147 — works alongside your phone Mic (port 3145) with zero impact on controller latency. Select \"Fastroller Webcam\" in Zoom, Google Meet, Discord, Teams, or OBS.",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=820, justify="left", anchor="w",
+        ).pack(fill="x", pady=(0, 10))
+
+        self.frame_cam_banner = tk.Frame(card, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=12, pady=8)
+        self.lbl_cam_banner = tk.Label(self.frame_cam_banner, text="", bg="#451a03", fg="#fde68a", font=("Segoe UI", 9, "bold"), anchor="w")
+        self.lbl_cam_banner.pack(side="left", fill="x", expand=True)
+        self.btn_cam_driver_refresh = tk.Button(self.frame_cam_banner, text="Refresh", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2", command=self._refresh_cam_driver)
+        self.btn_cam_driver_refresh.pack(side="right", padx=(6, 0))
+        self.btn_cam_driver_action = tk.Button(self.frame_cam_banner, text="Install Virtual Camera", bg="#78350f", fg="#fef3c7", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2", command=self._cam_driver_action)
+        self.btn_cam_driver_action.pack(side="right", padx=(8, 0))
+        self.frame_cam_banner.pack(fill="x", pady=(0, 10))
+
+        body = tk.Frame(card, bg=PANEL)
+        body.pack(fill="x")
+
+        # Left: live preview box
+        pv_frame = tk.Frame(body, bg=BG, highlightbackground=BORDER, highlightthickness=1, width=356, height=202)
+        pv_frame.pack(side="left", padx=(0, 16))
+        pv_frame.pack_propagate(False)
+        self.lbl_cam_preview = tk.Label(
+            pv_frame,
+            text="No webcam preview\n\nOpen the Cam tab on your phone\nthen click Start Webcam",
+            bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="center",
+        )
+        self.lbl_cam_preview.pack(fill="both", expand=True)
+
+        # Right: primary & camera controls
+        ctl = tk.Frame(body, bg=PANEL)
+        ctl.pack(side="left", fill="both", expand=True)
+
+        row_start = tk.Frame(ctl, bg=PANEL)
+        row_start.pack(fill="x", pady=(0, 10))
+        self.btn_cam_toggle = tk.Button(row_start, text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=16, pady=7, cursor="hand2", command=self._toggle_cam)
+        self.btn_cam_toggle.pack(side="left", padx=(0, 8))
+        self.btn_cam_mic_toggle = tk.Button(row_start, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._toggle_mic)
+        self.btn_cam_mic_toggle.pack(side="left", padx=(0, 6))
+        self.btn_cam_mic_mute = tk.Button(row_start, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=7, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
+        self.btn_cam_mic_mute.pack(side="left")
+
+        self.lbl_cam_mic_status = tk.Label(ctl, text="Mic: OFF", bg=PANEL, fg=MUTED, font=("Consolas", 9))
+        self.lbl_cam_mic_status.pack(anchor="w", pady=(0, 10))
+
+        row_res = tk.Frame(ctl, bg=PANEL)
+        row_res.pack(fill="x", pady=(0, 8))
+        tk.Label(row_res, text="Resolution:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold"), width=10, anchor="w").pack(side="left")
+        saved_res = str(self._saved.get("cam_res", "720p (1280×720)"))
+        if saved_res not in self._CAM_RES_MAP:
+            saved_res = "720p (1280×720)"
+        self.var_cam_res = tk.StringVar(value=saved_res)
+        cb_res = ttk.Combobox(row_res, textvariable=self.var_cam_res, values=list(self._CAM_RES_MAP.keys()), state="readonly", style="Dark.TCombobox", width=20)
+        cb_res.pack(side="left")
+        cb_res.bind("<<ComboboxSelected>>", lambda _e: self._cam_apply_res())
+
+        row_lens = tk.Frame(ctl, bg=PANEL)
+        row_lens.pack(fill="x", pady=(0, 8))
+        tk.Label(row_lens, text="Camera:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold"), width=10, anchor="w").pack(side="left")
+        self.var_cam_front = tk.BooleanVar(value=bool(self._saved.get("cam_front", True)))
+        self.btn_cam_front = tk.Button(row_lens, text="Front", relief="flat", font=("Segoe UI", 9, "bold"), padx=12, pady=4, cursor="hand2", command=lambda: self._cam_set_camera(True))
+        self.btn_cam_front.pack(side="left", padx=(0, 6))
+        self.btn_cam_back = tk.Button(row_lens, text="Back", relief="flat", font=("Segoe UI", 9, "bold"), padx=12, pady=4, cursor="hand2", command=lambda: self._cam_set_camera(False))
+        self.btn_cam_back.pack(side="left", padx=(0, 10))
+        self.var_cam_torch = tk.BooleanVar(value=False)
+        self.btn_cam_torch = tk.Button(row_lens, text="Torch: OFF", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2", command=self._cam_toggle_torch)
+        self.btn_cam_torch.pack(side="left")
+
+        row_opts = tk.Frame(ctl, bg=PANEL)
+        row_opts.pack(fill="x", pady=(2, 0))
+        self.var_cam_mirror = tk.BooleanVar(value=bool(self._saved.get("cam_mirror", True)))
+        self._cam_rx.mirror = bool(self.var_cam_mirror.get())
+        tk.Checkbutton(
+            row_opts, text="Mirror horizontally (selfie view)",
+            variable=self.var_cam_mirror, command=self._cam_toggle_mirror,
+            bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
+        ).pack(side="left")
+
+        obs_bar = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
+        obs_bar.pack(fill="x", pady=(12, 0))
+        tk.Label(obs_bar, text="OBS / Browser Source URL (no virtual camera driver needed)", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 4))
+        obs_row = tk.Frame(obs_bar, bg=PANEL)
+        obs_row.pack(fill="x")
+        obs_url = f"http://127.0.0.1:{fcam.CAM_HTTP_PORT}/cam"
+        self.var_cam_obs_url = tk.StringVar(value=obs_url)
+        tk.Entry(obs_row, textvariable=self.var_cam_obs_url, state="readonly", readonlybackground=BG, fg=FG, relief="flat", font=("Consolas", 10), width=34).pack(side="left", ipady=4, padx=(0, 8))
+        tk.Button(obs_row, text="Copy OBS URL", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=12, pady=4, cursor="hand2", command=self._cam_copy_url).pack(side="left")
+        tk.Label(
+            obs_bar,
+            text="Virtual camera powered by Unity Capture (MIT license, bundled with Fastroller). Install takes 1 UAC click and registers as \"Fastroller Webcam\".",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left",
+        ).pack(fill="x", pady=(6, 0))
+
+        self._cam_update_lens_buttons()
+        self._refresh_cam_driver()
+
+    def _refresh_cam_driver(self) -> None:
+        ok, name = fcam.is_unity_capture_installed()
+        self._cam_uc_installed = ok
+        if ok:
+            self.frame_cam_banner.config(bg="#064e3b", highlightbackground="#34d399")
+            self.lbl_cam_banner.config(text=f"Virtual Camera ready — select \"{name}\" in Zoom, Meet, Discord, Teams, or OBS.", bg="#064e3b", fg="#a7f3d0")
+            self.btn_cam_driver_action.config(text="Re-register", bg="#047857", fg="#ecfdf5")
+        else:
+            self.frame_cam_banner.config(bg="#451a03", highlightbackground="#f59e0b")
+            self.lbl_cam_banner.config(text="Virtual Camera not installed — click Install Virtual Camera (registers \"Fastroller Webcam\", 1 UAC prompt).", bg="#451a03", fg="#fde68a")
+            self.btn_cam_driver_action.config(text="Install Virtual Camera", bg="#78350f", fg="#fef3c7")
+
+    def _cam_driver_action(self) -> None:
+        ok, msg = fcam.install_unity_capture(fcam.WEBCAM_NAME)
+        if ok:
+            messagebox.showinfo("Virtual Camera Installer", msg)
+            self.after(2500, self._refresh_cam_driver)
+        else:
+            messagebox.showwarning("Virtual Camera", msg)
+
+    def _get_cam_target(self) -> Tuple[str, str, str]:
+        sl = self._active_slot()
+        mode = "wifi" if sl.on_wifi_fallback else sl.conn_mode
+        if mode == "wifi":
+            host = (sl.live_cfg.phone_wifi_ip or sl.ip or "").strip()
+            return host, "", ""
+        serial = "" if sl.serial in ("", "auto") else sl.serial
+        return "127.0.0.1", self.adb_path, serial
+
+    def _toggle_cam(self) -> None:
+        if self._cam_rx.running:
+            self._cam_rx.stop()
+            self.btn_cam_toggle.config(text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"])
+            self.lbl_cam_status.config(text="Webcam off", fg=MUTED)
+            self._cam_photo = None
+            self.lbl_cam_preview.config(image="", text="Webcam stopped\n\nClick Start Webcam to reconnect")
+            self.var_cam_torch.set(False)
+            self.btn_cam_torch.config(text="Torch: OFF", bg=CARD, fg=FG)
+        else:
+            host, adb_path, serial = self._get_cam_target()
+            if not host:
+                messagebox.showwarning("Webcam", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
+                return
+            w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))
+            self._cam_rx.mirror = bool(self.var_cam_mirror.get())
+            self._cam_rx.want_preview = True
+            self._cam_pv_seq = -1
+            self._cam_rx.start(host, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
+            self.btn_cam_toggle.config(text="Stop Webcam", bg=RED, fg=FG)
+            self._cam_start_poll()
+
+    def _cam_update_lens_buttons(self) -> None:
+        front = bool(self.var_cam_front.get())
+        self.btn_cam_front.config(bg=ACCENT if front else CARD, fg=_THEME["on_accent"] if front else FG)
+        self.btn_cam_back.config(bg=ACCENT if not front else CARD, fg=_THEME["on_accent"] if not front else FG)
+        self.btn_cam_torch.config(state="disabled" if front else "normal")
+        if front and self.var_cam_torch.get():
+            self.var_cam_torch.set(False)
+            self.btn_cam_torch.config(text="Torch: OFF", bg=CARD, fg=FG)
+
+    def _cam_set_camera(self, front: bool) -> None:
+        self.var_cam_front.set(front)
+        self._cam_update_lens_buttons()
+        if self._cam_rx.running:
+            self._cam_rx.set_camera(front)
+        self._schedule_save()
+
+    def _cam_apply_res(self) -> None:
+        w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))
+        if self._cam_rx.running:
+            self._cam_rx.set_resolution(w, h)
+        self._schedule_save()
+
+    def _cam_toggle_torch(self) -> None:
+        on = not bool(self.var_cam_torch.get())
+        self.var_cam_torch.set(on)
+        self.btn_cam_torch.config(text="Torch: ON" if on else "Torch: OFF", bg=AMBER if on else CARD, fg="#111111" if on else FG)
+        if self._cam_rx.running:
+            self._cam_rx.set_torch(on)
+
+    def _cam_toggle_mirror(self) -> None:
+        self._cam_rx.mirror = bool(self.var_cam_mirror.get())
+        self._schedule_save()
+
+    def _cam_copy_url(self) -> None:
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(self.var_cam_obs_url.get())
+        except Exception:
+            pass
+
+    def _cam_start_poll(self) -> None:
+        if self._cam_poll_job is None:
+            self._cam_poll_tick()
+
+    def _cam_poll_tick(self) -> None:
+        self._cam_poll_job = None
+        if self._closing:
+            return
+        try:
+            cur = self.notebook.nametowidget(self.notebook.select())
+        except Exception:
+            cur = None
+        if cur is not self._tab_cam:
+            self._cam_rx.want_preview = False
+            return
+        if self._cam_rx.running:
+            col = "#34d399" if self._cam_rx.fps > 0 else AMBER
+            self.lbl_cam_status.config(text=self._cam_rx.status_text, fg=col)
+            if self._cam_rx.preview_seq != self._cam_pv_seq and self._cam_rx.preview_png:
+                self._cam_pv_seq = self._cam_rx.preview_seq
+                try:
+                    b64 = base64.b64encode(self._cam_rx.preview_png)
+                    photo = tk.PhotoImage(data=b64, format="png")
+                    self._cam_photo = photo
+                    self.lbl_cam_preview.config(image=photo, text="")
+                except Exception:
+                    pass
+        self._cam_poll_job = self.after(70, self._cam_poll_tick)
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:
         bar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
@@ -2943,9 +3203,6 @@ class FastrollerGUI(tk.Tk):
 
         tk.Label(bar, text="Mode:", bg=PANEL, fg=MUTED).pack(side="left")
         ttk.Combobox(bar, textvariable=self.lm_mode, values=("joystick", "mouse", "trackpad", "touch", "slideshow"), state="readonly", width=10, style="Dark.TCombobox").pack(side="left", padx=(4, 10))
-
-        tk.Label(bar, text="Steering:", bg=PANEL, fg=MUTED).pack(side="left")
-        ttk.Combobox(bar, textvariable=self.lm_steering, values=("gyro", "accel"), state="readonly", width=7, style="Dark.TCombobox").pack(side="left", padx=(4, 10))
 
         tk.Checkbutton(bar, text="Landscape", variable=self.lm_landscape, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, command=self._draw_layout_canvas).pack(side="left", padx=6)
         tk.Button(bar, text="Vol Keys", bg=CARD, fg="#d4d4d8", relief="flat", padx=9, pady=3, command=self._lm_vol_keys_dialog).pack(side="left", padx=(4, 6))
@@ -3276,6 +3533,9 @@ class FastrollerGUI(tk.Tk):
             "usb_auto_return": bool(self.var_usb_auto_return.get()) if hasattr(self, "var_usb_auto_return") else True,
             "mic_autostart": bool(self.var_mic_autostart.get()) if hasattr(self, "var_mic_autostart") else False,
             "mic_gain": round(float(self.var_mic_gain.get()), 1) if hasattr(self, "var_mic_gain") else 100.0,
+            "cam_res": str(self.var_cam_res.get()) if hasattr(self, "var_cam_res") else "720p (1280×720)",
+            "cam_front": bool(self.var_cam_front.get()) if hasattr(self, "var_cam_front") else True,
+            "cam_mirror": bool(self.var_cam_mirror.get()) if hasattr(self, "var_cam_mirror") else True,
             "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
@@ -4154,6 +4414,8 @@ class FastrollerGUI(tk.Tk):
             if hasattr(self, "lbl_mic_inline"):
                 short_m = "OFF" if not self._mic_rx.is_running() else ("MUTED" if self._mic_rx.muted else (f"LIVE {self._mic_rx.sample_rate // 1000}kHz" if self._mic_rx.sample_rate else "WAITING"))
                 self.lbl_mic_inline.config(text=f"VB-CABLE Mic ({short_m})", fg=AMBER if self._mic_rx.muted else msc)
+            if hasattr(self, "lbl_cam_mic_status"):
+                self.lbl_cam_mic_status.config(text=f"Mic: {mst}", fg=AMBER if self._mic_rx.muted else msc)
             w = max(1, self.mic_vu_canvas.winfo_width())
             lv = 0.0 if (not self._mic_rx.is_running() or self._mic_rx.muted) else max(0.0, min(1.0, self._mic_rx.level))
             col_vu = "#ef4444" if lv > 0.85 else ("#f59e0b" if lv > 0.65 else "#34d399")
@@ -4708,9 +4970,9 @@ class FastrollerGUI(tk.Tk):
         return {
             "name": self.lm_name.get().strip() or "Custom Layout",
             "folder": folder_val,
-            "description": f"Custom {self.lm_mode.get()} ({'Gyro Steering' if self.lm_steering.get() == 'gyro' else 'Tilt'})",
+            "description": f"Custom {self.lm_mode.get()} (Tilt)",
             "mode": self.lm_mode.get(),
-            "steering": self.lm_steering.get(),
+            "steering": "accel",
             "horizontal": horiz,
             "volumeUp": str(self.lm_vol_up.get()),
             "volumeDown": str(self.lm_vol_down.get()),
@@ -4750,7 +5012,7 @@ class FastrollerGUI(tk.Tk):
         rel_folder = os.path.relpath(parent_dir, base) if parent_dir.startswith(base) else ""
         self._lm_current_folder = str(data.get("folder", "")).strip() or ("" if rel_folder in (".", "") else rel_folder.replace("\\", "/"))
         self.lm_mode.set(data.get("mode", "joystick"))
-        self.lm_steering.set(data.get("steering", "accel"))
+        self.lm_steering.set("accel")
         self.lm_landscape.set(bool(data.get("horizontal", True)))
         self.lm_vol_up.set(str(data.get("volumeUp", "")))
         self.lm_vol_down.set(str(data.get("volumeDown", "")))
@@ -4811,7 +5073,7 @@ class FastrollerGUI(tk.Tk):
     def _lm_new_racing_layout(self) -> None:
         self.lm_name.set("Racing Wheel (Pedals + Gyro)")
         self.lm_mode.set("joystick")
-        self.lm_steering.set("gyro")
+        self.lm_steering.set("accel")
         self.lm_landscape.set(True)
         self.lm_items = make_default_racing_items()
         self._lm_current_file = None
@@ -4949,7 +5211,7 @@ class FastrollerGUI(tk.Tk):
             p = dict(m[1])  # type: ignore[arg-type]
             self.lm_name.set(str(p.get("name", "Preset")))
             self.lm_mode.set(str(p.get("mode", "joystick")))
-            self.lm_steering.set(str(p.get("steering", "accel")))
+            self.lm_steering.set("accel")
             self.lm_landscape.set(bool(p.get("horizontal", True)))
             self.lm_items = [dict(it) for it in p.get("items", [])]
             self._lm_current_file = None
@@ -5408,7 +5670,7 @@ class FastrollerGUI(tk.Tk):
             return
         name = xml_escape(self.lm_name.get().strip() or "Custom Layout")
         lines = [
-            f'<layout title="{name}" description="Custom {self.lm_mode.get()}" mode="{self.lm_mode.get()}" steering="{self.lm_steering.get()}" width="1" height="1">'
+            f'<layout title="{name}" description="Custom {self.lm_mode.get()}" mode="{self.lm_mode.get()}" steering="accel" width="1" height="1">'
         ]
         for it in self.lm_items:
             t = it["type"]
@@ -5656,6 +5918,8 @@ class FastrollerGUI(tk.Tk):
             self._qr_server.stop()
         if hasattr(self, "_mic_rx"):
             self._mic_rx.stop()
+        if hasattr(self, "_cam_rx"):
+            self._cam_rx.stop()
         self.telemetry_listener.stop()
         if hasattr(self, "_laser_overlay"):
             self._laser_overlay.destroy()

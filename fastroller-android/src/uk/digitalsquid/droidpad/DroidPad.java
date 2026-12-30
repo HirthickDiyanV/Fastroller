@@ -113,7 +113,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 		spec = tabHost.newTabSpec("jsTab");
 		spec.setIndicator(
-				getResources().getString(R.string.js),
+				"Pad",
 				getResources().getDrawable(R.drawable.ic_tab_js));
 		spec.setContent(R.id.jsTab);
 		tabHost.addTab(spec);
@@ -156,6 +156,11 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		spec.setContent(new Intent(this, MicActivity.class));
 		tabHost.addTab(spec);
 
+		spec = tabHost.newTabSpec("camTab");
+		spec.setIndicator("Cam", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setContent(new Intent(this, CamActivity.class));
+		tabHost.addTab(spec);
+
 		spec = tabHost.newTabSpec("communityTab");
 		spec.setIndicator("Hub", getResources().getDrawable(R.drawable.ic_tab_js));
 		spec.setContent(new Intent(this, CommunityActivity.class));
@@ -164,7 +169,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
 			@Override
 			public void onTabChanged(String tabId) {
-				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"connectTab".equals(tabId)) {
+				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"camTab".equals(tabId) && !"connectTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
 				if (!suppressAutoTabAnim) {
@@ -1086,7 +1091,9 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
     private String tmpDeviceName;
     
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-    	MicStreamer.handlePermissionResult(this, requestCode, grantResults, null);
+    	if (!CamStreamer.handlePermissionResult(this, requestCode, grantResults, null)) {
+    		MicStreamer.handlePermissionResult(this, requestCode, grantResults, null);
+    	}
     }
 
     @Override

@@ -1364,3 +1364,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 - **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
   - Bumped to `4.8.2` (`versionCode="293"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms`.
+
+---
+
+## v4.9.0 (2026-12-31) — Phone Webcam (Unity Capture) + Simultaneous Mic & Layout Maker Cleanup
+
+- **Phone Webcam via Unity Capture (MIT license, zero extra pip dependencies):**
+  - **PC (`fastroller-pc/fastroller_cam.py`, `fastroller_gui.py`):**
+    - Added dedicated **`Webcam`** tab with live preview (auto-paused when tab is hidden), Start/Stop Webcam, **`Front` / `Back`** camera switch, **`Torch`** toggle (back camera), **Resolution selector (`480p` / `720p` default / `1080p`)**, horizontal **`Mirror`** checkbox (default ON), and **simultaneous `Start Mic` / `Mute` controls** synced with the Mic tab.
+    - Pure Win32 `ctypes` + built-in `gdiplus.dll` JPEG decoder + direct **Unity Capture** shared-memory IPC (`Fastroller Webcam`) so Zoom, Google Meet, Discord, Teams, and OBS see your phone as a real webcam.
+    - Dedicated TCP port **`3147`** + local MJPEG HTTP stream **`http://127.0.0.1:3148/cam`** (OBS Browser Source ready, works even without installing the virtual camera driver).
+    - Bundled MIT-licensed `UnityCaptureFilter64.dll`, `UnityCaptureFilter32.dll`, and `LICENSE-MIT.txt` inside `Fastroller-Setup.exe` with 1-click **`Install Virtual Camera`** (1 UAC prompt).
+  - **Android (`CamStreamer.java`, `CamActivity.java`, `DroidPad.java`, `AndroidManifest.xml`):**
+    - Added **`Cam`** tab (`Connect | Pad | Mouse | Slide | Mic | Cam | Hub`; shortened `Joystick` → `Pad` so all 7 tabs fit on one row).
+    - Live camera preview with Start/Stop Webcam, simultaneous **Mic ON/OFF** toggle, Front/Back flip, Torch, and `480p` / `720p` (default) / `1080p` selector.
+    - Added `CAMERA` runtime permission flow opening App Settings if needed, plus `PARTIAL_WAKE_LOCK` + `WIFI_MODE_FULL_LOW_LATENCY`.
+- **Removed Steering Gyro from Custom Layout Maker:**
+  - Removed the Gyro Steering toggle from both PC (`fastroller_gui.py`) and Android (`LayoutEditorActivity.java`) Layout Makers — steering always uses drift-free accelerometer tilt.
+  - Added null-guard on `gyroToggleDrawerBtn` in `LayoutEditorActivity.java` when loading saved layouts.
+- **Version Sync (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`):**
+  - Bumped to `4.9.0` (`versionCode="294"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` on controller/steering path (Webcam runs on dedicated TCP port `3147` and its own thread/GDI+ decoder, completely separate from controller port `3141` and mic port `3145`; preview PNG encoding stops automatically whenever the Webcam tab is not visible).

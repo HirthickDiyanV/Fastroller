@@ -148,7 +148,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private String layoutName = "Racing Wheel Custom";
 	private String layoutFolder = "";
 	private String layoutMode = "joystick";
-	private boolean gyroSteering = true;
+	private boolean gyroSteering = false;
 	private boolean horizontal = true;
 	private String volumeUpXbox = "";
 	private String volumeDownXbox = "";
@@ -259,15 +259,6 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
 		divLp.setMargins(0, dp(6), 0, dp(6));
 		drawerList.addView(div1, divLp);
-
-		gyroToggleDrawerBtn = makeDrawerItem(gyroLabel(), new View.OnClickListener() {
-			@Override public void onClick(View v) {
-				gyroSteering = !gyroSteering;
-				gyroToggleDrawerBtn.setText(gyroLabel());
-				Toast.makeText(LayoutEditorActivity.this, gyroSteering ? "Steering: Gyroscope Wheel" : "Steering: Accelerometer Tilt", Toast.LENGTH_SHORT).show();
-			}
-		});
-		drawerList.addView(gyroToggleDrawerBtn);
 
 		volKeysDrawerBtn = makeDrawerItem(volKeysLabel(), new View.OnClickListener() {
 			@Override public void onClick(View v) {
@@ -1217,9 +1208,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		JSONObject root = new JSONObject();
 		root.put("name", name);
 		root.put("folder", layoutFolder != null ? layoutFolder : "");
-		root.put("description", "Custom " + layoutMode + " (" + (gyroSteering ? "Gyro Steering" : "Tilt") + ") - " + items.size() + " controls");
+		root.put("description", "Custom " + layoutMode + " (Tilt) - " + items.size() + " controls");
 		root.put("mode", layoutMode);
-		root.put("steering", gyroSteering ? "gyro" : "accel");
+		root.put("steering", "accel");
 		root.put("horizontal", horizontal);
 		root.put("volumeUp", volumeUpXbox != null ? volumeUpXbox : "");
 		root.put("volumeDown", volumeDownXbox != null ? volumeDownXbox : "");
@@ -1340,11 +1331,11 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			}
 			if (folderDrawerBtn != null) folderDrawerBtn.setText(folderLabel());
 			layoutMode = root.optString("mode", "joystick");
-			gyroSteering = root.optString("steering", "accel").equalsIgnoreCase("gyro");
+			gyroSteering = false;
 			horizontal = root.optBoolean("horizontal", true);
 			volumeUpXbox = root.optString("volumeUp", "");
 			volumeDownXbox = root.optString("volumeDown", "");
-			gyroToggleDrawerBtn.setText(gyroLabel());
+			if (gyroToggleDrawerBtn != null) gyroToggleDrawerBtn.setText(gyroLabel());
 			if (volKeysDrawerBtn != null) volKeysDrawerBtn.setText(volKeysLabel());
 
 			float gx = Math.max(1f, (float) root.optDouble("gridX", 1));

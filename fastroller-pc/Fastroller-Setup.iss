@@ -2,7 +2,7 @@
 ; Bundles: Fastroller.exe + modern ADB + ViGEmBusSetup_x64.msi + Fastroller.apk
 
 #define MyAppName "Fastroller"
-#define MyAppVersion "4.8.2"
+#define MyAppVersion "4.9.0"
 #define MyAppPublisher "Fastroller (based on DroidPad by William Shackleton)"
 #define MyAppExeName "Fastroller.exe"
 #define RootDir "c:\Users\hirth\Downloads\DroidPad"
@@ -40,6 +40,7 @@ Source: "{#RootDir}\Fastroller.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\fastroller.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\adb\*"; DestDir: "{app}\adb"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PcDir}\unitycapture\*"; DestDir: "{app}\unitycapture"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RootDir}\Fastroller.apk"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ViGEmMsi}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Tasks: installvigem
 

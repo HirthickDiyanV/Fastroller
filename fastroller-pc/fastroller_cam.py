@@ -1,0 +1,680 @@
+#!/usr/bin/env python3
+"""
+Fastroller Webcam Receiver (zero extra pip dependencies — pure Win32 ctypes + GDI+ + Unity Capture IPC).
+
+Connects to the phone's dedicated MJPEG camera stream on TCP port 3147 (completely separate from
+controller port 3141 and mic port 3145 — runs smoothly alongside the Mic!), decodes JPEG frames
+with Windows built-in gdiplus.dll, serves a local MJPEG preview at http://127.0.0.1:3148/cam
+(OBS Browser Source ready), and pushes RGBA8 frames into Unity Capture ("Fastroller Webcam")
+so Zoom, Google Meet, Discord, Microsoft Teams, and OBS see your phone as a real webcam.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import http.server
+import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+from typing import Callable, Optional, Tuple
+import winreg
+
+import fastroller_pc as fp
+
+CAM_REMOTE_PORT = 3147
+CAM_HTTP_PORT = 3148
+WEBCAM_NAME = "Fastroller Webcam"
+UNITY_CAPTURE_URL = "https://github.com/schellingb/UnityCapture"
+
+# Unity Capture IPC constants (from schellingb/UnityCapture Source/shared.inl, MIT license)
+_UC_MAX_SHARED_BYTES = 3840 * 2160 * 4 * 2  # 4K RGBA16 max buffer
+_UC_HDR_SIZE = 32  # DWORD maxSize + 7 int32 fields
+_UC_FORMAT_UINT8 = 0
+_UC_RESIZE_LINEAR = 1
+_UC_MIRROR_DISABLED = 0
+_UC_MIRROR_HORIZONTAL = 1
+
+_SYNCHRONIZE = 0x00100000
+_EVENT_MODIFY_STATE = 0x0002
+_FILE_MAP_WRITE = 0x0002
+_GMEM_MOVEABLE = 0x0002
+_WAIT_OBJECT_0 = 0
+
+# GDI+ constants
+_PIXEL_FMT_32BPP_ARGB = 0x0026200A
+_IMAGE_LOCK_MODE_READ = 1
+_UNIT_PIXEL = 2
+_ROTATE_NONE_FLIP_Y = 6
+_COLOR_ADJUST_DEFAULT = 0
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", wintypes.DWORD),
+        ("Data2", wintypes.WORD),
+        ("Data3", wintypes.WORD),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+
+# PNG encoder CLSID {557CF406-1A04-11D3-9A73-0000F81EF32E}
+_CLSID_PNG = _GUID(
+    0x557CF406, 0x1A04, 0x11D3,
+    (ctypes.c_ubyte * 8)(0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E),
+)
+
+
+class _GdiplusStartupInput(ctypes.Structure):
+    _fields_ = [
+        ("GdiplusVersion", wintypes.UINT),
+        ("DebugEventCallback", ctypes.c_void_p),
+        ("SuppressBackgroundThread", wintypes.BOOL),
+        ("SuppressExternalCodecs", wintypes.BOOL),
+    ]
+
+
+class _BitmapData(ctypes.Structure):
+    _fields_ = [
+        ("Width", wintypes.UINT),
+        ("Height", wintypes.UINT),
+        ("Stride", ctypes.c_int),
+        ("PixelFormat", ctypes.c_int),
+        ("Scan0", ctypes.c_void_p),
+        ("Reserved", ctypes.c_size_t),
+    ]
+
+
+class _Rect(ctypes.Structure):
+    _fields_ = [
+        ("X", ctypes.c_int),
+        ("Y", ctypes.c_int),
+        ("Width", ctypes.c_int),
+        ("Height", ctypes.c_int),
+    ]
+
+
+class _ColorMatrix(ctypes.Structure):
+    _fields_ = [("m", (ctypes.c_float * 5) * 5)]
+
+
+def _make_rb_swap_matrix() -> _ColorMatrix:
+    cm = _ColorMatrix()
+    cm.m[0][2] = 1.0  # B -> R
+    cm.m[1][1] = 1.0  # G -> G
+    cm.m[2][0] = 1.0  # R -> B
+    cm.m[3][3] = 1.0  # A -> A
+    cm.m[4][4] = 1.0  # W -> W
+    return cm
+
+
+def _find_unity_capture_dir() -> Optional[str]:
+    candidates = []
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        candidates.append(os.path.join(exe_dir, "unitycapture"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(here, "unitycapture"))
+    candidates.append(r"C:\Users\hirth\AppData\Local\Programs\Fastroller\unitycapture")
+    for c in candidates:
+        if os.path.isfile(os.path.join(c, "UnityCaptureFilter64.dll")):
+            return c
+    return None
+
+
+def is_unity_capture_installed() -> Tuple[bool, str]:
+    """Return (installed, registered_name) by checking Windows DirectShow Video Input registry keys."""
+    if sys.platform != "win32":
+        return False, ""
+    clsid_roots = (
+        r"SOFTWARE\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance",
+        r"SOFTWARE\WOW6432Node\Classes\CLSID\{860BB310-5D01-11D0-BD3B-00A0C911CE86}\Instance",
+    )
+    for root_path in clsid_roots:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root_path) as key:
+                idx = 0
+                while True:
+                    try:
+                        sub = winreg.EnumKey(key, idx)
+                        idx += 1
+                    except OSError:
+                        break
+                    try:
+                        with winreg.OpenKey(key, sub) as sk:
+                            name = str(winreg.QueryValueEx(sk, "FriendlyName")[0] or "")
+                            low = name.lower()
+                            if "fastroller webcam" in low or "unity video capture" in low or "unitycapture" in low:
+                                return True, name
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return False, ""
+
+
+def install_unity_capture(device_name: str = WEBCAM_NAME) -> Tuple[bool, str]:
+    """Register bundled MIT-licensed UnityCaptureFilter DLLs as 'Fastroller Webcam' (prompts UAC once)."""
+    if sys.platform != "win32":
+        return False, "Windows only"
+    uc_dir = _find_unity_capture_dir()
+    if not uc_dir:
+        return False, "Bundled UnityCaptureFilter DLLs not found"
+    dll64 = os.path.join(uc_dir, "UnityCaptureFilter64.dll")
+    dll32 = os.path.join(uc_dir, "UnityCaptureFilter32.dll")
+    cmds = []
+    if os.path.isfile(dll64):
+        cmds.append(f'regsvr32 /s "{dll64}" "/i:UnityCaptureName={device_name}"')
+    if os.path.isfile(dll32):
+        cmds.append(f'regsvr32 /s "{dll32}" "/i:UnityCaptureName={device_name}"')
+    if not cmds:
+        return False, "UnityCaptureFilter DLLs missing"
+    cmd_args = "/c " + " & ".join(cmds)
+    try:
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", cmd_args, uc_dir, 0)
+        if rc <= 32:
+            return False, "Admin prompt was cancelled"
+        return True, f"Installing '{device_name}' — approve the Windows prompt, then click Refresh."
+    except Exception as exc:
+        return False, str(exc)
+
+
+class _GdiPlusDecoder:
+    """Fast native JPEG -> RGBA8 (for Unity Capture) & scaled PNG (for Tkinter preview) using gdiplus.dll."""
+
+    def __init__(self) -> None:
+        self._ok = False
+        if sys.platform != "win32":
+            return
+        try:
+            self._gdi = ctypes.WinDLL("gdiplus")
+            self._ole = ctypes.WinDLL("ole32")
+            self._k32 = ctypes.WinDLL("kernel32")
+            self._token = ctypes.c_size_t(0)
+            si = _GdiplusStartupInput(1, None, 0, 0)
+            if self._gdi.GdiplusStartup(ctypes.byref(self._token), ctypes.byref(si), None) != 0:
+                return
+            self._k32.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)
+            self._k32.GlobalAlloc.restype = wintypes.HGLOBAL
+            self._k32.GlobalLock.argtypes = (wintypes.HGLOBAL,)
+            self._k32.GlobalLock.restype = ctypes.c_void_p
+            self._k32.GlobalUnlock.argtypes = (wintypes.HGLOBAL,)
+            self._k32.GlobalSize.argtypes = (wintypes.HGLOBAL,)
+            self._k32.GlobalSize.restype = ctypes.c_size_t
+            self._ole.CreateStreamOnHGlobal.argtypes = (wintypes.HGLOBAL, wintypes.BOOL, ctypes.POINTER(ctypes.c_void_p))
+            self._ole.GetHGlobalFromStream.argtypes = (ctypes.c_void_p, ctypes.POINTER(wintypes.HGLOBAL))
+            self._rb_mat = _make_rb_swap_matrix()
+            self._ok = True
+        except Exception:
+            self._ok = False
+
+    def _release_stream(self, stream_ptr: ctypes.c_void_p) -> None:
+        if not stream_ptr or not stream_ptr.value:
+            return
+        try:
+            vtbl = ctypes.cast(stream_ptr, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+            release_fn = ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)(vtbl[2])
+            release_fn(stream_ptr)
+        except Exception:
+            pass
+
+    def _bytes_to_stream(self, data: bytes) -> Optional[ctypes.c_void_p]:
+        hmem = self._k32.GlobalAlloc(_GMEM_MOVEABLE, len(data))
+        if not hmem:
+            return None
+        ptr = self._k32.GlobalLock(hmem)
+        if not ptr:
+            return None
+        ctypes.memmove(ptr, data, len(data))
+        self._k32.GlobalUnlock(hmem)
+        stream = ctypes.c_void_p()
+        if self._ole.CreateStreamOnHGlobal(hmem, True, ctypes.byref(stream)) != 0:
+            return None
+        return stream
+
+    def decode_rgba_and_preview(
+        self,
+        jpeg_bytes: bytes,
+        want_rgba: bool,
+        want_preview: bool,
+        preview_w: int = 352,
+        preview_h: int = 198,
+    ) -> Tuple[int, int, Optional[bytes], Optional[bytes]]:
+        """Return (w, h, rgba_bottom_up_bytes, preview_png_bytes)."""
+        if not self._ok or not jpeg_bytes:
+            return 0, 0, None, None
+        in_stream = self._bytes_to_stream(jpeg_bytes)
+        if not in_stream:
+            return 0, 0, None, None
+        src_bmp = ctypes.c_void_p()
+        rgba_out: Optional[bytes] = None
+        png_out: Optional[bytes] = None
+        w = h = 0
+        try:
+            if self._gdi.GdipCreateBitmapFromStream(in_stream, ctypes.byref(src_bmp)) != 0:
+                return 0, 0, None, None
+            uw = wintypes.UINT(0)
+            uh = wintypes.UINT(0)
+            self._gdi.GdipGetImageWidth(src_bmp, ctypes.byref(uw))
+            self._gdi.GdipGetImageHeight(src_bmp, ctypes.byref(uh))
+            w, h = int(uw.value), int(uh.value)
+            if w <= 0 or h <= 0:
+                return 0, 0, None, None
+
+            if want_rgba:
+                dst_bmp = ctypes.c_void_p()
+                gfx = ctypes.c_void_p()
+                ia = ctypes.c_void_p()
+                try:
+                    if self._gdi.GdipCreateBitmapFromScan0(w, h, 0, _PIXEL_FMT_32BPP_ARGB, None, ctypes.byref(dst_bmp)) == 0:
+                        if self._gdi.GdipGetImageGraphicsContext(dst_bmp, ctypes.byref(gfx)) == 0:
+                            self._gdi.GdipCreateImageAttributes(ctypes.byref(ia))
+                            self._gdi.GdipSetImageAttributesColorMatrix(ia, _COLOR_ADJUST_DEFAULT, True, ctypes.byref(self._rb_mat), None, 0)
+                            self._gdi.GdipDrawImageRectRectI(gfx, src_bmp, 0, 0, w, h, 0, 0, w, h, _UNIT_PIXEL, ia, None, None)
+                            self._gdi.GdipDeleteGraphics(gfx)
+                            gfx = ctypes.c_void_p()
+                            # DirectShow / Unity Capture expects bottom-up RGBA8
+                            self._gdi.GdipImageRotateFlip(dst_bmp, _ROTATE_NONE_FLIP_Y)
+                            rc = _Rect(0, 0, w, h)
+                            bd = _BitmapData()
+                            if self._gdi.GdipBitmapLockBits(dst_bmp, ctypes.byref(rc), _IMAGE_LOCK_MODE_READ, _PIXEL_FMT_32BPP_ARGB, ctypes.byref(bd)) == 0:
+                                try:
+                                    rgba_out = ctypes.string_at(bd.Scan0, abs(bd.Stride) * h)
+                                finally:
+                                    self._gdi.GdipBitmapUnlockBits(dst_bmp, ctypes.byref(bd))
+                finally:
+                    if ia.value:
+                        self._gdi.GdipDisposeImageAttributes(ia)
+                    if gfx.value:
+                        self._gdi.GdipDeleteGraphics(gfx)
+                    if dst_bmp.value:
+                        self._gdi.GdipDisposeImage(dst_bmp)
+
+            if want_preview:
+                pv_bmp = ctypes.c_void_p()
+                pv_gfx = ctypes.c_void_p()
+                out_stream = ctypes.c_void_p()
+                try:
+                    scale = min(preview_w / w, preview_h / h)
+                    dw = max(16, int(round(w * scale)))
+                    dh = max(16, int(round(h * scale)))
+                    if self._gdi.GdipCreateBitmapFromScan0(dw, dh, 0, _PIXEL_FMT_32BPP_ARGB, None, ctypes.byref(pv_bmp)) == 0:
+                        if self._gdi.GdipGetImageGraphicsContext(pv_bmp, ctypes.byref(pv_gfx)) == 0:
+                            self._gdi.GdipDrawImageRectI(pv_gfx, src_bmp, 0, 0, dw, dh)
+                            self._gdi.GdipDeleteGraphics(pv_gfx)
+                            pv_gfx = ctypes.c_void_p()
+                            if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(out_stream)) == 0:
+                                if self._gdi.GdipSaveImageToStream(pv_bmp, out_stream, ctypes.byref(_CLSID_PNG), None) == 0:
+                                    hm = wintypes.HGLOBAL()
+                                    if self._ole.GetHGlobalFromStream(out_stream, ctypes.byref(hm)) == 0 and hm.value:
+                                        sz = int(self._k32.GlobalSize(hm))
+                                        p = self._k32.GlobalLock(hm)
+                                        if p and sz > 0:
+                                            png_out = ctypes.string_at(p, sz)
+                                        if p:
+                                            self._k32.GlobalUnlock(hm)
+                finally:
+                    self._release_stream(out_stream)
+                    if pv_gfx.value:
+                        self._gdi.GdipDeleteGraphics(pv_gfx)
+                    if pv_bmp.value:
+                        self._gdi.GdipDisposeImage(pv_bmp)
+        finally:
+            if src_bmp.value:
+                self._gdi.GdipDisposeImage(src_bmp)
+            self._release_stream(in_stream)
+        return w, h, rgba_out, png_out
+
+    def close(self) -> None:
+        if self._ok:
+            try:
+                self._gdi.GdiplusShutdown(self._token)
+            except Exception:
+                pass
+            self._ok = False
+
+
+class _UnityCaptureSender:
+    """Direct pure-ctypes client for schellingb/UnityCapture shared-memory webcam device #0."""
+
+    def __init__(self, cap_num: int = 0) -> None:
+        self._cap_num = cap_num
+        self._k32 = ctypes.WinDLL("kernel32") if sys.platform == "win32" else None
+        self._h_mutex = None
+        self._h_want = None
+        self._h_sent = None
+        self._h_map = None
+        self._ptr = None
+        if self._k32 is not None:
+            self._k32.OpenMutexA.argtypes = (wintypes.DWORD, wintypes.BOOL, ctypes.c_char_p)
+            self._k32.OpenMutexA.restype = wintypes.HANDLE
+            self._k32.CreateEventA.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL, ctypes.c_char_p)
+            self._k32.CreateEventA.restype = wintypes.HANDLE
+            self._k32.OpenEventA.argtypes = (wintypes.DWORD, wintypes.BOOL, ctypes.c_char_p)
+            self._k32.OpenEventA.restype = wintypes.HANDLE
+            self._k32.OpenFileMappingA.argtypes = (wintypes.DWORD, wintypes.BOOL, ctypes.c_char_p)
+            self._k32.OpenFileMappingA.restype = wintypes.HANDLE
+            self._k32.MapViewOfFile.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t)
+            self._k32.MapViewOfFile.restype = ctypes.c_void_p
+            self._k32.UnmapViewOfFile.argtypes = (ctypes.c_void_p,)
+            self._k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            self._k32.SetEvent.argtypes = (wintypes.HANDLE,)
+            self._k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            self._k32.ReleaseMutex.argtypes = (wintypes.HANDLE,)
+
+    def _open(self) -> bool:
+        if self._ptr:
+            return True
+        if self._k32 is None:
+            return False
+        ch = chr(ord("0") + self._cap_num).encode("ascii")
+        if not self._h_mutex:
+            self._h_mutex = self._k32.OpenMutexA(_SYNCHRONIZE, False, b"UnityCapture_Mutx" + ch)
+            if not self._h_mutex:
+                return False
+        self._k32.WaitForSingleObject(self._h_mutex, 500)
+        try:
+            if not self._h_want:
+                self._h_want = self._k32.CreateEventA(None, False, False, b"UnityCapture_Want" + ch)
+                if not self._h_want:
+                    return False
+            if not self._h_sent:
+                self._h_sent = self._k32.OpenEventA(_EVENT_MODIFY_STATE, False, b"UnityCapture_Sent" + ch)
+                if not self._h_sent:
+                    return False
+            if not self._h_map:
+                self._h_map = self._k32.OpenFileMappingA(_FILE_MAP_WRITE, False, b"UnityCapture_Data" + ch)
+                if not self._h_map:
+                    return False
+            self._ptr = self._k32.MapViewOfFile(self._h_map, _FILE_MAP_WRITE, 0, 0, 0)
+            if not self._ptr:
+                return False
+            return True
+        finally:
+            self._k32.ReleaseMutex(self._h_mutex)
+
+    def send_rgba(self, w: int, h: int, rgba: bytes, mirror: bool = False) -> bool:
+        if not self._open():
+            return False
+        data_sz = len(rgba)
+        max_sz = struct.unpack_from("<I", ctypes.string_at(self._ptr, 4), 0)[0]
+        if max_sz < data_sz or data_sz == 0:
+            return False
+        hdr = struct.pack(
+            "<Iiiiiiii",
+            max_sz,
+            w,
+            h,
+            w,  # stride in pixels (RGBAInStride)
+            _UC_FORMAT_UINT8,
+            _UC_RESIZE_LINEAR,
+            _UC_MIRROR_HORIZONTAL if mirror else _UC_MIRROR_DISABLED,
+            2000,
+        )
+        self._k32.WaitForSingleObject(self._h_mutex, 200)
+        try:
+            ctypes.memmove(self._ptr, hdr, _UC_HDR_SIZE)
+            ctypes.memmove(self._ptr + _UC_HDR_SIZE, rgba, data_sz)
+        finally:
+            self._k32.ReleaseMutex(self._h_mutex)
+        self._k32.SetEvent(self._h_sent)
+        return True
+
+    def is_consumer_active(self) -> bool:
+        return bool(self._ptr) or self._open()
+
+    def close(self) -> None:
+        if self._k32 is None:
+            return
+        if self._ptr:
+            self._k32.UnmapViewOfFile(self._ptr)
+            self._ptr = None
+        for attr in ("_h_map", "_h_sent", "_h_want", "_h_mutex"):
+            h = getattr(self, attr)
+            if h:
+                self._k32.CloseHandle(h)
+                setattr(self, attr, None)
+
+
+class CamReceiver:
+    """Background webcam receiver: TCP port 3147 -> Unity Capture + MJPEG HTTP + Tkinter preview."""
+
+    def __init__(self) -> None:
+        self._stop_ev = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._sock_lock = threading.Lock()
+        self._sock: Optional[socket.socket] = None
+        self._httpd: Optional[http.server.ThreadingHTTPServer] = None
+        self._http_thread: Optional[threading.Thread] = None
+        self._frame_cond = threading.Condition()
+        self._latest_jpg: bytes = b""
+        self._latest_seq: int = 0
+        self.preview_png: Optional[bytes] = None
+        self.preview_seq: int = 0
+        self.running: bool = False
+        self.status_text: str = "Webcam off"
+        self.fps: int = 0
+        self.width: int = 0
+        self.height: int = 0
+        self.mirror: bool = True
+        self.uc_active: bool = False
+        self.want_preview: bool = True
+        self._last_pv_ms: float = 0.0
+        self._decoder = _GdiPlusDecoder()
+        self._uc = _UnityCaptureSender(0)
+
+    def start(self, host: str, adb_path: str = "", serial: str = "", port: int = CAM_REMOTE_PORT,
+              resolution: Tuple[int, int] = (1280, 720), front: bool = True) -> None:
+        self.stop()
+        self._stop_ev.clear()
+        self.running = True
+        self.fps = 0
+        self.status_text = "Connecting webcam..."
+        self._start_http()
+        t = threading.Thread(
+            target=self._loop,
+            args=(host, adb_path, serial, port, resolution, front),
+            daemon=True,
+            name="FastrollerCamRx",
+        )
+        self._thread = t
+        t.start()
+
+    def send_cmd(self, line: str) -> None:
+        data = (line.strip() + "\n").encode("utf-8")
+        with self._sock_lock:
+            s = self._sock
+        if s is not None:
+            try:
+                s.sendall(data)
+            except OSError:
+                pass
+
+    def set_resolution(self, w: int, h: int) -> None:
+        self.send_cmd(f"RES {int(w)} {int(h)}")
+
+    def set_camera(self, front: bool) -> None:
+        self.send_cmd("CAM front" if front else "CAM back")
+
+    def set_torch(self, on: bool) -> None:
+        self.send_cmd("TORCH on" if on else "TORCH off")
+
+    def stop(self) -> None:
+        self._stop_ev.set()
+        self.running = False
+        with self._sock_lock:
+            s = self._sock
+            self._sock = None
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+        t = self._thread
+        self._thread = None
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=0.8)
+        self._stop_http()
+        self._uc.close()
+        self.uc_active = False
+        self.fps = 0
+        self.status_text = "Webcam off"
+        with self._frame_cond:
+            self._frame_cond.notify_all()
+
+    def _start_http(self) -> None:
+        if self._httpd is not None:
+            return
+        rx = self
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, _fmt, *_args) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                if self.path.startswith("/cam"):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    last_s = 0
+                    while not rx._stop_ev.is_set():
+                        with rx._frame_cond:
+                            while not rx._stop_ev.is_set() and (rx._latest_seq == last_s or not rx._latest_jpg):
+                                rx._frame_cond.wait(timeout=0.5)
+                            jpg = rx._latest_jpg
+                            seq = rx._latest_seq
+                        if rx._stop_ev.is_set() or not jpg:
+                            break
+                        last_s = seq
+                        try:
+                            hdr = (
+                                b"--frame\r\n"
+                                b"Content-Type: image/jpeg\r\n"
+                                + f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+                            )
+                            self.wfile.write(hdr + jpg + b"\r\n")
+                        except OSError:
+                            break
+                    return
+                html = b"<html><body style='margin:0;background:#000;display:flex;justify-content:center;align-items:center;height:100vh'><img src='/cam' style='max-width:100%;max-height:100%'/></body></html>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                try:
+                    self.wfile.write(html)
+                except OSError:
+                    pass
+
+        class _Reuse(http.server.ThreadingHTTPServer):
+            allow_reuse_address = True
+
+        try:
+            self._httpd = _Reuse(("127.0.0.1", CAM_HTTP_PORT), _Handler)
+            self._http_thread = threading.Thread(target=self._httpd.serve_forever, daemon=True, name="FastrollerCamHTTP")
+            self._http_thread.start()
+        except OSError:
+            self._httpd = None
+            self._http_thread = None
+
+    def _stop_http(self) -> None:
+        if self._httpd is not None:
+            try:
+                self._httpd.shutdown()
+                self._httpd.server_close()
+            except Exception:
+                pass
+            self._httpd = None
+        self._http_thread = None
+
+    def _recv_exact(self, sock: socket.socket, n: int) -> Optional[bytes]:
+        buf = bytearray()
+        while len(buf) < n and not self._stop_ev.is_set():
+            chunk = sock.recv(n - len(buf))
+            if not chunk:
+                return None
+            buf.extend(chunk)
+        return bytes(buf) if len(buf) == n else None
+
+    def _loop(self, host: str, adb_path: str, serial: str, port: int,
+              resolution: Tuple[int, int], front: bool) -> None:
+        while not self._stop_ev.is_set():
+            if host in ("127.0.0.1", "localhost") and adb_path:
+                try:
+                    cmd = [adb_path]
+                    if serial and serial != "auto":
+                        cmd += ["-s", serial]
+                    cmd += ["forward", f"tcp:{port}", f"tcp:{CAM_REMOTE_PORT}"]
+                    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+                                   creationflags=0x08000000 if sys.platform == "win32" else 0)
+                except Exception:
+                    pass
+            sock = None
+            try:
+                sock = socket.create_connection((host, port), timeout=2.0)
+                sock.settimeout(3.0)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                with self._sock_lock:
+                    self._sock = sock
+                # Push initial resolution & camera choice
+                self.set_camera(front)
+                self.set_resolution(resolution[0], resolution[1])
+                self.status_text = "Waiting for camera frames..."
+                f_count = 0
+                f_t0 = time.perf_counter()
+                while not self._stop_ev.is_set():
+                    hdr = self._recv_exact(sock, 12)
+                    if hdr is None:
+                        break
+                    sig, _seq, jpg_len = struct.unpack(">4sII", hdr)
+                    if sig != b"FCAM" or jpg_len == 0 or jpg_len > 8 * 1024 * 1024:
+                        break
+                    jpg = self._recv_exact(sock, jpg_len)
+                    if jpg is None:
+                        break
+                    with self._frame_cond:
+                        self._latest_jpg = jpg
+                        self._latest_seq += 1
+                        self._frame_cond.notify_all()
+                    now = time.perf_counter()
+                    want_uc = self._uc.is_consumer_active()
+                    want_pv = self.want_preview and (now - self._last_pv_ms >= 0.066)
+                    if want_uc or want_pv:
+                        w, h, rgba, pv_png = self._decoder.decode_rgba_and_preview(jpg, want_uc, want_pv)
+                        if w > 0 and h > 0:
+                            self.width, self.height = w, h
+                        if want_uc and rgba is not None:
+                            self.uc_active = self._uc.send_rgba(w, h, rgba, mirror=self.mirror)
+                        else:
+                            self.uc_active = want_uc
+                        if want_pv and pv_png is not None:
+                            self.preview_png = pv_png
+                            self.preview_seq += 1
+                            self._last_pv_ms = now
+                    f_count += 1
+                    if now - f_t0 >= 1.0:
+                        self.fps = f_count
+                        f_count = 0
+                        f_t0 = now
+                        uc_tag = " · Virtual Cam ON" if self.uc_active else ""
+                        self.status_text = f"Live {self.width}×{self.height} · {self.fps} fps{uc_tag}"
+            except OSError:
+                if not self._stop_ev.is_set():
+                    self.status_text = "Waiting for Cam tab on phone (port 3147)..."
+                    self.fps = 0
+                    self.uc_active = False
+                    self._stop_ev.wait(1.0)
+            finally:
+                with self._sock_lock:
+                    if self._sock is sock:
+                        self._sock = None
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
