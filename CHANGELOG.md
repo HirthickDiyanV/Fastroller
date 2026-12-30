@@ -59,6 +59,24 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2ah. Fastroller Controller Mic (VB-CABLE, Port 3145) (v4.6.0)
+
+- **Dedicated low-latency phone microphone streamer (`MicStreamer.java`, `MicActivity.java`, `DroidPad.java`, `Buttons.java`):**
+  - Streams raw `48 kHz` (auto-fallback `44.1 / 16 kHz`) 16-bit signed LE mono PCM in ~10 ms chunks over dedicated TCP port **`3145`** (`FMIC` 12-byte header) — completely isolated from controller port `3141` so steering/input latency stays untouched.
+  - Added standalone **`Mic`** tab on Android (Start/Stop Mic, Mute/Unmute, live VU meter, Gain slider) and a compact top-right **`MIC`** pill button inside every Controller layout (tap = toggle ON/OFF, long-press = Mute/Unmute).
+  - Added `RECORD_AUDIO` permission with runtime permission handling via reflection (keeps `android-17` build compatibility and works properly on Android 15).
+  - Renamed bottom tabs concisely (`Joystick`, `Mouse`, `Slide`, `Mic`, `Hub`) so all 5 stay crisp single-line labels.
+  - APK size grew by only **+8 KB** (`1,095,333` → `1,103,525` B).
+- **Zero-bloat PC mic receiver (`fastroller_mic.py`, `fastroller_gui.py`):**
+  - Pure Python + Win32 `winmm.dll` `waveOutWrite` ring (6 × 10 ms buffers, byte-alignment carry guard, zero external packages; PC EXE grew by only **+18 KB**).
+  - Auto-detects **VB-CABLE** (`CABLE Input`) and labels it **`Fastroller Controller Mic (VB-CABLE)`**, with a one-click **`Rename in Windows Sound`** button (`mmsys.cpl,,1`) if installed or **`Download VB-CABLE`** link if missing.
+  - Added dedicated **`Mic`** tab (Output Device dropdown, VU meter, Start/Stop, Mute, Gain slider, optional *Auto-start Mic when connecting Controller*) plus compact inline `Mic:` controls in the Controller & Connection card.
+- **Version Bump (`v4.6.0`):** PC `4.6.0`, Android `versionCode=275` / `4.6.0-fastroller`.
+- **Release artifacts (`Fastroller/releases/v4.6.0/` & root):**
+  - `Fastroller.exe` (`15,821,908` bytes, SHA-256 `B0C2FB43D12CC4F27449FA1277C0AF41534151E7F98D43B8037883716105DA4B`)
+  - `Fastroller-Setup.exe` (`22,318,584` bytes, SHA-256 `DE1376A36E834A43786B6C2C369D9ECBB6646B7DBD65BA70E9A21DB27F702A95`)
+  - `Fastroller.apk` (`1,103,525` bytes, SHA-256 `5D26D0C9913EDFF19831E0B1F47E791159C782768ED830AE603C5D9EC4ABE5A2`, `versionCode=275`, `4.6.0-fastroller`)
+
 ## 2ag. Fix Steering Sensors Dying After Manual Disconnect (v4.5.7)
 
 - **Root-cause fix in `BGService.onConnectionFinished()` (`BGService.java`):**

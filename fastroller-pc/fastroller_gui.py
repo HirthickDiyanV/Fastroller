@@ -34,6 +34,7 @@ from xml.sax.saxutils import escape as xml_escape
 import zlib
 
 import community_client as cc
+import fastroller_mic as fmic
 import fastroller_pc as fp
 
 APP_VERSION = fp.APP_VERSION
@@ -1552,6 +1553,7 @@ class FastrollerGUI(tk.Tk):
         self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
 
         tab_conn = tk.Frame(self.notebook, bg=BG)
+        tab_mic = tk.Frame(self.notebook, bg=BG)
         tab_layout = tk.Frame(self.notebook, bg=BG)
         tab_community = tk.Frame(self.notebook, bg=BG)
         tab_help = tk.Frame(self.notebook, bg=BG)
@@ -1559,12 +1561,16 @@ class FastrollerGUI(tk.Tk):
         self._tab_community = tab_community
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
+        self._mic_rx = fmic.MicReceiver()
+        self._mic_dev_map: Dict[str, int] = {}
         self.notebook.add(tab_conn, text="  Controller & Connection  ")
+        self.notebook.add(tab_mic, text="  Mic  ")
         self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
         self.notebook.add(tab_community, text="  Community Layouts  ")
         self.notebook.add(tab_help, text="  Help & Guides  ")
 
         self._build_controller_tab(tab_conn)
+        self._build_mic_tab(tab_mic)
         self._build_layout_tab(tab_layout)
         self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
@@ -1696,6 +1702,15 @@ class FastrollerGUI(tk.Tk):
         cb_ret = tk.Checkbutton(conn_card, text="Auto-return to USB (ADB) when plugged back in", variable=self.var_usb_auto_return, command=self._schedule_save, bg=PANEL, fg=MUTED, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 8))
         cb_ret.pack(anchor="w", pady=(1, 0))
         add_tip(cb_ret, "While on Wi-Fi fallback, seamlessly switches back to USB (ADB) as soon as the phone cable is detected again — zero controller disconnect!")
+        mic_inline = tk.Frame(conn_card, bg=PANEL)
+        mic_inline.pack(fill="x", pady=(6, 0))
+        tk.Label(mic_inline, text="Mic:", bg=PANEL, fg=MUTED, font=("Segoe UI", 8, "bold")).pack(side="left")
+        self.btn_mic_inline = tk.Button(mic_inline, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", command=self._toggle_mic)
+        self.btn_mic_inline.pack(side="left", padx=(6, 4))
+        self.btn_mic_mute_inline = tk.Button(mic_inline, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
+        self.btn_mic_mute_inline.pack(side="left", padx=(0, 6))
+        self.lbl_mic_inline = tk.Label(mic_inline, text="Fastroller Controller Mic (OFF)", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w")
+        self.lbl_mic_inline.pack(side="left", fill="x", expand=True)
 
         # Steering & Sensitivity card
         steer_card = tk.Frame(left, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=14, pady=12)
@@ -2421,6 +2436,167 @@ class FastrollerGUI(tk.Tk):
             ("License", "GNU General Public License v3 (GPL v3)"),
         ])
 
+    def _build_mic_tab(self, parent: tk.Frame) -> None:
+        wrap = tk.Frame(parent, bg=BG, padx=16, pady=14)
+        wrap.pack(fill="both", expand=True)
+
+        card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=16)
+        card.pack(fill="x")
+
+        hdr = tk.Frame(card, bg=PANEL)
+        hdr.pack(fill="x", pady=(0, 6))
+        tk.Label(hdr, text="Fastroller Controller Mic", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        self.lbl_mic_status = tk.Label(hdr, text="OFF", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
+        self.lbl_mic_status.pack(side="right")
+
+        tk.Label(
+            card,
+            text="Streams low-latency 16-bit mono PCM on dedicated port 3145 — works standalone or alongside your controller with zero impact on steering lag.",
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=760, justify="left", anchor="w",
+        ).pack(fill="x", pady=(0, 12))
+
+        self.frame_vb_banner = tk.Frame(card, bg="#451a03", highlightbackground="#f59e0b", highlightthickness=1, padx=12, pady=8)
+        self.lbl_vb_banner = tk.Label(self.frame_vb_banner, text="", bg="#451a03", fg="#fde68a", font=("Segoe UI", 9, "bold"), anchor="w")
+        self.lbl_vb_banner.pack(side="left", fill="x", expand=True)
+        self.btn_vb_action = tk.Button(self.frame_vb_banner, text="Download VB-CABLE", bg="#78350f", fg="#fef3c7", relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=4, cursor="hand2", command=self._mic_vb_action)
+        self.btn_vb_action.pack(side="right", padx=(8, 0))
+        self._mic_vb_installed = False
+
+        dev_row = tk.Frame(card, bg=PANEL)
+        dev_row.pack(fill="x", pady=(10, 8))
+        tk.Label(dev_row, text="Output Device:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 8))
+        self.var_mic_dev = tk.StringVar(value="")
+        self.mic_dev_combo = ttk.Combobox(dev_row, textvariable=self.var_mic_dev, state="readonly", style="Dark.TCombobox", width=44)
+        self.mic_dev_combo.pack(side="left", fill="x", expand=True)
+        self.mic_dev_combo.bind("<<ComboboxSelected>>", lambda _e: self._apply_mic_device())
+        tk.Button(dev_row, text="Refresh", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=4, cursor="hand2", command=self._refresh_mic_devices).pack(side="left", padx=(8, 0))
+
+        self.mic_vu_canvas = tk.Canvas(card, height=18, bg=BG, highlightthickness=1, highlightbackground=BORDER)
+        self.mic_vu_canvas.pack(fill="x", pady=(6, 12))
+        self._mic_vu_rect = self.mic_vu_canvas.create_rectangle(0, 0, 0, 18, fill="#34d399", outline="")
+
+        btn_row = tk.Frame(card, bg=PANEL)
+        btn_row.pack(fill="x", pady=(0, 10))
+        self.btn_mic_toggle = tk.Button(btn_row, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=18, pady=7, cursor="hand2", command=self._toggle_mic)
+        self.btn_mic_toggle.pack(side="left", padx=(0, 8))
+        self.btn_mic_mute = tk.Button(btn_row, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=16, pady=7, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
+        self.btn_mic_mute.pack(side="left", padx=(0, 12))
+        self.var_mic_autostart = tk.BooleanVar(value=bool(self._saved.get("mic_autostart", False)))
+        tk.Checkbutton(
+            btn_row, text="Auto-start Mic when connecting Controller",
+            variable=self.var_mic_autostart, command=self._schedule_save,
+            bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
+        ).pack(side="left")
+
+        self.var_mic_gain = tk.DoubleVar(value=float(self._saved.get("mic_gain", 100.0)))
+        self._add_slider(card, "PC Mic Gain %", self.var_mic_gain, 0, 200, 5, "Boosts or lowers phone microphone volume before sending to VB-CABLE / speakers.")
+        self.var_mic_gain.trace_add("write", lambda *_: self._sync_mic_gain())
+
+        tips = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
+        tips.pack(fill="x", pady=(12, 0))
+        tk.Label(tips, text="How to use in Discord / Zoom / Games", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 4))
+        tk.Label(
+            tips,
+            text=(
+                "1. Install free VB-CABLE once (click the button above if missing).\n"
+                "2. Open the Mic tab on your phone (or tap the top-right MIC button inside any Controller layout).\n"
+                "3. Select CABLE Output (VB-Audio Virtual Cable) as your Microphone in Discord / Zoom / your game.\n"
+                "   Tip: Click 'Rename in Windows Sound' above to rename CABLE Output to 'Fastroller Controller Mic'."
+            ),
+            bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left", anchor="w",
+        ).pack(fill="x")
+
+        self._refresh_mic_devices()
+        self._sync_mic_gain()
+
+    def _refresh_mic_devices(self) -> None:
+        devs, vb_id = fmic.list_output_devices()
+        self._mic_dev_map = {}
+        labels: List[str] = []
+        default_lbl = ""
+        for dev_id, lbl, is_vb in devs:
+            key = lbl if lbl not in self._mic_dev_map else f"{lbl} (#{dev_id})"
+            self._mic_dev_map[key] = dev_id
+            labels.append(key)
+            if is_vb and not default_lbl:
+                default_lbl = key
+        self.mic_dev_combo["values"] = labels
+        if labels:
+            cur = self.var_mic_dev.get()
+            pick = default_lbl or (cur if cur in self._mic_dev_map else labels[0])
+            self.var_mic_dev.set(pick)
+        else:
+            self.var_mic_dev.set("")
+        self._mic_vb_installed = (vb_id is not None)
+        if self._mic_vb_installed:
+            self.frame_vb_banner.config(bg="#064e3b", highlightbackground="#34d399")
+            self.lbl_vb_banner.config(text="Fastroller Controller Mic (VB-CABLE) ready!", bg="#064e3b", fg="#a7f3d0")
+            self.btn_vb_action.config(text="Rename in Windows Sound", bg="#047857", fg="#ecfdf5")
+        else:
+            self.frame_vb_banner.config(bg="#451a03", highlightbackground="#f59e0b")
+            self.lbl_vb_banner.config(text="VB-CABLE not installed — install it so Discord/Zoom/games see 'Fastroller Controller Mic' (speakers work for testing).", bg="#451a03", fg="#fde68a")
+            self.btn_vb_action.config(text="Download VB-CABLE", bg="#78350f", fg="#fef3c7")
+        self.frame_vb_banner.pack(fill="x", pady=(0, 8), before=self.mic_dev_combo.master)
+        self._apply_mic_device()
+
+    def _mic_vb_action(self) -> None:
+        if self._mic_vb_installed:
+            try:
+                subprocess.Popen(["control.exe", "mmsys.cpl,,1"])
+            except Exception:
+                pass
+        else:
+            webbrowser.open(fmic.VBCABLE_URL)
+
+    def _apply_mic_device(self) -> None:
+        lbl = self.var_mic_dev.get()
+        dev_id = self._mic_dev_map.get(lbl)
+        self._mic_rx.set_device(dev_id, lbl or "None")
+
+    def _sync_mic_gain(self) -> None:
+        if hasattr(self, "var_mic_gain") and hasattr(self, "_mic_rx"):
+            try:
+                self._mic_rx.gain = max(0.0, min(2.5, float(self.var_mic_gain.get()) / 100.0))
+            except Exception:
+                pass
+            self._schedule_save()
+
+    def _get_mic_target(self) -> Tuple[str, str, int, Optional[str]]:
+        sl = self._active_slot()
+        mode = sl.conn_mode
+        if sl.on_wifi_fallback:
+            mode = "wifi"
+        wifi_ip = sl.live_cfg.phone_wifi_ip or sl.ip
+        target_serial = None if sl.serial in ("", "auto") else sl.serial
+        local_mic_port = fmic.MIC_REMOTE_PORT + (sl.slot_id - 1)
+        return mode, wifi_ip, local_mic_port, target_serial
+
+    def _toggle_mic(self) -> None:
+        if self._mic_rx.is_running():
+            self._mic_rx.stop()
+            self.btn_mic_toggle.config(text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"])
+            self.btn_mic_mute.config(state="disabled", text="Mute")
+            if hasattr(self, "btn_mic_inline"):
+                self.btn_mic_inline.config(text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"])
+                self.btn_mic_mute_inline.config(state="disabled", text="Mute")
+        else:
+            self._apply_mic_device()
+            self._mic_rx.start(self.adb_path, self._get_mic_target)
+            self.btn_mic_toggle.config(text="Stop Mic", bg=RED, fg=FG)
+            self.btn_mic_mute.config(state="normal", text="Mute")
+            if hasattr(self, "btn_mic_inline"):
+                self.btn_mic_inline.config(text="Stop Mic", bg=RED, fg=FG)
+                self.btn_mic_mute_inline.config(state="normal", text="Mute")
+
+    def _toggle_mic_mute(self) -> None:
+        self._mic_rx.muted = not self._mic_rx.muted
+        txt = "Unmute" if self._mic_rx.muted else "Mute"
+        bg = AMBER if self._mic_rx.muted else BORDER
+        fg = "#111111" if self._mic_rx.muted else FG
+        self.btn_mic_mute.config(text=txt, bg=bg, fg=fg)
+        if hasattr(self, "btn_mic_mute_inline"):
+            self.btn_mic_mute_inline.config(text=txt, bg=bg, fg=fg)
+
     def _build_layout_tab(self, parent: tk.Frame) -> None:
         bar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)
         bar.pack(fill="x", padx=6, pady=(8, 6))
@@ -2759,6 +2935,8 @@ class FastrollerGUI(tk.Tk):
             "auto_update": bool(self.var_auto_update.get()) if hasattr(self, "var_auto_update") else True,
             "usb_wifi_fallback": bool(self.var_usb_wifi_fallback.get()) if hasattr(self, "var_usb_wifi_fallback") else True,
             "usb_auto_return": bool(self.var_usb_auto_return.get()) if hasattr(self, "var_usb_auto_return") else True,
+            "mic_autostart": bool(self.var_mic_autostart.get()) if hasattr(self, "var_mic_autostart") else False,
+            "mic_gain": round(float(self.var_mic_gain.get()), 1) if hasattr(self, "var_mic_gain") else 100.0,
             "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),
@@ -3378,6 +3556,8 @@ class FastrollerGUI(tk.Tk):
 
         sl.worker_thread = threading.Thread(target=worker, daemon=True)
         sl.worker_thread.start()
+        if hasattr(self, "var_mic_autostart") and self.var_mic_autostart.get() and hasattr(self, "_mic_rx") and not self._mic_rx.is_running():
+            self._toggle_mic()
         self._update_player_bar()
 
     def _stop_connection(self, slot_id: Optional[int] = None) -> None:
@@ -3463,6 +3643,18 @@ class FastrollerGUI(tk.Tk):
             self.lbl_steer_badge.config(text="STEER: OFF", fg=AMBER)
         else:
             self.lbl_steer_badge.config(text="STEER: ON", fg="#34d399")
+        if hasattr(self, "_mic_rx") and hasattr(self, "lbl_mic_status"):
+            mst = self._mic_rx.status_text
+            msc = self._mic_rx.status_color
+            self.lbl_mic_status.config(text=mst, fg=msc)
+            if hasattr(self, "lbl_mic_inline"):
+                short_m = "OFF" if not self._mic_rx.is_running() else ("MUTED" if self._mic_rx.muted else (f"LIVE {self._mic_rx.sample_rate // 1000}kHz" if self._mic_rx.sample_rate else "WAITING"))
+                self.lbl_mic_inline.config(text=f"Fastroller Controller Mic ({short_m})", fg=AMBER if self._mic_rx.muted else msc)
+            w = max(1, self.mic_vu_canvas.winfo_width())
+            lv = 0.0 if (not self._mic_rx.is_running() or self._mic_rx.muted) else max(0.0, min(1.0, self._mic_rx.level))
+            col_vu = "#ef4444" if lv > 0.85 else ("#f59e0b" if lv > 0.65 else "#34d399")
+            self.mic_vu_canvas.coords(self._mic_vu_rect, 0, 0, int(w * lv), 18)
+            self.mic_vu_canvas.itemconfig(self._mic_vu_rect, fill=col_vu)
         if hasattr(self, "lbl_tp_badge"):
             self.lbl_tp_badge.config(text=tp_txt, fg="#d4d4d8" if tp_txt != "TP: --" else MUTED)
         if hasattr(self, "lbl_net_badge"):
@@ -4956,6 +5148,8 @@ class FastrollerGUI(tk.Tk):
             t = sl.worker_thread
             if t is not None and t.is_alive():
                 t.join(timeout=1.5)
+        if hasattr(self, "_mic_rx"):
+            self._mic_rx.stop()
         self.telemetry_listener.stop()
         if hasattr(self, "_laser_overlay"):
             self._laser_overlay.destroy()

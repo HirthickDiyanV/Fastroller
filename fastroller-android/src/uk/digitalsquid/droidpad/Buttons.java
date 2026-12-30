@@ -75,6 +75,7 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 	LinearLayout connectionContainer;
 	ProgressBar connectionStatusProgress;
 	TextView connectionStatus, connectionIp;
+	TextView micOverlayBtn;
 	
 	Animation fadeIn, fadeOut;
 	
@@ -125,6 +126,23 @@ public class Buttons extends Activity implements LogTag, OnClickListener
         connectionStatus.setText(R.string.connectWaiting);
         
         findViewById(R.id.softMenuButton).setOnClickListener(this);
+        micOverlayBtn = (TextView) findViewById(R.id.micOverlayBtn);
+        if (micOverlayBtn != null) {
+            micOverlayBtn.setOnClickListener(this);
+            micOverlayBtn.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    MicStreamer mic = MicStreamer.get();
+                    if (mic.isRunning()) {
+                        mic.setMuted(!mic.isMuted());
+                        updateMicOverlayBtn();
+                        Toast.makeText(Buttons.this, mic.isMuted() ? "Mic muted" : "Mic live", Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                }
+            });
+            updateMicOverlayBtn();
+        }
         if(Build.VERSION.SDK_INT > Build.VERSION_CODES.ICE_CREAM_SANDWICH)
 	        if(ViewConfiguration.get(this).hasPermanentMenuKey())
 	        	findViewById(R.id.softMenuButton).setVisibility(View.GONE);
@@ -509,11 +527,49 @@ public class Buttons extends Activity implements LogTag, OnClickListener
 		return true;
     }
 
+	private void updateMicOverlayBtn() {
+		if (micOverlayBtn == null) return;
+		MicStreamer mic = MicStreamer.get();
+		if (!mic.isRunning()) {
+			micOverlayBtn.setText("MIC OFF");
+			micOverlayBtn.setTextColor(0xFFA1A1AA);
+			micOverlayBtn.setBackgroundColor(0xB0202024);
+		} else if (mic.isMuted()) {
+			micOverlayBtn.setText("MIC MUTED");
+			micOverlayBtn.setTextColor(0xFFFDE68A);
+			micOverlayBtn.setBackgroundColor(0xC0451A03);
+		} else {
+			micOverlayBtn.setText("MIC ON");
+			micOverlayBtn.setTextColor(0xFF34D399);
+			micOverlayBtn.setBackgroundColor(0xC0064E3B);
+		}
+	}
+
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (requestCode == MicStreamer.REQ_RECORD_AUDIO && grantResults != null && grantResults.length > 0
+				&& grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+			MicStreamer.get().start(this);
+			updateMicOverlayBtn();
+		}
+	}
+
 	@Override
 	public void onClick(View v) {
 		switch(v.getId()) {
 		case R.id.softMenuButton:
 			openOptionsMenu();
+			break;
+		case R.id.micOverlayBtn:
+			MicStreamer mic = MicStreamer.get();
+			if (mic.isRunning()) {
+				mic.stop();
+			} else if (!MicStreamer.hasPermission(this)) {
+				MicStreamer.requestPermission(this);
+				Toast.makeText(this, "Allow Microphone permission, then tap MIC again", Toast.LENGTH_SHORT).show();
+			} else {
+				mic.start(this);
+			}
+			updateMicOverlayBtn();
 			break;
 		}
 	}

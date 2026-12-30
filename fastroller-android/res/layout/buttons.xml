@@ -60,4 +60,22 @@
         android:focusable="false"
         android:text="" />
 
+    <TextView
+        android:id="@+id/micOverlayBtn"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_alignParentRight="true"
+        android:layout_marginTop="4dip"
+        android:layout_marginRight="6dip"
+        android:background="#B0202024"
+        android:paddingLeft="8dip"
+        android:paddingRight="8dip"
+        android:paddingTop="3dip"
+        android:paddingBottom="3dip"
+        android:text="MIC"
+        android:textColor="#FFA1A1AA"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
 </RelativeLayout>

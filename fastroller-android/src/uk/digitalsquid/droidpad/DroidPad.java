@@ -134,7 +134,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		
 		spec = tabHost.newTabSpec("slideTab");
 		spec.setIndicator(
-				getResources().getString(R.string.slideshow),
+				"Slide",
 				getResources().getDrawable(R.drawable.ic_tab_slide));
 		spec.setContent(R.id.slideTab);
 		tabHost.addTab(spec);
@@ -145,15 +145,20 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		slideList.setOnItemClickListener(this);
 		slideList.setOnItemLongClickListener(this);
 
+		spec = tabHost.newTabSpec("micTab");
+		spec.setIndicator("Mic", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setContent(new Intent(this, MicActivity.class));
+		tabHost.addTab(spec);
+
 		spec = tabHost.newTabSpec("communityTab");
-		spec.setIndicator("Community", getResources().getDrawable(R.drawable.ic_tab_js));
+		spec.setIndicator("Hub", getResources().getDrawable(R.drawable.ic_tab_js));
 		spec.setContent(new Intent(this, CommunityActivity.class));
 		tabHost.addTab(spec);
 
 		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
 			@Override
 			public void onTabChanged(String tabId) {
-				if (!"communityTab".equals(tabId)) {
+				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
 				if (!suppressAutoTabAnim && tabHost != null && Build.VERSION.SDK_INT >= 12) {
@@ -179,17 +184,17 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		});
 
-		// Make all 4 tabs crisp single-line labels (no SLIDESHO/W or COMMUNIT/Y wrapping!)
+		// Make all 5 tabs crisp single-line labels with zero wrapping!
 		try {
 			android.widget.TabWidget tw = tabHost.getTabWidget();
-			int padH = Math.round(2 * getResources().getDisplayMetrics().density);
+			int padH = Math.round(1 * getResources().getDisplayMetrics().density);
 			for (int i = 0; i < tw.getChildCount(); i++) {
 				View tvWrap = tw.getChildTabViewAt(i);
 				tvWrap.setPadding(padH, tvWrap.getPaddingTop(), padH, tvWrap.getPaddingBottom());
 				TextView tv = (TextView) tvWrap.findViewById(android.R.id.title);
 				if (tv != null) {
 					tv.setSingleLine(true);
-					tv.setTextSize(10.5f);
+					tv.setTextSize(9.5f);
 					tv.setPadding(0, 0, 0, 0);
 				}
 			}
