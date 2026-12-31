@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2g. Release v5.4.0 (2027-01-01) — iPhone web app
+
+- Open Windows Connection → iPhone and scan the QR with Safari on the same trusted Wi-Fi. Match the code and approve on the PC. Use Share → Add to Home Screen for a shortcut.
+- Includes four player slots, Xbox 360 and DS4 controls, racing pedals, touchpad, local layout editor, compatible PC and Community layouts, mouse gestures, slides, laser pointer, themes, photos, PC Speaker and PC-approved power requests.
+- The default HTTP link is unencrypted. Tilt steering, Air Mouse, motion pointing, webcam and microphone require trusted HTTPS and browser permissions. See the [iPhone setup guide](https://github.com/HirthickDiyanV/Fastroller/blob/fastroller-v5.4.0/fastroller-pc/IPHONE.md).
+- Windows, installer and Android versions are 5.4.0 (Android code 313). Browser and protocol tests used simulated inputs on Windows. Real iPhone playback, capture, sensor behavior and latency still require hardware verification.
+
+- `Fastroller-Setup.exe`: `23,549,982` bytes, SHA-256 `5183F105D8EAEDA8E7733F7F698F63760D6A4335DFA4A07499DDC7ED1EDC40AD`
+- `Fastroller.apk`: `1,054,373` bytes, SHA-256 `5B7BDD1FBD2247C034C8CC05C497A2631AA73CCC3B8A87B0FF0504393959F6E9`
+- `Fastroller.exe`: `16,987,022` bytes, SHA-256 `B7BB2B39A24A4B0079A5D79BCBF630B4A374B8EE316AC21FF041942510F10BCA`
+
 ## 2f. Release v5.3.0 (2026-12-31) — PC Speaker and iOS preview
 
 - Stream the default Windows playback device to Android, iPhone or iPad. Open Connection → PC Speaker, start Wi-Fi sharing, scan the QR on your phone and tap Play PC audio. Keep the player open.

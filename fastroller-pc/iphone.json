@@ -1,0 +1,15 @@
+{
+  "name": "Fastroller",
+  "short_name": "Fastroller",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#10151e",
+  "theme_color": "#10151e",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}

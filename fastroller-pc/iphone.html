@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#10151e">
+<link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" href="/icon.png">
+<title>Fastroller</title>
+<style>
+:root{color-scheme:dark;--bg:#10151e;--card:#1c2533;--btn:#2a374a;--fg:#f3f6fb;--muted:#a6b5ca;--accent:#65e4bb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px -apple-system,system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+header,nav,.row{display:flex;align-items:center;gap:8px}
+header{padding:calc(10px + env(safe-area-inset-top)) 0 10px;justify-content:space-between}
+main{max-width:1100px;margin:auto;padding:0 max(14px,env(safe-area-inset-right)) calc(90px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+header strong{letter-spacing:2px;font-size:14px;color:var(--accent)}
+small,p{color:var(--muted);line-height:1.45}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:0 0 12px}
+button,input,select{color:var(--fg);background:var(--btn);border:0;border-radius:13px;padding:12px;font:inherit;min-height:45px;min-width:0;touch-action:manipulation}
+button{font-weight:600;cursor:pointer}button:active,.lit,.primary,nav .active{background:var(--accent);color:#10231f}
+button:disabled{opacity:.4}
+.row>*{flex:1}.row{margin:8px 0;flex-wrap:wrap}.row>*{min-width:85px}
+article{background:var(--card);border-radius:19px;padding:15px;margin:12px 0}
+nav{position:fixed;z-index:5;bottom:0;left:0;right:0;background:var(--card);justify-content:center;padding:8px max(6px,env(safe-area-inset-left)) calc(7px + env(safe-area-inset-bottom));gap:3px}
+nav button{font-size:12px;padding:6px;flex:1;max-width:160px;background:transparent}
+#board,.surface{position:relative;border-radius:18px;overflow:hidden;touch-action:none;background:radial-gradient(circle,#37465a 1px,transparent 1px) 0 0/18px 18px,var(--card)}
+#board{height:clamp(330px,55dvh,600px);min-height:305px}
+#board button{position:absolute;padding:0;min-height:0;touch-action:none;border-radius:18%;border:1px solid #8295ad42;overflow:hidden;font-size:clamp(12px,3.4vw,17px)}
+#board .stick{border-radius:50%;background:#10151eb0;display:grid;place-items:center}
+.knob{width:49%;height:49%;border-radius:50%;background:#526279;display:grid;place-items:center;color:white;pointer-events:none}
+#board .face{border-radius:50%;color:var(--accent)}
+#board .face.lit{color:#10231f}
+.surface{height:43dvh;display:grid;place-items:center;color:var(--muted);text-align:center}
+#dot{width:15px;height:15px;border-radius:50%;background:#fc5068;position:absolute;pointer-events:none}
+#message{position:fixed;left:5%;width:90%;bottom:calc(80px + env(safe-area-inset-bottom));background:var(--fg);color:var(--bg);border-radius:14px;padding:14px;z-index:10;pointer-events:none}
+#match{font-size:32px;letter-spacing:5px;color:var(--accent)}
+video{width:100%;max-height:38dvh;background:black;border-radius:12px}
+[hidden]{display:none!important}
+@media(orientation:landscape) and (max-height:600px){
+ header{display:none}main{padding-bottom:54px}#board{height:calc(100dvh - 114px);min-height:180px}
+ nav{padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom))}nav button{min-height:32px}
+ #game .row{margin:3px 0}#game .row>*{min-height:35px;padding:5px}
+}
+</style></head>
+<body><main>
+<header><strong>FASTROLLER</strong><small id="state">Offline</small></header>
+<section id="connect">
+<h1>Connect to PC</h1>
+<article><h2 id="welcome">Local Wi-Fi</h2><p id="help">Scan the iPhone QR in Fastroller on Windows.</p>
+<div id="match"></div><input type="text" id="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Or enter the 8-digit PC PIN" style="width:100%"><div class="row"><button id="connectBtn" class="primary">Connect</button><button id="forget">Forget PC</button></div></article>
+<article><h2>Appearance</h2><div class="row"><select id="theme"><option>Mint</option><option>Blue</option><option>Amber</option><option>Rose</option><option>Light</option></select><button id="awake">Keep awake</button></div>
+<p>In Safari, tap Share → Add to Home Screen. Start PC sharing again and scan a fresh QR after restarting Fastroller.</p></article>
+<article><h2>PC power</h2><div class="row"><select id="power"><option value="lock">Lock</option><option value="sleep">Sleep</option><option value="hibernate">Hibernate</option><option value="restart">Restart</option><option value="shutdown">Shut down</option><option value="timer15">Shutdown in 15 min</option><option value="timer30">Shutdown in 30 min</option><option value="timer60">Shutdown in 1 hour</option><option value="cancel">Cancel timer</option></select><button id="request">Request</button></div><small>Enable PC power controls on Windows and approve each request there.</small></article>
+</section>
+<section id="game" hidden>
+<div class="row"><select id="model"><option>Xbox 360</option><option>DS4</option></select><button id="tilt">Tilt</button><button id="edit">Edit</button></div>
+<div id="board"></div>
+<div id="ds4" hidden><div class="surface" id="psTouch" style="height:120px;margin:10px 0">DS4 touchpad · two fingers</div>
+ <button id="psClick" style="touch-action:none;width:100%">Touchpad click</button></div>
+<article id="editor" hidden><h2>Layout editor</h2><p>Drag controls to move them. Tap one to resize or remove it.</p>
+<div class="row"><select id="binding"></select><button id="add">Add</button><button id="remove">Remove</button></div>
+<div class="row"><button id="smaller">Smaller</button><button id="larger">Larger</button><button id="save">Save</button></div></article>
+<div class="row"><select id="layouts"></select><button id="library">PC layouts</button><button id="feed">Community</button></div>
+<small>Turn sideways for more room. Tilt steering uses the accelerometer. Use the left stick for touch steering.</small>
+</section>
+<section id="mouse" hidden><h1>Trackpad</h1>
+<div id="track" class="surface">Tap to click<br>Two fingers to scroll or right-click<br>Pinch to zoom</div>
+<div class="row"><button id="left">Left</button><button id="right">Right</button></div>
+<article><div class="row"><button id="air">Air Mouse</button><label>Speed <input id="speed" type="range" min=".4" max="4" step=".1" value="1.5" style="width:100%"></label></div></article></section>
+<section id="slides" hidden><h1>Slides</h1>
+<div class="row"><button data-key="start">Start</button><button data-key="black">Blackout</button><button data-key="end">End</button></div>
+<div id="laser" class="surface">Drag to point on the PC<span id="dot" hidden></span></div>
+<div class="row"><button data-key="prev">‹ Previous</button><button class="primary" data-key="next">Next ›</button></div>
+<div class="row"><button id="aim">Motion pointer</button><button id="center">Recenter</button></div></section>
+<section id="media" hidden><h1>Audio &amp; camera</h1>
+<article><h2>PC Speaker</h2><p>Start Wi-Fi sharing under PC Speaker on Windows.</p><button id="listen" class="primary">Listen</button></article>
+<article><h2>Microphone</h2><p>Select the output device in the Windows Mic tab.</p><button id="mic">Start mic</button></article>
+<article><h2>Camera &amp; Photo</h2><video id="preview" playsinline muted hidden></video>
+<div class="row"><select id="lens"><option value="environment">Rear</option><option value="user">Front</option></select><button id="cam">Webcam</button><button id="snap">Photo</button><button id="torch" hidden>Flashlight</button></div>
+<input type="file" id="file" accept="image/*" capture="environment" hidden>
+<small>Photos use the clipboard and save settings on your PC.</small></article>
+<p id="secure"></p><button id="stopMedia">Stop mic and camera</button></section>
+<div id="message" hidden></div>
+</main><nav><button data-tab="connect" class="active">Connect</button><button data-tab="game">Gamepad</button><button data-tab="mouse">Mouse</button><button data-tab="slides">Slides</button><button data-tab="media">Media</button></nav>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+let socket,ready=false,tab='connect',noticeTimer,model='',editing=false;
+let token=location.hash.slice(1)||localStorage.getItem('pc')||'';
+if(location.hash)history.replaceState(null,'',location.pathname);
+function note(text){el('message').textContent=text;el('message').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el('message').hidden=true,4000)}
+function send(op,data={}){
+ if(!ready||socket.readyState!==1)return;
+ socket.send(JSON.stringify({op,...data}));
+}
+function pair(){
+ if(socket&&socket.readyState<2){socket.close();return}
+ const pin=el('pin').value.trim();
+ if(pin){
+  if(!/^[1-4][0-9]{7}$/.test(pin))return note('Enter the eight digits under the PC QR.');
+  token=pin[0]+'.'+pin;
+ }
+ if(!token)return note('Scan the iPhone QR from your PC.');
+ const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+ ws.binaryType='arraybuffer';el('connectBtn').textContent='Cancel';
+ ws.onopen=()=>ws.send(token);
+ ws.onmessage=e=>{
+  if(ws!==socket)return;
+  if(typeof e.data!=='string')return audioBlock(e.data);
+  const m=JSON.parse(e.data);
+  if(m.audioOff)stopAudio();
+  if(m.mediaOff)stopMedia();
+  if(m.code){el('match').textContent=m.code;el('help').textContent='Check this code and approve on the PC.'}
+  if(m.ready){
+   el('pin').value='';el('pin').hidden=true;
+   ready=true;localStorage.setItem('pc',token);el('match').textContent='';
+   el('welcome').textContent='Player '+m.ready+' connected';el('state').textContent='P'+m.ready+' · Wi-Fi';
+   el('help').textContent='Choose a mode below.';el('connectBtn').textContent='Disconnect';
+  }
+  if(m.error||m.note)note(m.error||m.note);
+  if(m.model){model=m.model;note(m.model+' connected');pad()}
+  if(m.layouts)loadLibrary(m.layouts);
+  if(m.camera)startVideo();
+  if(m.mic)startMic();
+ };
+ ws.onclose=()=>{
+  if(socket!==ws)return;
+  el('pin').hidden=false;ready=false;model='';stopMedia();stopAudio();switchTab('connect');
+  el('state').textContent='Offline';el('welcome').textContent='Disconnected';el('match').textContent='';
+  el('help').textContent='Reconnect or scan the current PC QR.';el('connectBtn').textContent='Connect';
+ };
+}
+el('connectBtn').onclick=pair;
+el('forget').onclick=()=>{socket?.close();localStorage.removeItem('pc');token='';note('Scan a QR to connect again.')};
+el('request').onclick=()=>{if(!ready)return note('Connect first.');if(confirm('Request '+el('power').selectedOptions[0].text+' on Windows?'))send('power',{action:el('power').value})};
+function theme(){
+ const name=el('theme').value;
+ localStorage.setItem('theme',name);
+ const s=document.documentElement.style;
+ const colors=name==='Light'?['#eff4fa','#ffffff','#e0ebf3','#102031','#425670','#5fdfbd']:['#10151e','#1c2533','#2a374a','#f3f6fb','#a6b5ca',({Blue:'#77bbff',Amber:'#ffca68',Rose:'#ff92ab'})[name]||'#65e4bb'];
+ ['bg','card','btn','fg','muted','accent'].forEach((k,i)=>s.setProperty('--'+k,colors[i]));
+}
+el('theme').value=localStorage.getItem('theme')||'Mint';el('theme').onchange=theme;theme();
+let wake;
+el('awake').onclick=async()=>{try{
+ if(wake)return wake.release();
+ wake=await navigator.wakeLock.request('screen');el('awake').textContent='Allow sleep';
+ wake.onrelease=()=>{wake=null;el('awake').textContent='Keep awake'};
+}catch{note('Screen wake lock needs HTTPS and Safari support.')}};
+function switchTab(next){
+ if(!ready&&next!=='connect')return note('Connect to your PC first.');
+ reset();tab=next;
+ document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==next);
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===next));
+ if(next==='game'&&model!==el('model').value)chooseModel();
+ window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+const names=['A','B','X','Y','LB','RB','Back','Start','L3','R3','Guide','Up','Down','Left','Right','L stick','R stick','LT','RT','Wheel'];
+const item=(id,x,y,w,h=w)=>({id,x,y,w,h});
+const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,51,2,10,11),item(18,63,2,17,11),item(5,82,2,16,11),
+ item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
+ item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
+const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
+const layouts=new Map([['Classic',standard],['Racing',race]]);
+let saved=JSON.parse(localStorage.getItem('custom')||'{}');
+for(const [name,list] of Object.entries(saved))layouts.set(name,list);
+let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
+function options(select,values){select.replaceChildren(...Array.from(values,v=>new Option(v,v)))}
+options(el('layouts'),layouts.keys());options(el('binding'),names);
+function chooseModel(){el('ds4').hidden=el('model').value!=='DS4';model='';reset();send('model',{ds4:el('model').value==='DS4'});draw()}
+el('model').onchange=chooseModel;
+let fingers=[],tpClick=false;
+function pad(){if(model&&!editing)send('pad',{bits,axes,fingers,tpClick})}
+function touchpad(e){
+ e.preventDefault();
+ const r=el('psTouch').getBoundingClientRect();
+ fingers=Array.from(e.touches).slice(0,2).map(t=>[
+  Math.round(1919*clamp((t.clientX-r.left)/r.width)),
+  Math.round(941*clamp((t.clientY-r.top)/r.height))
+ ]);
+ pad();
+}
+for(const event of ['touchstart','touchmove','touchend','touchcancel'])el('psTouch').addEventListener(event,touchpad,{passive:false});
+pointer(el('psClick'),()=>{tpClick=true;pad()},()=>{},()=>{tpClick=false;pad()});
+function pointer(node,down,move,up){
+ let id=null;
+ node.onpointerdown=e=>{if(id!==null)return;e.preventDefault();id=e.pointerId;node.setPointerCapture(id);down(e)};
+ node.onpointermove=e=>{if(id===e.pointerId)move(e)};
+ node.onlostpointercapture=node.onpointerup=node.onpointercancel=e=>{if(id===e.pointerId){id=null;up(e)}};
+}
+function place(n,c){Object.assign(n.style,{left:c.x+'%',top:c.y+'%',width:c.w+'%',height:c.h+'%'})}
+function draw(){
+ const target=el('board');target.replaceChildren();
+ board.forEach((c,i)=>{
+  const b=document.createElement('button');target.append(b);place(b,c);
+  const id=c.id,stick=id===15||id===16;
+  b.textContent=el('model').value==='DS4'&&id<4?['✕','○','□','△'][id]:names[id];
+  if(id<4)b.className='face';
+  if(stick){b.className='stick';const knob=document.createElement('span');knob.className='knob';knob.textContent=id===15?'L':'R';b.replaceChildren(knob)}
+  if(editing&&i===selected)b.style.outline='2px solid var(--accent)';
+  let sx,sy;
+  function motion(e){
+   const r=b.getBoundingClientRect();
+   if(editing){
+    const box=target.getBoundingClientRect();
+    c.x=clamp(100*(e.clientX-box.left-sx)/box.width,0,100-c.w);
+    c.y=clamp(100*(e.clientY-box.top-sy)/box.height,0,100-c.h);place(b,c);return;
+   }
+   const x=clamp((e.clientX-r.left)/r.width),y=clamp((e.clientY-r.top)/r.height);
+   if(stick){
+    const base=id===15?0:2;axes[base]=2*x-1;axes[base+1]=2*y-1;
+    b.firstChild.style.transform='translate('+((x-.5)*100)+'%,'+((y-.5)*100)+'%)';
+   }else if(id===19)axes[0]=2*x-1;
+   else if(id>=17)axes[id-13]=c.h>c.w?1-y:1;
+   else bits|=1<<id;
+   b.classList.add('lit');pad();
+  }
+  pointer(b,e=>{
+   if(editing){selected=i;const r=b.getBoundingClientRect();sx=e.clientX-r.left;sy=e.clientY-r.top;
+    [...target.children].forEach(n=>n.style.outline='');b.style.outline='2px solid var(--accent)';return}
+   motion(e);
+  },motion,()=>{
+   if(editing)return;
+   if(stick){axes[id===15?0:2]=axes[id===15?1:3]=0;b.firstChild.style.transform=''}
+   else if(id===19)axes[0]=0;
+   else if(id>=17)axes[id-13]=0;
+   else bits&=~(1<<id);
+   b.classList.remove('lit');pad();
+  });
+ });
+}
+function layout(){reset();board=layouts.get(el('layouts').value).map(c=>({...c}));selected=-1;draw()}
+el('layouts').onchange=layout;
+el('edit').onclick=()=>{reset();editing=!editing;el('edit').textContent=editing?'Done':'Edit';el('editor').hidden=!editing;draw()};
+el('add').onclick=()=>{board.push(item(el('binding').selectedIndex,42,42,16));selected=board.length-1;draw()};
+el('remove').onclick=()=>{if(selected>=0)board.splice(selected,1);selected=-1;draw()};
+function resize(scale){const c=board[selected];if(!c)return;c.w=clamp(c.w*scale,6,100-c.x);c.h=clamp(c.h*scale,6,100-c.y);draw()}
+el('smaller').onclick=()=>resize(.85);el('larger').onclick=()=>resize(1.15);
+el('save').onclick=()=>{
+ const label=prompt('Layout name');if(!label)return;
+ const name='My · '+label.slice(0,40);saved[name]=board.map(c=>({...c}));
+ localStorage.setItem('custom',JSON.stringify(saved));layouts.set(name,saved[name]);options(el('layouts'),layouts.keys());el('layouts').value=name;note('Saved on this device');
+};
+el('library').onclick=()=>send('layouts');el('feed').onclick=()=>send('layouts',{community:true});
+function loadLibrary(rows){
+ let first;
+ for(const row of rows){
+  const list=[];
+  for(const c of row.items||[]){
+   const axis=String(c.axis||c.axisX||c.axisY||'').toLowerCase();
+   const key=String(c.xbox||c.text||'').toUpperCase().replace('DPAD_','');
+   let id=names.findIndex(n=>n.toUpperCase()===key);
+   if(c.type==='slider')id=({lt:17,rt:18,lx:19})[axis]??-1;
+   if(['panel','stick','joystick','analogue','analog'].includes(c.type))id=axis==='rx'?16:15;
+   if(id<0)continue;
+   const w=clamp(100*c.width,6,100),h=clamp(100*c.height,6,100);
+   list.push(item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h));
+  }
+  if(list.length){const name='Import · '+row.name;layouts.set(name,list);first=first||name}
+ }
+ if(!first)return note('No compatible layouts found.');
+ options(el('layouts'),layouts.keys());el('layouts').value=first;layout();note('Loaded compatible controls.');
+}
+let buttons=0;
+function move(x=0,y=0,scroll=0,zoom=0){send('move',{x:Math.round(x),y:Math.round(y),scroll:Math.round(scroll),zoom:Math.round(zoom),buttons})}
+for(const [key,mask] of [['left',1],['right',2]]){
+ const b=el(key);b.style.touchAction='none';pointer(b,()=>{buttons|=mask;move()},()=>{},()=>{buttons&=~mask;move()});
+}
+let previous,started,count,moved;
+function touch(e){
+ const a=e.touches[0],b=e.touches[1];
+ return b?[(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)]:[a.clientX,a.clientY,0];
+}
+const track=el('track');
+track.ontouchstart=e=>{e.preventDefault();if(e.touches.length===1){started=Date.now();moved=0}count=e.touches.length;previous=touch(e)};
+track.ontouchmove=e=>{
+ e.preventDefault();if(!previous)return;
+ const now=touch(e),dx=now[0]-previous[0],dy=now[1]-previous[1],d=now[2]-previous[2];
+ previous=now;moved+=Math.abs(dx)+Math.abs(dy)+Math.abs(d);
+ const speed=+el('speed').value;
+ if(e.touches.length===1)move(dx*speed,dy*speed);
+ else if(Math.abs(d)>Math.abs(dy)+1)move(0,0,0,d*9);
+ else move(0,0,-dy*5);
+};
+track.ontouchend=e=>{
+ e.preventDefault();
+ if(e.touches.length){previous=touch(e);return}
+ if(moved<12&&Date.now()-started<320){buttons=count===2?2:1;move();buttons=0;move()}
+ previous=null;
+};
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>send('slide',{key:b.dataset.key}));
+let px=.5,py=.5,motionMode='';
+function point(on){
+ const dot=el('dot');dot.hidden=!on;dot.style.left=px*100+'%';dot.style.top=py*100+'%';
+ send('laser',{x:px,y:py,on});
+}
+function aim(e){const r=el('laser').getBoundingClientRect();px=clamp((e.clientX-r.left)/r.width);py=clamp((e.clientY-r.top)/r.height);point(true)}
+pointer(el('laser'),aim,aim,()=>point(false));
+el('center').onclick=()=>{px=py=.5;point(motionMode==='aim')};
+function motionOff(){
+ if(motionMode)el(motionMode).classList.remove('lit');
+ if(motionMode==='aim')point(false);
+ if(motionMode==='tilt'){axes[0]=0;pad()}
+ motionMode='';
+}
+for(const id of ['tilt','air','aim'])el(id).onclick=async()=>{
+ if(motionMode){motionOff();return}
+ if(editing&&tab==='game')return note('Finish editing your layout first.');
+ try{
+  if(!window.isSecureContext||!window.DeviceMotionEvent)throw Error();
+  if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')throw Error();
+  motionMode=id;el(id).classList.add('lit');
+ }catch{note('Motion needs a trusted HTTPS connection and permission. Use touch controls here.')}
+};
+window.addEventListener('devicemotion',e=>{
+ if(!motionMode||!ready)return;
+ if(motionMode==='tilt'&&e.accelerationIncludingGravity){
+  const a=e.accelerationIncludingGravity,angle=window.orientation||0;
+  axes[0]=clamp((angle===90?-a.y:angle===-90?a.y:a.x)/6,-1,1);pad();
+ }else if(e.rotationRate){
+  const dx=-e.rotationRate.alpha*.22,dy=-e.rotationRate.beta*.22;
+  if(motionMode==='air')move(dx,dy);
+  else if(motionMode==='aim'){px=clamp(px+dx/1000);py=clamp(py+dy/700);point(true)}
+ }
+});
+let audio,nextTime=0,micStream,micAudio,processor,camera,timer,inFlight=false;
+function stopAudio(){if(audio){send('speaker',{on:false});audio.close();audio=null}el('listen').textContent='Listen'}
+el('listen').onclick=async()=>{
+ if(audio)return stopAudio();
+ audio=new AudioContext({sampleRate:48000});await audio.resume();nextTime=0;
+ send('speaker',{on:true});el('listen').textContent='Stop listening';
+};
+function audioBlock(data){
+ if(!audio||nextTime>audio.currentTime+.35)return;
+ const s=new Int16Array(data),b=audio.createBuffer(2,s.length/2,48000);
+ for(let c=0;c<2;c++){const a=b.getChannelData(c);for(let i=0;i<a.length;i++)a[i]=s[i*2+c]/32768}
+ const src=audio.createBufferSource();src.buffer=b;src.connect(audio.destination);
+ if(nextTime<audio.currentTime)nextTime=audio.currentTime+.08;
+ src.start(nextTime);nextTime+=b.duration;
+}
+const secure=window.isSecureContext&&navigator.mediaDevices?.getUserMedia;
+el('secure').textContent=secure?'Allow Safari access when prompted.':'Live camera and microphone require trusted HTTPS. Photo works with the system camera or photo picker.';
+function stopMedia(){
+ clearInterval(timer);[micStream,camera].forEach(s=>s?.getTracks().forEach(t=>t.stop()));
+ if(processor)processor.disconnect();if(micAudio)micAudio.close();
+ micStream=camera=micAudio=processor=null;
+ el('torch').hidden=true;el('preview').srcObject=null;el('preview').hidden=true;el('cam').textContent='Webcam';el('mic').textContent='Start mic';send('stopMedia');
+}
+el('stopMedia').onclick=stopMedia;
+el('mic').onclick=async()=>{
+ if(!secure)return note(el('secure').textContent);
+ if(micStream)return stopMedia();
+ try{
+  micAudio=new AudioContext({sampleRate:48000});await micAudio.resume();
+  micStream=await navigator.mediaDevices.getUserMedia({audio:true});send('mic');
+ }catch{stopMedia();note('Check microphone permission.')}
+};
+function startMic(){
+ if(!micStream)return;
+ processor=micAudio.createScriptProcessor(1024,1,1);
+ processor.onaudioprocess=e=>{
+  if(!ready||socket.bufferedAmount>65536)return;
+  const input=e.inputBuffer.getChannelData(0),out=new Int16Array(input.length);
+  for(let i=0;i<input.length;i++)out[i]=clamp(input[i],-1,1)*32767;
+  socket.send(new Blob(['M',out]));
+ };
+ micAudio.createMediaStreamSource(micStream).connect(processor);processor.connect(micAudio.destination);
+ el('mic').textContent='Mic live';
+}
+const video=el('preview'),canvas=document.createElement('canvas');
+function picture(image,snap,tries=0){
+ if(!ready)return;
+ if(inFlight||socket.bufferedAmount>250000){
+  if(snap&&tries<5)setTimeout(()=>picture(image,true,tries+1),120);else if(snap)note('Camera busy. Try Photo again.');
+  return;
+ }
+ const w=image.videoWidth||image.width,h=image.videoHeight||image.height;if(!w)return;
+ const scale=Math.min(1,(snap?1440:720)/Math.max(w,h));canvas.width=w*scale;canvas.height=h*scale;
+ canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+ inFlight=true;canvas.toBlob(blob=>{inFlight=false;if(ready&&blob&&(camera||snap))socket.send(new Blob([snap?'P':'C',blob]))},'image/jpeg',snap ? .88 : .65);
+}
+el('cam').onclick=async()=>{
+ if(!secure)return note(el('secure').textContent);
+ if(camera)return stopMedia();
+ try{
+  camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:el('lens').value},audio:false});
+  video.srcObject=camera;video.hidden=false;await video.play();send('camera');
+ }catch{stopMedia();note('Check camera permission.')}
+};
+el('torch').onclick=async()=>{
+ const track=camera?.getVideoTracks()[0];if(!track)return;
+ try{await track.applyConstraints({advanced:[{torch:!track.getSettings().torch}]})}
+ catch{note('Flashlight unavailable.')}
+};
+function startVideo(){if(camera){el('torch').hidden=!camera.getVideoTracks()[0].getCapabilities?.().torch;timer=setInterval(()=>picture(video,false),80);el('cam').textContent='Camera live'}}
+el('snap').onclick=()=>camera?picture(video,true):el('file').click();
+el('file').onchange=()=>{
+ const file=el('file').files[0];if(!file)return;
+ const img=new Image();img.onload=()=>{picture(img,true);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file);el('file').value='';
+};
+function reset(){
+ motionOff();fingers=[];tpClick=false;bits=buttons=0;axes.fill(0);send('reset');
+ document.querySelectorAll('#board .lit').forEach(n=>n.classList.remove('lit'));
+ document.querySelectorAll('.knob').forEach(n=>n.style.transform='');
+ el('dot').hidden=true;
+}
+setInterval(()=>{if(ready&&!document.hidden)send('ping')},500);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){reset();if(camera||micStream)stopMedia()}});
+window.onpagehide=()=>{reset();stopAudio();stopMedia();socket?.close()};
+layout();if(token)pair();
+</script></body></html>

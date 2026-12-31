@@ -40,6 +40,7 @@ import fastroller_pc as fp
 import fastroller_qr as fqr
 from fastroller_power import PowerControls
 from fastroller_speaker import Speaker
+from fastroller_web import WebApp
 
 APP_VERSION = fp.APP_VERSION
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
@@ -1384,6 +1385,7 @@ class FastrollerGUI(tk.Tk):
         self._set_theme_globals(saved_theme)
         self.var_theme_label = tk.StringVar(value=THEMES[saved_theme]["label"])
         self._configure_styles()
+        self.iphone = WebApp(self, LAYOUTS_ROOT)
         self.speaker = Speaker(self)
         self.power_controls = PowerControls(self)
         self._build_ui()
@@ -2109,16 +2111,19 @@ class FastrollerGUI(tk.Tk):
         tk.Label(qr_card, text="Scan with Phone Camera", bg=PANEL, fg=FG, font=("Segoe UI", 11, "bold")).pack(anchor="w")
         tk.Label(
             qr_card,
-            text="One QR connects over Wi-Fi if installed, or offers Fastroller.apk download if not.",
+            text="Choose your phone, then scan the QR with its camera.",
             bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=390, justify="left", anchor="w",
         ).pack(fill="x", pady=(2, 8))
 
         self.var_qr_mode = tk.StringVar(value="lan")
         qrow = tk.Frame(qr_card, bg=PANEL)
         qrow.pack(fill="x", pady=(0, 8))
-        tk.Radiobutton(qrow, text="Same Wi-Fi (Connect + APK)", variable=self.var_qr_mode, value="lan", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
-        tk.Radiobutton(qrow, text="Mobile Data (Get APK)", variable=self.var_qr_mode, value="github", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left")
+        tk.Radiobutton(qrow, text="Android Wi-Fi", variable=self.var_qr_mode, value="lan", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
+        tk.Radiobutton(qrow, text="Get APK", variable=self.var_qr_mode, value="github", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left")
 
+        tk.Radiobutton(qrow, text="iPhone", variable=self.var_qr_mode, value="iphone",
+                       command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG,
+                       activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9, "bold")).pack(side="left", padx=5)
         self.qr_canvas = tk.Canvas(qr_card, width=230, height=230, bg="#ffffff", highlightthickness=1, highlightbackground=BORDER)
         self.qr_canvas.pack(pady=(2, 8))
 
@@ -2131,6 +2136,20 @@ class FastrollerGUI(tk.Tk):
         qr_btns.pack()
         tk.Button(qr_btns, text="Copy Link", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._copy_qr_url).pack(side="left", padx=4)
         tk.Button(qr_btns, text="Refresh IP", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._refresh_qr_card).pack(side="left", padx=4)
+        self.iphone_stop = tk.Button(qr_card, text="Stop iPhone sharing", bg=BORDER, fg=FG,
+                                     command=self._stop_iphone, relief="flat", pady=5)
+        self._render_qr_card()
+
+    def _web_buttons(self, sid):
+        if self.active_slot_id == sid and not getattr(self, "_closing", False):
+            running = self.players[sid].is_running()
+            self.btn_connect.config(state="disabled" if running else "normal")
+            self.btn_disconnect.config(state="normal" if running else "disabled")
+
+    def _stop_iphone(self):
+        self.iphone.stop()
+        self.iphone_stop.pack_forget()
+        self.var_qr_mode.set("lan")
         self._render_qr_card()
 
     def _refresh_qr_card(self) -> None:
@@ -2143,7 +2162,22 @@ class FastrollerGUI(tk.Tk):
             return
         pc_ip = fqr.get_local_lan_ip()
         slot = self.active_slot_id
-        if self.var_qr_mode.get() == "github":
+        if self.var_qr_mode.get() == "iphone":
+            try:
+                if pc_ip.startswith('127.'):
+                    raise OSError('Join Wi-Fi and refresh the IP.')
+                url = self.iphone.link(pc_ip, slot)
+            except Exception as exc:
+                self.qr_canvas.delete("all")
+                self.lbl_qr_url.config(text="")
+                self._current_qr_url = ""
+                self.lbl_qr_subnet.config(text=f"Cannot start iPhone sharing: {exc}", fg=AMBER)
+                return
+            sub_txt = f"P{slot} · Pairing PIN {self.iphone.codes[slot]} · Scan and approve on PC. "
+            sub_txt += "HTTPS" if url.startswith("https:") else "Use trusted Wi-Fi. HTTP is unencrypted."
+            sub_col = MUTED
+            self.iphone_stop.pack(fill="x", pady=5)
+        elif self.var_qr_mode.get() == "github":
             url = fqr.GITHUB_APK_URL
             sub_txt = "Works on mobile data or any Wi-Fi — downloads latest Fastroller.apk from GitHub."
             sub_col = MUTED
@@ -2164,7 +2198,7 @@ class FastrollerGUI(tk.Tk):
                 sub_txt = f"PC Wi-Fi: {pc_ip} · Connect phone to the same Wi-Fi (disable mobile data/VPN/guest isolation)."
                 sub_col = MUTED
         self._current_qr_url = url
-        self.lbl_qr_url.config(text=url)
+        self.lbl_qr_url.config(text=url.split("#")[0] if self.var_qr_mode.get() == "iphone" else url)
         self.lbl_qr_subnet.config(text=sub_txt, fg=sub_col)
 
         c = self.qr_canvas
@@ -3174,6 +3208,9 @@ class FastrollerGUI(tk.Tk):
         return mode, wifi_ip, local_mic_port, target_serial
 
     def _toggle_mic(self) -> None:
+        if self.iphone.microphone:
+            messagebox.showinfo("iPhone", "Stop the live mic on the iPhone first.")
+            return
         if self._mic_rx.is_running():
             self._mic_rx.stop()
             self.btn_mic_toggle.config(text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"])
@@ -3401,6 +3438,9 @@ class FastrollerGUI(tk.Tk):
         return "127.0.0.1", self.adb_path, serial
 
     def _toggle_cam(self) -> None:
+        if self.iphone.camera:
+            messagebox.showinfo("iPhone", "Stop the webcam on the iPhone first.")
+            return
         if self._cam_rx.running:
             self._cam_rx.stop()
             self.btn_cam_toggle.config(text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"])
@@ -3937,7 +3977,7 @@ class FastrollerGUI(tk.Tk):
             is_wifi_now = is_conn and (sl.on_wifi_fallback or sl.conn_mode == "wifi")
             dot_col = ("#38bdf8" if is_wifi_now else "#34d399") if is_conn else (AMBER if sl.is_running() else MUTED)
             is_sel = (sid == self.active_slot_id)
-            tag_short = (" WF" if is_wifi_now else " USB") if is_conn else ""
+            tag_short = " iOS" if sid in self.iphone.sessions else (" WF" if is_wifi_now else " USB") if is_conn else ""
             txt_btn = ("● " if is_conn else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}{tag_short}"
             for b in self._player_btn_lists.get(sid, [btn] if btn else []):
                 b.config(bg=ACCENT if is_sel else CARD, fg="#e4e4e7" if is_sel else dot_col, text=txt_btn)
@@ -4484,7 +4524,7 @@ class FastrollerGUI(tk.Tk):
     def _start_connection(self, slot_id: Optional[int] = None) -> None:
         sid = self.active_slot_id if slot_id is None else slot_id
         sl = self.players[sid]
-        if sl.is_running():
+        if sl.is_running() or sid in self.iphone.sessions or sid in self.iphone.pending:
             return
         if sid == self.active_slot_id:
             self._sync_cfg()
@@ -4741,6 +4781,7 @@ class FastrollerGUI(tk.Tk):
     def _stop_connection(self, slot_id: Optional[int] = None) -> None:
         sid = self.active_slot_id if slot_id is None else slot_id
         sl = self.players[sid]
+        self.iphone.disconnect(sid)
         sl.stop_event.set()
         if sid == self.active_slot_id:
             self.btn_connect.config(state="normal")
@@ -4836,7 +4877,9 @@ class FastrollerGUI(tk.Tk):
         self._update_player_bar()
         if st == "CONNECTED":
             tr = str(sl.live_cfg.active_transport or "")
-            if tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
+            if tr == "iPhone":
+                pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · iPhone", "#38bdf8"
+            elif tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
                 pill_txt = f"P{sl.slot_id}: CONNECTED · USB (ADB)"
                 pill_col = "#34d399"
             elif tr == "UDP":
@@ -6367,6 +6410,7 @@ class FastrollerGUI(tk.Tk):
         return BG, FG, PANEL, MUTED, ACCENT
 
     def _force_exit(self) -> None:
+        self.iphone.stop()
         self.speaker.stop()
         self.power_controls.disable()
         try:

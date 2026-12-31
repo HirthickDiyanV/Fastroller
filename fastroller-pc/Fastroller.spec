@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_all
 
 pc = SPECPATH + '/'
-datas = [(pc + 'fastroller.ico', '.')]
+datas = [(pc + name, '.') for name in ('fastroller.ico','fastroller.png','iphone.html','iphone.json','websockets-LICENSE.txt')]
 binaries = []
 hiddenimports = ['vgamepad', 'vgamepad.win.vigem_client']
 tmp_ret = collect_all('vgamepad')
