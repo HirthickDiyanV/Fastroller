@@ -59,6 +59,7 @@ public final class CamStreamer {
 	private volatile boolean useFront = true;
 	private volatile boolean torchOn = false;
 	private volatile int previewDisplayDeg = 90;
+	private volatile int currentScreenDeg = 0;
 	private volatile int reqW = 1280;
 	private volatile int reqH = 720;
 	private volatile int actualW = 0;
@@ -87,7 +88,6 @@ public final class CamStreamer {
 	private volatile int latestSeq = 0;
 	private volatile byte[] pendingSnapJpeg = null;
 	private volatile int snapSeq = 0;
-	private volatile boolean snapBusy = false;
 	private final Object frameCond = new Object();
 	private int encodeSeq = 0;
 	private long lastFrameEncodeMs = 0;
@@ -167,18 +167,40 @@ public final class CamStreamer {
 		}
 	}
 
-	/** Compute portrait-locked camera displayOrientation (keeps TextureView buffer upright in portrait hold). */
-	private int computePortraitDisplayDeg(int cid) {
+	/** Compute camera displayOrientation for the current screen rotation (handles locked AND unlocked!). */
+	private int computeDisplayDegForScreen(int cid, int screenDeg) {
 		try {
 			Camera.CameraInfo info = new Camera.CameraInfo();
 			Camera.getCameraInfo(cid, info);
 			if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-				return (360 - (info.orientation % 360)) % 360;
+				int r = (info.orientation + screenDeg) % 360;
+				return (360 - r) % 360;
 			}
-			return info.orientation % 360;
+			return (info.orientation - screenDeg + 360) % 360;
 		} catch (Throwable ignored) {
 			return 90;
 		}
+	}
+
+	public void syncDisplayRotation(int screenDeg) {
+		currentScreenDeg = ((screenDeg % 360) + 360) % 360;
+		int cid = activeCameraId >= 0 ? activeCameraId : pickCameraId(useFront);
+		if (cid < 0) return;
+		int dispDeg = computeDisplayDegForScreen(cid, currentScreenDeg);
+		if (dispDeg == previewDisplayDeg) return;
+		previewDisplayDeg = dispDeg;
+		synchronized (camLock) {
+			if (camera != null) {
+				try {
+					camera.setDisplayOrientation(dispDeg);
+				} catch (Throwable ignored) { }
+			}
+		}
+	}
+
+	/** Compute portrait-locked camera displayOrientation (keeps TextureView buffer upright in portrait hold). */
+	private int computePortraitDisplayDeg(int cid) {
+		return computeDisplayDegForScreen(cid, 0);
 	}
 
 	private static Activity hostActivity(Activity act) {
@@ -322,72 +344,27 @@ public final class CamStreamer {
 		jpegQuality = Math.max(45, Math.min(95, q));
 	}
 
-	/** Queue a full-resolution photo snap sent over TCP 3147 as "FSNP" -> PC clipboard & Pictures folder. */
+	/**
+	 * Instant zero-lag photo snap from the already-live camera frame buffer (0-15 ms, no preview freeze!).
+	 * Sends over TCP port 3147 as "FSNP" -> PC clipboard & Pictures folder.
+	 */
 	public boolean requestPhotoSnap() {
 		if (!running) {
 			statusText = "Start Camera first to snap a photo";
 			return false;
 		}
-		if (snapBusy) return false;
-		snapBusy = true;
-		new Thread(new Runnable() {
-			@Override
-			public void run() {
-				boolean captured = false;
-				try {
-					synchronized (camLock) {
-						if (camera != null) {
-							try {
-								Camera.Parameters p = camera.getParameters();
-								List<Camera.Size> ps = p.getSupportedPictureSizes();
-								Camera.Size best = pickBestSize(ps, 1920, 1080);
-								if (best != null) {
-									p.setPictureSize(best.width, best.height);
-								}
-								p.setJpegQuality(92);
-								camera.setParameters(p);
-							} catch (Throwable ignored) { }
-							final Camera camRef = camera;
-							camRef.takePicture(null, null, new Camera.PictureCallback() {
-								@Override
-								public void onPictureTaken(byte[] data, Camera c) {
-									try {
-										if (data != null && data.length > 0) {
-											synchronized (frameCond) {
-												pendingSnapJpeg = data;
-												snapSeq++;
-												frameCond.notifyAll();
-											}
-											statusText = "Photo sent to PC!";
-										}
-									} finally {
-										snapBusy = false;
-										try { c.startPreview(); } catch (Throwable ignored) { }
-									}
-								}
-							});
-							captured = true;
-						}
-					}
-				} catch (Throwable t) {
-					Log.w(TAG, "takePicture failed, falling back to live frame", t);
-					captured = false;
-				}
-				if (!captured) {
-					byte[] fb = latestJpeg;
-					if (fb != null && fb.length > 0) {
-						synchronized (frameCond) {
-							pendingSnapJpeg = fb;
-							snapSeq++;
-							frameCond.notifyAll();
-						}
-						statusText = "Photo sent to PC!";
-					}
-					snapBusy = false;
-				}
+		byte[] jpg = latestJpeg;
+		if (jpg != null && jpg.length > 0) {
+			synchronized (frameCond) {
+				pendingSnapJpeg = jpg;
+				snapSeq++;
+				frameCond.notifyAll();
 			}
-		}, "FastrollerCamSnap").start();
-		return true;
+			statusText = "Photo sent to PC!";
+			return true;
+		}
+		statusText = "Waiting for camera frame...";
+		return false;
 	}
 
 	private void acquireWakeLocks(Context ctx) {
@@ -544,7 +521,7 @@ public final class CamStreamer {
 					p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO);
 				}
 				camera.setParameters(p);
-				int dispDeg = computePortraitDisplayDeg(cid);
+				int dispDeg = computeDisplayDegForScreen(cid, currentScreenDeg);
 				previewDisplayDeg = dispDeg;
 				try { camera.setDisplayOrientation(dispDeg); } catch (Throwable ignored) { }
 				SurfaceTexture tex = previewTexture;

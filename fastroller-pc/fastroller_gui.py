@@ -3123,10 +3123,12 @@ class FastrollerGUI(tk.Tk):
         body = tk.Frame(card, bg=PANEL)
         body.pack(fill="x")
 
-        # Left: live preview box
+        # Left: live preview box (resizes cleanly to match portrait or landscape — 0% side black bars!)
         pv_frame = tk.Frame(body, bg=BG, highlightbackground=BORDER, highlightthickness=1, width=356, height=202)
-        pv_frame.pack(side="left", padx=(0, 16))
+        pv_frame.pack(side="left", padx=(0, 16), anchor="n")
         pv_frame.pack_propagate(False)
+        self._cam_pv_frame = pv_frame
+        self._cam_pv_size = (356, 202)
         self.lbl_cam_preview = tk.Label(
             pv_frame,
             text="No webcam preview\n\nOpen the Cam tab on your phone\nthen click Start Webcam",
@@ -3497,6 +3499,13 @@ class FastrollerGUI(tk.Tk):
                     b64 = base64.b64encode(self._cam_rx.preview_png)
                     photo = tk.PhotoImage(data=b64, format="png")
                     self._cam_photo = photo
+                    # Resize preview frame cleanly to match exact image aspect ratio (0% black bars!)
+                    pw, ph = photo.width(), photo.height()
+                    if pw > 0 and ph > 0 and hasattr(self, "_cam_pv_frame"):
+                        want_sz = (pw + 2, ph + 2)
+                        if want_sz != getattr(self, "_cam_pv_size", None):
+                            self._cam_pv_size = want_sz
+                            self._cam_pv_frame.config(width=want_sz[0], height=want_sz[1])
                     self.lbl_cam_preview.config(image=photo, text="")
                 except Exception:
                     pass

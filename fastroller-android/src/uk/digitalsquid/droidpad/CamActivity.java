@@ -21,6 +21,7 @@ import android.os.Handler;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.OrientationEventListener;
+import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
@@ -34,7 +35,9 @@ import android.widget.Toast;
 
 /**
  * Standalone Camera & Photo tab (TCP port 3147 -> PC Fastroller Webcam / Instant Photo Snap).
- * Zero black side bars (CENTER_CROP TextureView), always upright & selfie-facing on both phone & PC!
+ * - Snap Photo button right above the preview (no scrolling needed!).
+ * - Full un-cropped preview that resizes cleanly to the exact camera aspect ratio (0% black bars, 0% crop, 0% stretch).
+ * - Orientation formula works whether Android screen rotation is LOCKED or UNLOCKED.
  */
 @SuppressWarnings("deprecation")
 public class CamActivity extends Activity {
@@ -50,8 +53,7 @@ public class CamActivity extends Activity {
 	private Button btn1080;
 	private TextureView previewView;
 	private FrameLayout previewBox;
-	private int previewBoxH = 0;
-	private int lastTxW = 0, lastTxH = 0, lastTxViewW = 0, lastTxViewH = 0, lastTxRot = -1;
+	private int lastTxW = 0, lastTxH = 0, lastTxBoxW = 0, lastTxUiRot = -1, lastScreenDeg = -1;
 	private Dialog frontFlashDialog = null;
 	private OrientationEventListener orientListener = null;
 	private int lastPhysDeg = 0;
@@ -64,6 +66,16 @@ public class CamActivity extends Activity {
 			uiHandler.postDelayed(this, 200);
 		}
 	};
+
+	private int getCurrentScreenDeg() {
+		try {
+			int r = getWindowManager().getDefaultDisplay().getRotation();
+			if (r == Surface.ROTATION_90) return 90;
+			if (r == Surface.ROTATION_180) return 180;
+			if (r == Surface.ROTATION_270) return 270;
+		} catch (Throwable ignored) { }
+		return 0;
+	}
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -107,11 +119,42 @@ public class CamActivity extends Activity {
 		lblStatus.setTextColor(fg);
 		lblStatus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
 		lblStatus.setTypeface(null, Typeface.BOLD);
-		lblStatus.setPadding(0, Math.round(4 * d), 0, Math.round(10 * d));
+		lblStatus.setPadding(0, Math.round(3 * d), 0, Math.round(8 * d));
 		card.addView(lblStatus);
 
-		// Full-width edge-to-edge TextureView preview — ZERO black side bars, zero stretching, smooth instant rotation!
-		previewBoxH = Math.round(300 * d);
+		// Snap Photo button RIGHT ABOVE the preview so users never have to scroll to snap!
+		Button btnSnap = new Button(this);
+		btnSnap.setText("Snap Photo to PC  (Instant)");
+		btnSnap.setBackgroundColor(accent);
+		btnSnap.setTextColor(onAccent);
+		btnSnap.setTypeface(null, Typeface.BOLD);
+		btnSnap.setOnClickListener(new View.OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				CamStreamer cam = CamStreamer.get();
+				if (!cam.isRunning()) {
+					if (!CamStreamer.hasPermission(CamActivity.this)) {
+						CamStreamer.promptPermissionOrSettings(CamActivity.this);
+					} else {
+						cam.start(CamActivity.this);
+						Toast.makeText(CamActivity.this, "Starting camera — tap Snap Photo again!", Toast.LENGTH_SHORT).show();
+					}
+					refreshUi();
+					return;
+				}
+				if (cam.requestPhotoSnap()) {
+					Toast.makeText(CamActivity.this, "Snapped!", Toast.LENGTH_SHORT).show();
+				}
+				refreshUi();
+			}
+		});
+		LinearLayout.LayoutParams snapLp = new LinearLayout.LayoutParams(
+				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+		snapLp.bottomMargin = Math.round(10 * d);
+		card.addView(btnSnap, snapLp);
+
+		// Full-width, un-cropped preview box (height adapts dynamically to exact camera aspect ratio — 0% bars, 0% crop!)
+		int initH = Math.round(240 * d);
 		previewBox = new FrameLayout(this);
 		previewBox.setBackgroundColor(Color.BLACK);
 		previewBox.setClipChildren(true);
@@ -121,12 +164,13 @@ public class CamActivity extends Activity {
 		previewView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
 			@Override
 			public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+				CamStreamer.get().syncDisplayRotation(getCurrentScreenDeg());
 				CamStreamer.get().setPreviewTexture(surface);
-				updatePreviewTransform(true);
+				updatePreviewLayoutAndTransform(true);
 			}
 			@Override
 			public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
-				updatePreviewTransform(true);
+				updatePreviewLayoutAndTransform(true);
 			}
 			@Override
 			public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
@@ -134,19 +178,17 @@ public class CamActivity extends Activity {
 				return true;
 			}
 			@Override
-			public void onSurfaceTextureUpdated(SurfaceTexture surface) {
-				// No per-frame work needed!
-			}
+			public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
 		});
 		previewBox.addView(previewView, new FrameLayout.LayoutParams(
 				FrameLayout.LayoutParams.FILL_PARENT, FrameLayout.LayoutParams.FILL_PARENT));
 
 		LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
-				LinearLayout.LayoutParams.FILL_PARENT, previewBoxH);
+				LinearLayout.LayoutParams.FILL_PARENT, initH);
 		pLp.bottomMargin = Math.round(12 * d);
 		card.addView(previewBox, pLp);
 
-		// Track physical phone tilt so BOTH the phone preview AND PC output stay upright automatically!
+		// Track physical phone tilt so BOTH phone preview AND PC output stay upright (locked OR unlocked!)
 		orientListener = new OrientationEventListener(this) {
 			@Override
 			public void onOrientationChanged(int orientation) {
@@ -159,17 +201,17 @@ public class CamActivity extends Activity {
 				if (snapped != lastPhysDeg) {
 					lastPhysDeg = snapped;
 					CamStreamer.get().setPhysicalOrientation(snapped);
-					updatePreviewTransform(true);
+					updatePreviewLayoutAndTransform(true);
 				}
 			}
 		};
 
-		// Primary action row: Start/Stop Camera + Mic toggle side by side
+		// Controls BELOW the preview (scrolls cleanly when portrait preview grows tall!)
 		LinearLayout row1 = new LinearLayout(this);
 		row1.setOrientation(LinearLayout.HORIZONTAL);
 		btnToggle = new Button(this);
-		btnToggle.setBackgroundColor(accent);
-		btnToggle.setTextColor(onAccent);
+		btnToggle.setBackgroundColor(AppTheme.bg(isLight));
+		btnToggle.setTextColor(fg);
 		btnToggle.setTypeface(null, Typeface.BOLD);
 		btnToggle.setOnClickListener(new View.OnClickListener() {
 			@Override
@@ -209,31 +251,6 @@ public class CamActivity extends Activity {
 		row1.addView(btnMic, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 		card.addView(row1);
 
-		// Prominent Snap Photo -> PC Clipboard & Pictures Folder button
-		Button btnSnap = new Button(this);
-		btnSnap.setText("Snap Photo to PC  (Clipboard + Folder)");
-		btnSnap.setBackgroundColor(AppTheme.bg(isLight));
-		btnSnap.setTextColor(fg);
-		btnSnap.setTypeface(null, Typeface.BOLD);
-		btnSnap.setOnClickListener(new View.OnClickListener() {
-			@Override
-			public void onClick(View v) {
-				CamStreamer cam = CamStreamer.get();
-				if (!cam.isRunning()) {
-					Toast.makeText(CamActivity.this, "Tap Start Webcam first, then Snap Photo!", Toast.LENGTH_SHORT).show();
-					return;
-				}
-				if (cam.requestPhotoSnap()) {
-					Toast.makeText(CamActivity.this, "Snapping photo to PC...", Toast.LENGTH_SHORT).show();
-				}
-				refreshUi();
-			}
-		});
-		LinearLayout.LayoutParams snapLp = new LinearLayout.LayoutParams(
-				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-		snapLp.topMargin = Math.round(8 * d);
-		card.addView(btnSnap, snapLp);
-
 		// Flip camera & Torch row
 		LinearLayout row2 = new LinearLayout(this);
 		row2.setOrientation(LinearLayout.HORIZONTAL);
@@ -247,7 +264,7 @@ public class CamActivity extends Activity {
 			public void onClick(View v) {
 				CamStreamer cam = CamStreamer.get();
 				cam.setFrontCamera(!cam.isFrontCamera());
-				updatePreviewTransform(true);
+				updatePreviewLayoutAndTransform(true);
 				refreshUi();
 			}
 		});
@@ -287,7 +304,7 @@ public class CamActivity extends Activity {
 		card.addView(resRow);
 
 		TextView tip = new TextView(this);
-		tip.setText("Use as a PC virtual webcam or tap Snap Photo to send full-res shots straight to your PC clipboard (Ctrl+V) and Pictures folder. Back Torch uses LED; Front Flash lights your screen white.");
+		tip.setText("Tap Snap Photo above to send an instant frame to your PC clipboard (Ctrl+V) and Pictures folder. Scroll down anytime for Webcam, Mic, Camera Flip, Flash, and Resolution.");
 		tip.setTextColor(muted);
 		tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 		tip.setPadding(0, Math.round(12 * d), 0, 0);
@@ -319,16 +336,23 @@ public class CamActivity extends Activity {
 	}
 
 	/**
-	 * CENTER_CROP + real-world gravity rotation on TextureView:
-	 * - ZERO black side bars in portrait OR when rotated sideways!
-	 * - ZERO stretching/squishing!
-	 * - User ALWAYS sees themselves upright and facing themselves (Android mirrors front TextureView natively)!
+	 * Exact un-cropped full-width preview math (works when screen rotation is LOCKED or UNLOCKED!):
+	 * - Camera.setDisplayOrientation(computeDisplayDegForScreen(cid, screenDeg)) maps the real world
+	 *   1:1 onto the physical screen in ALL 4 orientations (true mirror — turn phone sideways or upside
+	 *   down and your head always stays upright toward the ceiling!).
+	 * - Zero black side bars (previewBox matches exact camera frame aspect ratio at 100% card width!).
+	 * - Zero cropping (100% of camera resolution visible!) and zero stretching!
 	 */
-	private void updatePreviewTransform(boolean force) {
-		if (previewView == null) return;
-		int viewW = previewView.getWidth();
-		int viewH = previewView.getHeight();
-		if (viewW <= 0 || viewH <= 0) return;
+	private void updatePreviewLayoutAndTransform(boolean force) {
+		if (previewView == null || previewBox == null) return;
+		int screenDeg = getCurrentScreenDeg();
+		if (screenDeg != lastScreenDeg) {
+			lastScreenDeg = screenDeg;
+			CamStreamer.get().syncDisplayRotation(screenDeg);
+		}
+		int boxW = previewBox.getWidth();
+		if (boxW <= 0) return;
+
 		CamStreamer cam = CamStreamer.get();
 		int aw = cam.getActualWidth();
 		int ah = cam.getActualHeight();
@@ -336,35 +360,28 @@ public class CamActivity extends Activity {
 			aw = 1280;
 			ah = 720;
 		}
-		// Portrait-locked camera HAL delivers upright portrait buffer (min x max).
-		float imgW = Math.min(aw, ah);
-		float imgH = Math.max(aw, ah);
+		// Base TextureView buffer aspect ratio after Camera.setDisplayOrientation(screenDeg)
+		boolean windowPortrait = (screenDeg == 0 || screenDeg == 180);
+		float dispW = windowPortrait ? Math.min(aw, ah) : Math.max(aw, ah);
+		float dispH = windowPortrait ? Math.max(aw, ah) : Math.min(aw, ah);
 
-		// Physical rotation -> CW angle so preview stays upright in real-world gravity!
-		int uiRot;
-		if (lastPhysDeg == 270) uiRot = 90;       // top edge pointing LEFT -> rotate +90 CW
-		else if (lastPhysDeg == 90) uiRot = 270;  // top edge pointing RIGHT -> rotate -90 (270) CW
-		else if (lastPhysDeg == 180) uiRot = 180; // upside down
-		else uiRot = 0;                           // portrait upright
+		// Exact height for 100% full width, 0% crop, 0% black bars!
+		int targetH = Math.max(120, Math.round(boxW * (dispH / dispW)));
 
-		if (!force && aw == lastTxW && ah == lastTxH && viewW == lastTxViewW && viewH == lastTxViewH && uiRot == lastTxRot) {
+		if (!force && aw == lastTxW && ah == lastTxH && boxW == lastTxBoxW && screenDeg == lastTxUiRot) {
 			return;
 		}
-		lastTxW = aw; lastTxH = ah; lastTxViewW = viewW; lastTxViewH = viewH; lastTxRot = uiRot;
+		lastTxW = aw; lastTxH = ah; lastTxBoxW = boxW; lastTxUiRot = screenDeg;
 
-		float cx = viewW * 0.5f;
-		float cy = viewH * 0.5f;
-		float rotW = (uiRot == 90 || uiRot == 270) ? imgH : imgW;
-		float rotH = (uiRot == 90 || uiRot == 270) ? imgW : imgH;
-		// Cover factor ensures BOTH width and height are 100% filled (ZERO black bars ever!)
-		float cover = Math.max(viewW / rotW, viewH / rotH);
-
-		Matrix m = new Matrix();
-		m.setScale((imgW / viewW) * cover, (imgH / viewH) * cover, cx, cy);
-		if (uiRot != 0) {
-			m.postRotate(uiRot, cx, cy);
+		// Update previewBox height cleanly only when it actually changes
+		LinearLayout.LayoutParams boxLp = (LinearLayout.LayoutParams) previewBox.getLayoutParams();
+		if (boxLp != null && Math.abs(boxLp.height - targetH) > 2) {
+			boxLp.height = targetH;
+			previewBox.setLayoutParams(boxLp);
 		}
-		previewView.setTransform(m);
+
+		// Identity transform: previewBox aspect ratio matches dispW:dispH identically!
+		previewView.setTransform(new Matrix());
 	}
 
 	private void showFrontFlash(boolean show) {
@@ -443,6 +460,9 @@ public class CamActivity extends Activity {
 	@Override
 	protected void onResume() {
 		super.onResume();
+		int screenDeg = getCurrentScreenDeg();
+		lastScreenDeg = screenDeg;
+		CamStreamer.get().syncDisplayRotation(screenDeg);
 		if (orientListener != null && orientListener.canDetectOrientation()) {
 			orientListener.enable();
 		}
@@ -488,7 +508,7 @@ public class CamActivity extends Activity {
 		btnTorch.setEnabled(true);
 		btnMic.setText(mic.isRunning() ? "Mic: ON" : "Mic: OFF");
 
-		updatePreviewTransform(false);
+		updatePreviewLayoutAndTransform(false);
 		showFrontFlash(cr && front && torch);
 
 		int rh = cam.getReqHeight();
