@@ -29,6 +29,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * Standalone Phone Webcam tab (TCP port 3147 -> PC Fastroller Webcam / Unity Capture).
@@ -98,7 +99,7 @@ public class CamActivity extends Activity {
 				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
 		TextView title = new TextView(this);
-		title.setText("Phone Webcam");
+		title.setText("Camera (Webcam & Photo)");
 		title.setTextColor(fg);
 		title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
 		title.setTypeface(null, Typeface.BOLD);
@@ -208,6 +209,31 @@ public class CamActivity extends Activity {
 		row1.addView(btnMic, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 		card.addView(row1);
 
+		// Prominent Snap Photo -> PC Clipboard & Pictures Folder button
+		Button btnSnap = new Button(this);
+		btnSnap.setText("Snap Photo to PC  (Clipboard + Folder)");
+		btnSnap.setBackgroundColor(AppTheme.bg(isLight));
+		btnSnap.setTextColor(fg);
+		btnSnap.setTypeface(null, Typeface.BOLD);
+		btnSnap.setOnClickListener(new View.OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				CamStreamer cam = CamStreamer.get();
+				if (!cam.isRunning()) {
+					Toast.makeText(CamActivity.this, "Tap Start Webcam first, then Snap Photo!", Toast.LENGTH_SHORT).show();
+					return;
+				}
+				if (cam.requestPhotoSnap()) {
+					Toast.makeText(CamActivity.this, "Snapping photo to PC...", Toast.LENGTH_SHORT).show();
+				}
+				refreshUi();
+			}
+		});
+		LinearLayout.LayoutParams snapLp = new LinearLayout.LayoutParams(
+				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+		snapLp.topMargin = Math.round(8 * d);
+		card.addView(btnSnap, snapLp);
+
 		// Flip camera & Torch row (Torch uses LED on Back cam, bright white screen ring-light on Front cam!)
 		LinearLayout row2 = new LinearLayout(this);
 		row2.setOrientation(LinearLayout.HORIZONTAL);
@@ -260,7 +286,7 @@ public class CamActivity extends Activity {
 		card.addView(resRow);
 
 		TextView tip = new TextView(this);
-		tip.setText("Streams over USB (ADB) or Wi-Fi (port 3147) to Fastroller Webcam on PC. Back Torch uses LED flash; Front Torch lights your screen white.");
+		tip.setText("Use as a PC virtual webcam or tap Snap Photo to send full-res shots straight to your PC clipboard (Ctrl+V) and Pictures folder. Back Torch uses LED; Front Flash lights your screen white.");
 		tip.setTextColor(muted);
 		tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 		tip.setPadding(0, Math.round(12 * d), 0, 0);

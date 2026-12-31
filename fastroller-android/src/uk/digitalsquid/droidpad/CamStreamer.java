@@ -80,6 +80,9 @@ public final class CamStreamer {
 
 	private volatile byte[] latestJpeg = null;
 	private volatile int latestSeq = 0;
+	private volatile byte[] pendingSnapJpeg = null;
+	private volatile int snapSeq = 0;
+	private volatile boolean snapBusy = false;
 	private final Object frameCond = new Object();
 	private int encodeSeq = 0;
 	private long lastFrameEncodeMs = 0;
@@ -257,6 +260,74 @@ public final class CamStreamer {
 
 	public void setQuality(int q) {
 		jpegQuality = Math.max(45, Math.min(95, q));
+	}
+
+	/** Queue a full-resolution photo snap sent over TCP 3147 as "FSNP" -> PC clipboard & Pictures folder. */
+	public boolean requestPhotoSnap() {
+		if (!running) {
+			statusText = "Start Camera first to snap a photo";
+			return false;
+		}
+		if (snapBusy) return false;
+		snapBusy = true;
+		new Thread(new Runnable() {
+			@Override
+			public void run() {
+				boolean captured = false;
+				try {
+					synchronized (camLock) {
+						if (camera != null) {
+							try {
+								Camera.Parameters p = camera.getParameters();
+								List<Camera.Size> ps = p.getSupportedPictureSizes();
+								Camera.Size best = pickBestSize(ps, 1920, 1080);
+								if (best != null) {
+									p.setPictureSize(best.width, best.height);
+								}
+								p.setJpegQuality(92);
+								camera.setParameters(p);
+							} catch (Throwable ignored) { }
+							final Camera camRef = camera;
+							camRef.takePicture(null, null, new Camera.PictureCallback() {
+								@Override
+								public void onPictureTaken(byte[] data, Camera c) {
+									try {
+										if (data != null && data.length > 0) {
+											synchronized (frameCond) {
+												pendingSnapJpeg = data;
+												snapSeq++;
+												frameCond.notifyAll();
+											}
+											statusText = "Photo sent to PC!";
+										}
+									} finally {
+										snapBusy = false;
+										try { c.startPreview(); } catch (Throwable ignored) { }
+									}
+								}
+							});
+							captured = true;
+						}
+					}
+				} catch (Throwable t) {
+					Log.w(TAG, "takePicture failed, falling back to live frame", t);
+					captured = false;
+				}
+				if (!captured) {
+					byte[] fb = latestJpeg;
+					if (fb != null && fb.length > 0) {
+						synchronized (frameCond) {
+							pendingSnapJpeg = fb;
+							snapSeq++;
+							frameCond.notifyAll();
+						}
+						statusText = "Photo sent to PC!";
+					}
+					snapBusy = false;
+				}
+			}
+		}, "FastrollerCamSnap").start();
+		return true;
 	}
 
 	private void acquireWakeLocks(Context ctx) {
@@ -606,16 +677,40 @@ public final class CamStreamer {
 			statusText = "Streaming " + actualW + "x" + actualH + " to " + ip;
 
 			int lastSent = 0;
+			int lastSnapSent = 0;
 			while (running && activeClient == client) {
-				byte[] jpg;
-				int seq;
+				byte[] jpg = null;
+				byte[] snap = null;
+				int seq = 0;
+				int sSeq = 0;
 				synchronized (frameCond) {
-					while (running && activeClient == client && (latestJpeg == null || latestSeq == lastSent)) {
+					while (running && activeClient == client
+							&& (latestJpeg == null || latestSeq == lastSent)
+							&& (pendingSnapJpeg == null || snapSeq == lastSnapSent)) {
 						try { frameCond.wait(300); } catch (InterruptedException ignored) { }
 					}
 					if (!running || activeClient != client) break;
-					jpg = latestJpeg;
-					seq = latestSeq;
+					if (pendingSnapJpeg != null && snapSeq != lastSnapSent) {
+						snap = pendingSnapJpeg;
+						sSeq = snapSeq;
+						pendingSnapJpeg = null;
+					} else if (latestJpeg != null && latestSeq != lastSent) {
+						jpg = latestJpeg;
+						seq = latestSeq;
+					}
+				}
+				if (snap != null && snap.length > 0) {
+					out.writeByte('F');
+					out.writeByte('S');
+					out.writeByte('N');
+					out.writeByte('P');
+					out.writeInt(sSeq);
+					out.writeInt(snap.length);
+					out.write(snap, 0, snap.length);
+					out.flush();
+					lastSnapSent = sSeq;
+					statusText = "Photo sent to PC (" + (snap.length / 1024) + " KB)!";
+					continue;
 				}
 				if (jpg == null || jpg.length == 0) continue;
 				out.writeByte('F');
@@ -648,6 +743,8 @@ public final class CamStreamer {
 				setTorch("on".equalsIgnoreCase(parts[1]));
 			} else if ("QUAL".equalsIgnoreCase(parts[0]) && parts.length >= 2) {
 				setQuality(Integer.parseInt(parts[1]));
+			} else if ("SNAP".equalsIgnoreCase(parts[0])) {
+				requestPhotoSnap();
 			}
 		} catch (Throwable ignored) { }
 	}

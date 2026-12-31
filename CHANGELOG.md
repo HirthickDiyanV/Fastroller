@@ -1510,3 +1510,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Swiping left on the rightmost bottom-bar tab now keeps the underlying tab **completely stationary** (`translationX = 0`) and drags **only** the `☰ More` right-side panel + dimmed backdrop directly under your finger (no more tab wiggle/bounce before the drawer opens).
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.3`** (`versionCode="302"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (UI touch gesture only).
+
+---
+
+## v5.1.0 (2026-12-31) — Instant Photo Snap (Clipboard + Custom Folder)
+
+- **Instant Photo Snap (`fastroller_cam.py`, `CamStreamer.java`, `CamActivity.java`, `fastroller_gui.py`):**
+  - Added full-resolution photo capture over existing port **`3147`** using a new **`FSNP`** packet signature (zero extra ports, zero extra pip packages).
+  - Trigger from either the PC **`Snap Photo`** button or the Android **`Snap Photo to PC`** button (uses `camera.takePicture()` with live-frame fallback and automatically resumes webcam streaming right after).
+  - **Optional Copy to Clipboard (`Ctrl+V`):** Pure Win32 `ctypes` `CF_DIB` clipboard copy via built-in `gdiplus.dll` (works in WhatsApp, Discord, PowerPoint, Word, OneNote, Paint, etc.).
+  - **Optional Save to Folder:** Default `%USERPROFILE%\Pictures\Fastroller\Fastroller_YYYY-MM-DD_HH-MM-SS.jpg`, changeable with **`Browse...`** + **`Open`** button. Both options saved in `settings.json`.
+  - Respects PC `Rotate` setting without mirroring text/whiteboards.
+- **Discoverable Menu Naming:**
+  - Renamed PC left sidebar entry `Webcam` → **`Camera`** (`"Phone Camera (Webcam & Photo Snap)"`).
+  - Renamed Android drawer entry `Webcam` → **`Camera & Photo`** (short bottom-bar MRU slot stays `Cam`).
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.1.0`** (`versionCode="303"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` on controller/steering latency (runs on dedicated camera port `3147` and camera thread; snapping a photo only pauses video preview for ~200 ms).

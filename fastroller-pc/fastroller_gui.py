@@ -1747,7 +1747,7 @@ class FastrollerGUI(tk.Tk):
             ]),
             ("MEDIA", [
                 ("Microphone", tab_mic),
-                ("Webcam", tab_cam),
+                ("Camera", tab_cam),
             ]),
             ("MORE", [
                 ("Help & Guides", tab_help),
@@ -3100,13 +3100,13 @@ class FastrollerGUI(tk.Tk):
 
         hdr = tk.Frame(card, bg=PANEL)
         hdr.pack(fill="x", pady=(0, 6))
-        tk.Label(hdr, text="Phone Webcam (Unity Capture)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
-        self.lbl_cam_status = tk.Label(hdr, text="Webcam off", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
+        tk.Label(hdr, text="Phone Camera (Webcam & Photo Snap)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        self.lbl_cam_status = tk.Label(hdr, text="Camera off", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
         self.lbl_cam_status.pack(side="right")
 
         tk.Label(
             card,
-            text="Dedicated TCP port 3147 — works alongside your phone Mic (port 3145) with zero impact on controller latency. Select \"Fastroller Webcam\" in Zoom, Google Meet, Discord, Teams, or OBS.",
+            text="Stream as a virtual webcam (\"Fastroller Webcam\" in Zoom/Meet/Discord/OBS) or snap crisp photos straight to your clipboard & folder — all on port 3147 alongside Mic (port 3145).",
             bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=820, justify="left", anchor="w",
         ).pack(fill="x", pady=(0, 10))
 
@@ -3139,11 +3139,13 @@ class FastrollerGUI(tk.Tk):
 
         row_start = tk.Frame(ctl, bg=PANEL)
         row_start.pack(fill="x", pady=(0, 10))
-        self.btn_cam_toggle = tk.Button(row_start, text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=16, pady=7, cursor="hand2", command=self._toggle_cam)
-        self.btn_cam_toggle.pack(side="left", padx=(0, 8))
-        self.btn_cam_mic_toggle = tk.Button(row_start, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._toggle_mic)
+        self.btn_cam_toggle = tk.Button(row_start, text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._toggle_cam)
+        self.btn_cam_toggle.pack(side="left", padx=(0, 6))
+        self.btn_cam_snap = tk.Button(row_start, text="Snap Photo", bg=GREEN, fg="#0a0a0a", relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._cam_snap_photo)
+        self.btn_cam_snap.pack(side="left", padx=(0, 6))
+        self.btn_cam_mic_toggle = tk.Button(row_start, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=7, cursor="hand2", command=self._toggle_mic)
         self.btn_cam_mic_toggle.pack(side="left", padx=(0, 6))
-        self.btn_cam_mic_mute = tk.Button(row_start, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=7, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
+        self.btn_cam_mic_mute = tk.Button(row_start, text="Mute", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 10, "bold"), padx=10, pady=7, cursor="hand2", state="disabled", command=self._toggle_mic_mute)
         self.btn_cam_mic_mute.pack(side="left")
 
         self.lbl_cam_mic_status = tk.Label(ctl, text="Mic: OFF", bg=PANEL, fg=MUTED, font=("Consolas", 9))
@@ -3185,6 +3187,41 @@ class FastrollerGUI(tk.Tk):
         self._cam_rx.rotate_deg = self._cam_rot_deg
         self.btn_cam_rotate = tk.Button(row_opts, text=f"Rotate: {self._cam_rot_deg}°", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=self._cam_cycle_rotate)
         self.btn_cam_rotate.pack(side="left")
+
+        # Instant Photo Snap card (optional Clipboard + optional Save folder)
+        snap_card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
+        snap_card.pack(fill="x", pady=(12, 0))
+        snap_hdr = tk.Frame(snap_card, bg=PANEL)
+        snap_hdr.pack(fill="x", pady=(0, 6))
+        tk.Label(snap_hdr, text="Instant Photo Snap", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(side="left")
+        self.lbl_cam_photo_status = tk.Label(snap_hdr, text="No photo snapped yet", bg=PANEL, fg=MUTED, font=("Consolas", 9))
+        self.lbl_cam_photo_status.pack(side="right")
+
+        self.var_cam_photo_clip = tk.BooleanVar(value=bool(self._saved.get("cam_photo_clip", True)))
+        self.var_cam_photo_save = tk.BooleanVar(value=bool(self._saved.get("cam_photo_save", True)))
+        self.var_cam_photo_dir = tk.StringVar(value=str(self._saved.get("cam_photo_dir", fcam.default_photo_dir())))
+        self._cam_photo_seq = -1
+        self._cam_sync_photo_opts()
+
+        opts_r = tk.Frame(snap_card, bg=PANEL)
+        opts_r.pack(fill="x", pady=(0, 6))
+        tk.Checkbutton(
+            opts_r, text="Copy photo to Clipboard (Ctrl+V)",
+            variable=self.var_cam_photo_clip, command=self._cam_sync_photo_opts,
+            bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
+        ).pack(side="left", padx=(0, 18))
+        tk.Checkbutton(
+            opts_r, text="Save photo to folder",
+            variable=self.var_cam_photo_save, command=self._cam_sync_photo_opts,
+            bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
+        ).pack(side="left")
+
+        dir_r = tk.Frame(snap_card, bg=PANEL)
+        dir_r.pack(fill="x")
+        tk.Label(dir_r, text="Save folder:", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=(0, 8))
+        tk.Entry(dir_r, textvariable=self.var_cam_photo_dir, bg=BG, fg=FG, insertbackground=FG, relief="flat", font=("Consolas", 9)).pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 6))
+        tk.Button(dir_r, text="Browse...", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=self._cam_browse_photo_dir).pack(side="left", padx=(0, 6))
+        tk.Button(dir_r, text="Open", bg=CARD, fg=FG, relief="flat", font=("Segoe UI", 9), padx=10, pady=3, cursor="hand2", command=self._cam_open_photo_dir).pack(side="left")
 
         obs_bar = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
         obs_bar.pack(fill="x", pady=(12, 0))
@@ -3304,6 +3341,39 @@ class FastrollerGUI(tk.Tk):
         except Exception:
             pass
 
+    def _cam_sync_photo_opts(self) -> None:
+        if hasattr(self, "_cam_rx"):
+            self._cam_rx.photo_clip = bool(self.var_cam_photo_clip.get())
+            self._cam_rx.photo_save = bool(self.var_cam_photo_save.get())
+            self._cam_rx.photo_dir = (self.var_cam_photo_dir.get() or fcam.default_photo_dir()).strip()
+        self._schedule_save()
+
+    def _cam_browse_photo_dir(self) -> None:
+        cur = (self.var_cam_photo_dir.get() or fcam.default_photo_dir()).strip()
+        chosen = filedialog.askdirectory(initialdir=cur if os.path.isdir(cur) else os.path.expanduser("~"), title="Choose folder for snapped photos")
+        if chosen:
+            self.var_cam_photo_dir.set(os.path.normpath(chosen))
+            self._cam_sync_photo_opts()
+
+    def _cam_open_photo_dir(self) -> None:
+        d = (self.var_cam_photo_dir.get() or fcam.default_photo_dir()).strip()
+        try:
+            os.makedirs(d, exist_ok=True)
+            os.startfile(d)
+        except Exception as exc:
+            messagebox.showwarning("Open Folder", str(exc))
+
+    def _cam_snap_photo(self) -> None:
+        self._cam_sync_photo_opts()
+        if not self.var_cam_photo_clip.get() and not self.var_cam_photo_save.get():
+            messagebox.showwarning("Snap Photo", "Enable at least one option: 'Copy photo to Clipboard' or 'Save photo to folder'.")
+            return
+        if not self._cam_rx.running:
+            messagebox.showinfo("Snap Photo", "Open the Cam tab on your phone, tap Start Webcam, then click Start Webcam on PC first.")
+            return
+        self.lbl_cam_photo_status.config(text="Snapping photo...", fg=AMBER)
+        self._cam_rx.snap_photo()
+
     def _cam_start_poll(self) -> None:
         if self._cam_poll_job is None:
             self._cam_poll_tick()
@@ -3331,6 +3401,11 @@ class FastrollerGUI(tk.Tk):
                     self.lbl_cam_preview.config(image=photo, text="")
                 except Exception:
                     pass
+        if hasattr(self, "lbl_cam_photo_status") and self._cam_rx.last_photo_seq != getattr(self, "_cam_photo_seq", -1):
+            self._cam_photo_seq = self._cam_rx.last_photo_seq
+            if self._cam_rx.last_photo_status:
+                pcol = AMBER if "error" in self._cam_rx.last_photo_status.lower() or "enable" in self._cam_rx.last_photo_status.lower() else "#34d399"
+                self.lbl_cam_photo_status.config(text=self._cam_rx.last_photo_status, fg=pcol)
         self._cam_poll_job = self.after(70, self._cam_poll_tick)
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:
@@ -3676,6 +3751,9 @@ class FastrollerGUI(tk.Tk):
             "cam_front": bool(self.var_cam_front.get()) if hasattr(self, "var_cam_front") else True,
             "cam_mirror": bool(self.var_cam_mirror.get()) if hasattr(self, "var_cam_mirror") else True,
             "cam_rotate_deg": int(getattr(self, "_cam_rot_deg", 0)) % 360,
+            "cam_photo_clip": bool(self.var_cam_photo_clip.get()) if hasattr(self, "var_cam_photo_clip") else True,
+            "cam_photo_save": bool(self.var_cam_photo_save.get()) if hasattr(self, "var_cam_photo_save") else True,
+            "cam_photo_dir": str(self.var_cam_photo_dir.get()) if hasattr(self, "var_cam_photo_dir") else fcam.default_photo_dir(),
             "theme": getattr(self, "_theme_id", "soft_dark"),
             "phone_names": dict(self._phone_names),
             "players": serialize_player_slots(self.players),

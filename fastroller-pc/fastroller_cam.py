@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+import datetime
 import http.server
 import os
 import socket
@@ -43,6 +44,8 @@ _SYNCHRONIZE = 0x00100000
 _EVENT_MODIFY_STATE = 0x0002
 _FILE_MAP_WRITE = 0x0002
 _GMEM_MOVEABLE = 0x0002
+_GMEM_ZEROINIT = 0x0040
+_CF_DIB = 8
 _WAIT_OBJECT_0 = 0
 
 # GDI+ constants
@@ -69,6 +72,64 @@ _CLSID_PNG = _GUID(
     0x557CF406, 0x1A04, 0x11D3,
     (ctypes.c_ubyte * 8)(0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E),
 )
+# BMP encoder CLSID {557CF400-1A04-11D3-9A73-0000F81EF32E}
+_CLSID_BMP = _GUID(
+    0x557CF400, 0x1A04, 0x11D3,
+    (ctypes.c_ubyte * 8)(0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E),
+)
+# JPEG encoder CLSID {557CF401-1A04-11D3-9A73-0000F81EF32E}
+_CLSID_JPEG = _GUID(
+    0x557CF401, 0x1A04, 0x11D3,
+    (ctypes.c_ubyte * 8)(0x9A, 0x73, 0x00, 0x00, 0xF8, 0x1E, 0xF3, 0x2E),
+)
+
+
+def default_photo_dir() -> str:
+    return os.path.join(os.path.expanduser("~"), "Pictures", "Fastroller")
+
+
+def copy_dib_to_clipboard(dib_bytes: bytes) -> bool:
+    """Copy raw BITMAPINFOHEADER+pixels DIB bytes straight into the Windows clipboard (CF_DIB)."""
+    if sys.platform != "win32" or not dib_bytes:
+        return False
+    u32 = ctypes.WinDLL("user32")
+    k32 = ctypes.WinDLL("kernel32")
+    k32.GlobalAlloc.argtypes = (wintypes.UINT, ctypes.c_size_t)
+    k32.GlobalAlloc.restype = wintypes.HGLOBAL
+    k32.GlobalLock.argtypes = (wintypes.HGLOBAL,)
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalUnlock.argtypes = (wintypes.HGLOBAL,)
+    k32.GlobalFree.argtypes = (wintypes.HGLOBAL,)
+    u32.OpenClipboard.argtypes = (wintypes.HWND,)
+    u32.SetClipboardData.argtypes = (wintypes.UINT, wintypes.HANDLE)
+    u32.SetClipboardData.restype = wintypes.HANDLE
+    hmem = k32.GlobalAlloc(_GMEM_MOVEABLE | _GMEM_ZEROINIT, len(dib_bytes))
+    if not hmem:
+        return False
+    ptr = k32.GlobalLock(hmem)
+    if not ptr:
+        k32.GlobalFree(hmem)
+        return False
+    ctypes.memmove(ptr, dib_bytes, len(dib_bytes))
+    k32.GlobalUnlock(hmem)
+    opened = False
+    for _ in range(5):
+        if u32.OpenClipboard(None):
+            opened = True
+            break
+        time.sleep(0.03)
+    if not opened:
+        k32.GlobalFree(hmem)
+        return False
+    try:
+        u32.EmptyClipboard()
+        if not u32.SetClipboardData(_CF_DIB, hmem):
+            k32.GlobalFree(hmem)
+            return False
+        # Ownership transferred to Windows clipboard on success!
+        return True
+    finally:
+        u32.CloseClipboard()
 
 
 class _GdiplusStartupInput(ctypes.Structure):
@@ -339,6 +400,68 @@ class _GdiPlusDecoder:
             self._release_stream(in_stream)
         return w, h, rgba_out, png_out
 
+    def photo_to_jpeg_and_dib(
+        self,
+        jpeg_bytes: bytes,
+        rotate_deg: int = 0,
+        want_jpeg: bool = True,
+        want_dib: bool = True,
+    ) -> Tuple[Optional[bytes], Optional[bytes]]:
+        """Decode photo JPEG, optionally rotate, and export (jpeg_bytes, cf_dib_bytes) with zero pip deps."""
+        if not self._ok or not jpeg_bytes:
+            return (jpeg_bytes if want_jpeg else None), None
+        rot_code = {90: 1, 180: 2, 270: 3}.get(int(rotate_deg) % 360, 0)
+        if not want_dib and rot_code == 0:
+            return jpeg_bytes, None
+        in_stream = self._bytes_to_stream(jpeg_bytes)
+        if not in_stream:
+            return (jpeg_bytes if want_jpeg else None), None
+        src_bmp = ctypes.c_void_p()
+        jpg_out: Optional[bytes] = jpeg_bytes if (want_jpeg and rot_code == 0) else None
+        dib_out: Optional[bytes] = None
+        try:
+            if self._gdi.GdipCreateBitmapFromStream(in_stream, ctypes.byref(src_bmp)) != 0:
+                return jpg_out, None
+            if rot_code:
+                self._gdi.GdipImageRotateFlip(src_bmp, rot_code)
+            if want_jpeg and rot_code != 0:
+                js = ctypes.c_void_p()
+                try:
+                    if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(js)) == 0:
+                        if self._gdi.GdipSaveImageToStream(src_bmp, js, ctypes.byref(_CLSID_JPEG), None) == 0:
+                            hm = wintypes.HGLOBAL()
+                            if self._ole.GetHGlobalFromStream(js, ctypes.byref(hm)) == 0 and hm.value:
+                                sz = int(self._k32.GlobalSize(hm))
+                                p = self._k32.GlobalLock(hm)
+                                if p and sz > 0:
+                                    jpg_out = ctypes.string_at(p, sz)
+                                if p:
+                                    self._k32.GlobalUnlock(hm)
+                finally:
+                    self._release_stream(js)
+            if want_dib:
+                bs = ctypes.c_void_p()
+                try:
+                    if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(bs)) == 0:
+                        if self._gdi.GdipSaveImageToStream(src_bmp, bs, ctypes.byref(_CLSID_BMP), None) == 0:
+                            hm = wintypes.HGLOBAL()
+                            if self._ole.GetHGlobalFromStream(bs, ctypes.byref(hm)) == 0 and hm.value:
+                                sz = int(self._k32.GlobalSize(hm))
+                                p = self._k32.GlobalLock(hm)
+                                if p and sz > 14:
+                                    # Strip 14-byte BITMAPFILEHEADER -> pure CF_DIB payload
+                                    raw_bmp = ctypes.string_at(p, sz)
+                                    dib_out = raw_bmp[14:]
+                                if p:
+                                    self._k32.GlobalUnlock(hm)
+                finally:
+                    self._release_stream(bs)
+        finally:
+            if src_bmp.value:
+                self._gdi.GdipDisposeImage(src_bmp)
+            self._release_stream(in_stream)
+        return jpg_out, dib_out
+
     def close(self) -> None:
         if self._ok:
             try:
@@ -437,6 +560,68 @@ class _UnityCaptureSender:
     def is_consumer_active(self) -> bool:
         return bool(self._ptr) or self._open()
 
+    def photo_to_jpeg_and_dib(
+        self,
+        jpeg_bytes: bytes,
+        rotate_deg: int = 0,
+        want_jpeg: bool = True,
+        want_dib: bool = True,
+    ) -> Tuple[Optional[bytes], Optional[bytes]]:
+        """Decode photo JPEG, optionally rotate, and export (jpeg_bytes, cf_dib_bytes) with zero pip deps."""
+        if not self._ok or not jpeg_bytes:
+            return (jpeg_bytes if want_jpeg else None), None
+        rot_code = {90: 1, 180: 2, 270: 3}.get(int(rotate_deg) % 360, 0)
+        if not want_dib and rot_code == 0:
+            return jpeg_bytes, None
+        in_stream = self._bytes_to_stream(jpeg_bytes)
+        if not in_stream:
+            return (jpeg_bytes if want_jpeg else None), None
+        src_bmp = ctypes.c_void_p()
+        jpg_out: Optional[bytes] = jpeg_bytes if (want_jpeg and rot_code == 0) else None
+        dib_out: Optional[bytes] = None
+        try:
+            if self._gdi.GdipCreateBitmapFromStream(in_stream, ctypes.byref(src_bmp)) != 0:
+                return jpg_out, None
+            if rot_code:
+                self._gdi.GdipImageRotateFlip(src_bmp, rot_code)
+            if want_jpeg and rot_code != 0:
+                js = ctypes.c_void_p()
+                try:
+                    if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(js)) == 0:
+                        if self._gdi.GdipSaveImageToStream(src_bmp, js, ctypes.byref(_CLSID_JPEG), None) == 0:
+                            hm = wintypes.HGLOBAL()
+                            if self._ole.GetHGlobalFromStream(js, ctypes.byref(hm)) == 0 and hm.value:
+                                sz = int(self._k32.GlobalSize(hm))
+                                p = self._k32.GlobalLock(hm)
+                                if p and sz > 0:
+                                    jpg_out = ctypes.string_at(p, sz)
+                                if p:
+                                    self._k32.GlobalUnlock(hm)
+                finally:
+                    self._release_stream(js)
+            if want_dib:
+                bs = ctypes.c_void_p()
+                try:
+                    if self._ole.CreateStreamOnHGlobal(None, True, ctypes.byref(bs)) == 0:
+                        if self._gdi.GdipSaveImageToStream(src_bmp, bs, ctypes.byref(_CLSID_BMP), None) == 0:
+                            hm = wintypes.HGLOBAL()
+                            if self._ole.GetHGlobalFromStream(bs, ctypes.byref(hm)) == 0 and hm.value:
+                                sz = int(self._k32.GlobalSize(hm))
+                                p = self._k32.GlobalLock(hm)
+                                if p and sz > 14:
+                                    # Strip 14-byte BITMAPFILEHEADER -> pure CF_DIB payload
+                                    raw_bmp = ctypes.string_at(p, sz)
+                                    dib_out = raw_bmp[14:]
+                                if p:
+                                    self._k32.GlobalUnlock(hm)
+                finally:
+                    self._release_stream(bs)
+        finally:
+            if src_bmp.value:
+                self._gdi.GdipDisposeImage(src_bmp)
+            self._release_stream(in_stream)
+        return jpg_out, dib_out
+
     def close(self) -> None:
         if self._k32 is None:
             return
@@ -472,6 +657,12 @@ class CamReceiver:
         self.height: int = 0
         self.mirror: bool = True
         self.rotate_deg: int = 0
+        self.photo_save: bool = True
+        self.photo_clip: bool = True
+        self.photo_dir: str = default_photo_dir()
+        self.last_photo_status: str = ""
+        self.last_photo_path: str = ""
+        self.last_photo_seq: int = 0
         self.uc_active: bool = False
         self.want_preview: bool = True
         self._last_pv_ms: float = 0.0
@@ -513,6 +704,48 @@ class CamReceiver:
 
     def set_torch(self, on: bool) -> None:
         self.send_cmd("TORCH on" if on else "TORCH off")
+
+    def snap_photo(self) -> None:
+        self.send_cmd("SNAP")
+
+    def _handle_photo_snap(self, jpg: bytes) -> None:
+        want_save = bool(self.photo_save)
+        want_clip = bool(self.photo_clip)
+        if not want_save and not want_clip:
+            self.last_photo_status = "Enable Save to Folder or Copy to Clipboard first!"
+            self.last_photo_seq += 1
+            return
+        jpg_out, dib_out = self._decoder.photo_to_jpeg_and_dib(
+            jpg, rotate_deg=self.rotate_deg, want_jpeg=want_save, want_dib=want_clip,
+        )
+        parts = []
+        saved_name = ""
+        if want_save and jpg_out:
+            try:
+                out_dir = (self.photo_dir or default_photo_dir()).strip()
+                os.makedirs(out_dir, exist_ok=True)
+                stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+                base = f"Fastroller_{stamp}"
+                path = os.path.join(out_dir, f"{base}.jpg")
+                idx = 1
+                while os.path.exists(path):
+                    path = os.path.join(out_dir, f"{base}_{idx}.jpg")
+                    idx += 1
+                with open(path, "wb") as f:
+                    f.write(jpg_out)
+                self.last_photo_path = path
+                saved_name = os.path.basename(path)
+                parts.append("Saved")
+            except OSError as exc:
+                parts.append(f"Save error: {exc}")
+        if want_clip and dib_out:
+            if copy_dib_to_clipboard(dib_out):
+                parts.append("Copied (Ctrl+V)")
+            else:
+                parts.append("Clipboard busy")
+        tag = " + ".join(parts) if parts else "Done"
+        self.last_photo_status = f"{saved_name + ' — ' if saved_name else ''}{tag} ✓"
+        self.last_photo_seq += 1
 
     def stop(self) -> None:
         self._stop_ev.set()
@@ -643,6 +876,14 @@ class CamReceiver:
                     if hdr is None:
                         break
                     sig, _seq, jpg_len = struct.unpack(">4sII", hdr)
+                    if sig == b"FSNP":
+                        if jpg_len == 0 or jpg_len > 32 * 1024 * 1024:
+                            break
+                        pjpg = self._recv_exact(sock, jpg_len)
+                        if pjpg is None:
+                            break
+                        self._handle_photo_snap(pjpg)
+                        continue
                     if sig != b"FCAM" or jpg_len == 0 or jpg_len > 8 * 1024 * 1024:
                         break
                     jpg = self._recv_exact(sock, jpg_len)
