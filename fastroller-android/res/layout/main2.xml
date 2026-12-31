@@ -114,12 +114,12 @@
         android:background="#99000000"
         android:visibility="gone" />
 
-    <!-- Slide-out left navigation drawer -->
+    <!-- Slide-out right navigation drawer (opens on same side as More button) -->
     <ScrollView
         android:id="@+id/navDrawer"
         android:layout_width="260dip"
         android:layout_height="fill_parent"
-        android:layout_gravity="left"
+        android:layout_gravity="right"
         android:background="#FF141418"
         android:fillViewport="true"
         android:visibility="gone" >

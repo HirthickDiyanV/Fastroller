@@ -567,10 +567,158 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	}
 
 	private boolean drawerOpen = false;
+	private static final String PREF_BAR_SLOTS = "bottom_bar_slots";
+	private static final String PREF_BAR_MRU = "bottom_bar_mru";
+	private final List<String> barSlots = new ArrayList<String>(); // always size 3 (after permanent connectTab)
+	private final List<String> barMru = new ArrayList<String>();   // index 0 = most recently used among barSlots
 	private final Map<String, View[]> bottomNavItems = new LinkedHashMap<String, View[]>(); // tag -> [bar, label]
 	private final Map<String, View[]> drawerNavItems = new LinkedHashMap<String, View[]>(); // tag -> [row, bar, label]
 	private View moreNavBarIndicator = null;
 	private TextView moreNavLabel = null;
+
+	private static String shortLabelForTag(String tag) {
+		if ("connectTab".equals(tag)) return "Connect";
+		if ("jsTab".equals(tag)) return "Pad";
+		if ("mouseTab".equals(tag)) return "Mouse";
+		if ("slideTab".equals(tag)) return "Slide";
+		if ("micTab".equals(tag)) return "Mic";
+		if ("camTab".equals(tag)) return "Cam";
+		if ("communityTab".equals(tag)) return "Hub";
+		return tag;
+	}
+
+	private static boolean isValidNavTag(String tag) {
+		return "jsTab".equals(tag) || "mouseTab".equals(tag) || "slideTab".equals(tag)
+				|| "micTab".equals(tag) || "camTab".equals(tag) || "communityTab".equals(tag);
+	}
+
+	private void loadBarState() {
+		barSlots.clear();
+		barMru.clear();
+		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+		String savedSlots = sp.getString(PREF_BAR_SLOTS, "jsTab,mouseTab,slideTab");
+		for (String s : savedSlots.split(",")) {
+			String t = s.trim();
+			if (isValidNavTag(t) && !barSlots.contains(t) && barSlots.size() < 3) barSlots.add(t);
+		}
+		for (String def : new String[] { "jsTab", "mouseTab", "slideTab" }) {
+			if (!barSlots.contains(def) && barSlots.size() < 3) barSlots.add(def);
+		}
+		String savedMru = sp.getString(PREF_BAR_MRU, "jsTab,mouseTab,slideTab");
+		for (String s : savedMru.split(",")) {
+			String t = s.trim();
+			if (barSlots.contains(t) && !barMru.contains(t)) barMru.add(t);
+		}
+		for (String t : barSlots) {
+			if (!barMru.contains(t)) barMru.add(t);
+		}
+	}
+
+	private void saveBarState() {
+		StringBuilder sb1 = new StringBuilder();
+		for (int i = 0; i < barSlots.size(); i++) {
+			if (i > 0) sb1.append(',');
+			sb1.append(barSlots.get(i));
+		}
+		StringBuilder sb2 = new StringBuilder();
+		for (int i = 0; i < barMru.size(); i++) {
+			if (i > 0) sb2.append(',');
+			sb2.append(barMru.get(i));
+		}
+		PreferenceManager.getDefaultSharedPreferences(this).edit()
+				.putString(PREF_BAR_SLOTS, sb1.toString())
+				.putString(PREF_BAR_MRU, sb2.toString())
+				.commit();
+	}
+
+	private void touchBarMru(String tag) {
+		if (!isValidNavTag(tag)) return;
+		boolean changed = false;
+		if (barSlots.contains(tag)) {
+			barMru.remove(tag);
+			barMru.add(0, tag);
+		} else if (barSlots.size() >= 3) {
+			// Replace the least-recently-used slot in place so other buttons never jump around!
+			String victim = barMru.size() > 0 ? barMru.get(barMru.size() - 1) : barSlots.get(barSlots.size() - 1);
+			int idx = barSlots.indexOf(victim);
+			if (idx < 0) idx = barSlots.size() - 1;
+			barSlots.set(idx, tag);
+			barMru.remove(victim);
+			barMru.add(0, tag);
+			changed = true;
+		}
+		saveBarState();
+		if (changed) rebuildBottomBar();
+	}
+
+	private void rebuildBottomBar() {
+		float d = getResources().getDisplayMetrics().density;
+		int barBg = AppTheme.card(appliedWhiteTheme);
+		int muted = AppTheme.textMuted(appliedWhiteTheme);
+		android.widget.LinearLayout bar = (android.widget.LinearLayout) findViewById(R.id.bottomNavBar);
+		if (bar == null) return;
+		bar.setBackgroundColor(barBg);
+		bar.removeAllViews();
+		bottomNavItems.clear();
+
+		List<String> shown = new ArrayList<String>();
+		shown.add("connectTab"); // Always permanent!
+		shown.addAll(barSlots);
+
+		for (final String tag : shown) {
+			android.widget.LinearLayout item = new android.widget.LinearLayout(this);
+			item.setOrientation(android.widget.LinearLayout.VERTICAL);
+			item.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+			View ind = new View(this);
+			ind.setBackgroundColor(barBg);
+			item.addView(ind, new android.widget.LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.MATCH_PARENT, Math.round(3 * d)));
+			TextView tv = new TextView(this);
+			tv.setText(shortLabelForTag(tag));
+			tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+			tv.setTextColor(muted);
+			tv.setGravity(android.view.Gravity.CENTER);
+			tv.setSingleLine(true);
+			item.addView(tv, new android.widget.LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+			item.setOnClickListener(new OnClickListener() {
+				@Override
+				public void onClick(View v) {
+					closeDrawer();
+					if (tabHost != null) tabHost.setCurrentTabByTag(tag);
+				}
+			});
+			bar.addView(item, new android.widget.LinearLayout.LayoutParams(
+					0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+			bottomNavItems.put(tag, new View[] { ind, tv });
+		}
+
+		// 5th item: More / Hamburger right-drawer toggle
+		android.widget.LinearLayout moreItem = new android.widget.LinearLayout(this);
+		moreItem.setOrientation(android.widget.LinearLayout.VERTICAL);
+		moreItem.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+		moreNavBarIndicator = new View(this);
+		moreNavBarIndicator.setBackgroundColor(barBg);
+		moreItem.addView(moreNavBarIndicator, new android.widget.LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, Math.round(3 * d)));
+		moreNavLabel = new TextView(this);
+		moreNavLabel.setText("\u2630 More");
+		moreNavLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+		moreNavLabel.setTextColor(muted);
+		moreNavLabel.setGravity(android.view.Gravity.CENTER);
+		moreNavLabel.setSingleLine(true);
+		moreItem.addView(moreNavLabel, new android.widget.LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+		moreItem.setOnClickListener(new OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				if (drawerOpen) closeDrawer();
+				else openDrawer();
+			}
+		});
+		bar.addView(moreItem, new android.widget.LinearLayout.LayoutParams(
+				0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+	}
 
 	private void setupBottomBarAndDrawer() {
 		float d = getResources().getDisplayMetrics().density;
@@ -580,75 +728,12 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		int fg = AppTheme.text(appliedWhiteTheme);
 		int muted = AppTheme.textMuted(appliedWhiteTheme);
 
+		loadBarState();
+
 		View divider = findViewById(R.id.bottomNavDivider);
 		if (divider != null) divider.setBackgroundColor(divCol);
 
-		android.widget.LinearLayout bar = (android.widget.LinearLayout) findViewById(R.id.bottomNavBar);
-		if (bar != null) {
-			bar.setBackgroundColor(barBg);
-			bar.removeAllViews();
-			bottomNavItems.clear();
-			String[][] top4 = new String[][] {
-				{ "connectTab", "Connect" },
-				{ "jsTab", "Pad" },
-				{ "mouseTab", "Mouse" },
-				{ "slideTab", "Slide" },
-			};
-			for (final String[] entry : top4) {
-				final String tag = entry[0];
-				android.widget.LinearLayout item = new android.widget.LinearLayout(this);
-				item.setOrientation(android.widget.LinearLayout.VERTICAL);
-				item.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-				View ind = new View(this);
-				ind.setBackgroundColor(barBg);
-				item.addView(ind, new android.widget.LinearLayout.LayoutParams(
-						ViewGroup.LayoutParams.MATCH_PARENT, Math.round(3 * d)));
-				TextView tv = new TextView(this);
-				tv.setText(entry[1]);
-				tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
-				tv.setTextColor(muted);
-				tv.setGravity(android.view.Gravity.CENTER);
-				tv.setSingleLine(true);
-				item.addView(tv, new android.widget.LinearLayout.LayoutParams(
-						ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-				item.setOnClickListener(new OnClickListener() {
-					@Override
-					public void onClick(View v) {
-						closeDrawer();
-						if (tabHost != null) tabHost.setCurrentTabByTag(tag);
-					}
-				});
-				bar.addView(item, new android.widget.LinearLayout.LayoutParams(
-						0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-				bottomNavItems.put(tag, new View[] { ind, tv });
-			}
-
-			// 5th item: More / Hamburger drawer toggle
-			android.widget.LinearLayout moreItem = new android.widget.LinearLayout(this);
-			moreItem.setOrientation(android.widget.LinearLayout.VERTICAL);
-			moreItem.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-			moreNavBarIndicator = new View(this);
-			moreNavBarIndicator.setBackgroundColor(barBg);
-			moreItem.addView(moreNavBarIndicator, new android.widget.LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.MATCH_PARENT, Math.round(3 * d)));
-			moreNavLabel = new TextView(this);
-			moreNavLabel.setText("\u2630 More");
-			moreNavLabel.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
-			moreNavLabel.setTextColor(muted);
-			moreNavLabel.setGravity(android.view.Gravity.CENTER);
-			moreNavLabel.setSingleLine(true);
-			moreItem.addView(moreNavLabel, new android.widget.LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-			moreItem.setOnClickListener(new OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					if (drawerOpen) closeDrawer();
-					else openDrawer();
-				}
-			});
-			bar.addView(moreItem, new android.widget.LinearLayout.LayoutParams(
-					0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-		}
+		rebuildBottomBar();
 
 		// Backdrop tap closes drawer
 		View backdrop = findViewById(R.id.drawerBackdrop);
@@ -661,7 +746,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			});
 		}
 
-		// Populate grouped vertical slide-out drawer (mirrors PC left sidebar!)
+		// Populate grouped vertical right slide-out drawer (mirrors PC left sidebar!)
 		View drawerScroll = findViewById(R.id.navDrawer);
 		if (drawerScroll != null) drawerScroll.setBackgroundColor(drawerBg);
 		android.widget.LinearLayout dc = (android.widget.LinearLayout) findViewById(R.id.navDrawerContent);
@@ -687,8 +772,19 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			dc.addView(hdr, new android.widget.LinearLayout.LayoutParams(
 					ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+			// Standalone global Connection row (separate from PLAY!)
+			addDrawerRow(dc, "connectTab", "Connection (USB / Wi-Fi)", d, fg, Math.round(6 * d));
+			View sep = new View(this);
+			sep.setBackgroundColor(divCol);
+			android.widget.LinearLayout.LayoutParams sepLp = new android.widget.LinearLayout.LayoutParams(
+					ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(1 * d)));
+			sepLp.leftMargin = Math.round(16 * d);
+			sepLp.rightMargin = Math.round(16 * d);
+			sepLp.topMargin = Math.round(6 * d);
+			sepLp.bottomMargin = Math.round(2 * d);
+			dc.addView(sep, sepLp);
+
 			addDrawerSection(dc, "PLAY", new String[][] {
-				{ "connectTab", "Connect (USB / Wi-Fi)" },
 				{ "jsTab", "Gamepad / Wheel" },
 				{ "mouseTab", "Mouse / Trackpad" },
 				{ "communityTab", "Community Hub" },
@@ -716,7 +812,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			settingsRow.setText("Settings & Themes");
 			settingsRow.setTextColor(fg);
 			settingsRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-			settingsRow.setPadding(Math.round(22 * d), Math.round(12 * d), Math.round(18 * d), Math.round(12 * d));
+			settingsRow.setPadding(Math.round(18 * d), Math.round(12 * d), Math.round(18 * d), Math.round(12 * d));
 			settingsRow.setOnClickListener(new OnClickListener() {
 				@Override
 				public void onClick(View v) {
@@ -729,44 +825,52 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 
+	private void addDrawerRow(android.widget.LinearLayout dc, final String tag, String label, float d, int fg, int topMargin) {
+		android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+		row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+		row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+		TextView tv = new TextView(this);
+		tv.setText(label);
+		tv.setTextColor(fg);
+		tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+		tv.setPadding(Math.round(18 * d), Math.round(11 * d), Math.round(14 * d), Math.round(11 * d));
+		row.addView(tv, new android.widget.LinearLayout.LayoutParams(
+				0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+		View ind = new View(this);
+		row.addView(ind, new android.widget.LinearLayout.LayoutParams(
+				Math.round(4 * d), Math.round(44 * d)));
+		row.setOnClickListener(new OnClickListener() {
+			@Override
+			public void onClick(View v) {
+				closeDrawer();
+				if (tabHost != null) tabHost.setCurrentTabByTag(tag);
+			}
+		});
+		android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+		lp.topMargin = topMargin;
+		dc.addView(row, lp);
+		drawerNavItems.put(tag, new View[] { row, ind, tv });
+	}
+
 	private void addDrawerSection(android.widget.LinearLayout dc, String title, String[][] items, float d, int muted, int fg) {
 		TextView sec = new TextView(this);
 		sec.setText(title);
 		sec.setTextColor(muted);
 		sec.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
 		sec.setTypeface(null, android.graphics.Typeface.BOLD);
-		sec.setPadding(Math.round(18 * d), Math.round(16 * d), Math.round(18 * d), Math.round(6 * d));
+		sec.setPadding(Math.round(18 * d), Math.round(14 * d), Math.round(18 * d), Math.round(6 * d));
 		dc.addView(sec);
 
 		for (final String[] entry : items) {
-			final String tag = entry[0];
-			android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-			row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-			row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-			View ind = new View(this);
-			row.addView(ind, new android.widget.LinearLayout.LayoutParams(
-					Math.round(4 * d), Math.round(44 * d)));
-			TextView tv = new TextView(this);
-			tv.setText(entry[1]);
-			tv.setTextColor(fg);
-			tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-			tv.setPadding(Math.round(14 * d), Math.round(11 * d), Math.round(16 * d), Math.round(11 * d));
-			row.addView(tv, new android.widget.LinearLayout.LayoutParams(
-					0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-			row.setOnClickListener(new OnClickListener() {
-				@Override
-				public void onClick(View v) {
-					closeDrawer();
-					if (tabHost != null) tabHost.setCurrentTabByTag(tag);
-				}
-			});
-			dc.addView(row, new android.widget.LinearLayout.LayoutParams(
-					ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-			drawerNavItems.put(tag, new View[] { row, ind, tv });
+			addDrawerRow(dc, entry[0], entry[1], d, fg, 0);
 		}
 	}
 
 	private void updateBottomAndDrawerSelection(String activeTag) {
+		if (!barSlots.isEmpty()) {
+			touchBarMru(activeTag);
+		}
 		int acc = AppTheme.accent(appliedWhiteTheme);
 		int onAcc = AppTheme.onAccent(appliedWhiteTheme);
 		int barBg = AppTheme.card(appliedWhiteTheme);
@@ -815,7 +919,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			float w = drawer.getWidth() > 0 ? drawer.getWidth() : Math.round(260 * getResources().getDisplayMetrics().density);
 			if (Build.VERSION.SDK_INT >= 12) {
 				drawer.animate().setListener(null).cancel();
-				drawer.setTranslationX(-w);
+				drawer.setTranslationX(w);
 				drawer.animate().translationX(0f).setDuration(200L)
 						.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f)).start();
 			}
@@ -843,7 +947,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			if (Build.VERSION.SDK_INT >= 12) {
 				drawer.animate().setListener(null).cancel();
 				float w = drawer.getWidth() > 0 ? drawer.getWidth() : Math.round(260 * getResources().getDisplayMetrics().density);
-				drawer.animate().translationX(-w).setDuration(170L).setListener(new android.animation.AnimatorListenerAdapter() {
+				drawer.animate().translationX(w).setDuration(170L).setListener(new android.animation.AnimatorListenerAdapter() {
 					@Override public void onAnimationEnd(android.animation.Animator animation) {
 						if (!drawerOpen) drawer.setVisibility(View.GONE);
 					}
@@ -863,9 +967,31 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		super.onBackPressed();
 	}
 
+	private int barPosOfTag(String tag) {
+		if ("connectTab".equals(tag)) return 0;
+		int idx = barSlots.indexOf(tag);
+		return idx >= 0 ? (idx + 1) : -1;
+	}
+
+	private int tabIndexForBarPos(int pos) {
+		String tag = pos == 0 ? "connectTab" : (pos >= 1 && pos <= barSlots.size() ? barSlots.get(pos - 1) : null);
+		if ("connectTab".equals(tag)) return 0;
+		if ("jsTab".equals(tag)) return 1;
+		if ("mouseTab".equals(tag)) return 2;
+		if ("slideTab".equals(tag)) return 3;
+		if ("micTab".equals(tag)) return 4;
+		if ("camTab".equals(tag)) return 5;
+		if ("communityTab".equals(tag)) return 6;
+		return -1;
+	}
+
 	@Override
 	public boolean dispatchTouchEvent(MotionEvent ev) {
-		if (tabHost == null || drawerOpen || tabHost.getCurrentTab() > 3) {
+		if (tabHost == null || drawerOpen) {
+			return super.dispatchTouchEvent(ev);
+		}
+		int barPos = barPosOfTag(tabHost.getCurrentTabTag());
+		if (barPos < 0) {
 			return super.dispatchTouchEvent(ev);
 		}
 		int action = ev.getActionMasked();
@@ -908,9 +1034,8 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			if (swipeDragging) {
 				swipeLastDx = dx;
 				View curV = tabHost.getCurrentView();
-				int cur = tabHost.getCurrentTab();
-				int count = 4; // Swipe across the top 4 bottom-bar tabs (Connect | Pad | Mouse | Slide)
-				boolean atEdge = (dx > 0 && cur == 0) || (dx < 0 && cur >= count - 1);
+				int count = 1 + barSlots.size(); // Live bottom-bar tabs (Connect + 3 MRU)
+				boolean atEdge = (dx > 0 && barPos == 0) || (dx < 0 && barPos >= count - 1);
 				if (curV != null && Build.VERSION.SDK_INT >= 12) {
 					float offX = atEdge ? dx * 0.22f : dx;
 					curV.setTranslationX(offX);
@@ -923,8 +1048,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			}
 		} else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && swipeTracking) {
 			swipeTracking = false;
-			int cur = tabHost.getCurrentTab();
-			int count = 4; // Swipe across the top 4 bottom-bar tabs (Connect | Pad | Mouse | Slide)
+			int count = 1 + barSlots.size(); // Live bottom-bar tabs (Connect + 3 MRU)
 			if (swipeDragging) {
 				swipeDragging = false;
 				View curV = tabHost.getCurrentView();
@@ -932,12 +1056,14 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 						? tabHost.getTabContentView().getWidth()
 						: getResources().getDisplayMetrics().widthPixels;
 				float thresh = w * 0.16f;
-				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeMinFlingDistPx)) && cur < count - 1;
-				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeMinFlingDistPx)) && cur > 0;
+				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeMinFlingDistPx)) && barPos < count - 1;
+				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeMinFlingDistPx)) && barPos > 0;
 				if (goNext) {
-					switchTabWithPush(cur + 1, swipeLastDx);
+					int tgt = tabIndexForBarPos(barPos + 1);
+					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx);
 				} else if (goPrev) {
-					switchTabWithPush(cur - 1, swipeLastDx);
+					int tgt = tabIndexForBarPos(barPos - 1);
+					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx);
 				} else if (curV != null && Build.VERSION.SDK_INT >= 12) {
 					// Smooth elastic snap back if swipe wasn't far enough
 					curV.animate()
@@ -957,14 +1083,15 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				return true;
 			} else if (action == MotionEvent.ACTION_UP && Math.abs(lastFlingVelX) >= swipeMinVelPx && Math.abs(lastFlingDx) >= swipeMinFlingDistPx) {
 				// Fast short flick that finished before drag slop triggered!
-				boolean goNext = lastFlingVelX < -swipeMinVelPx && lastFlingDx < 0 && cur < count - 1;
-				boolean goPrev = lastFlingVelX > swipeMinVelPx && lastFlingDx > 0 && cur > 0;
+				boolean goNext = lastFlingVelX < -swipeMinVelPx && lastFlingDx < 0 && barPos < count - 1;
+				boolean goPrev = lastFlingVelX > swipeMinVelPx && lastFlingDx > 0 && barPos > 0;
 				if (goNext || goPrev) {
 					MotionEvent cancel = MotionEvent.obtain(ev);
 					cancel.setAction(MotionEvent.ACTION_CANCEL);
 					super.dispatchTouchEvent(cancel);
 					cancel.recycle();
-					switchTabWithPush(goNext ? cur + 1 : cur - 1, 0f);
+					int tgt = tabIndexForBarPos(goNext ? barPos + 1 : barPos - 1);
+					if (tgt >= 0) switchTabWithPush(tgt, 0f);
 					return true;
 				}
 			}

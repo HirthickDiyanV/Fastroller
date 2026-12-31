@@ -1672,6 +1672,7 @@ class FastrollerGUI(tk.Tk):
         self._active_page: tk.Frame = tab_connection
         self._sidebar_rows: Dict[tk.Frame, Tuple[tk.Frame, tk.Frame, tk.Label]] = {}
         self._sidebar_headers: List[tk.Label] = []
+        self._sidebar_dividers: List[tk.Frame] = []
 
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
@@ -1698,9 +1699,45 @@ class FastrollerGUI(tk.Tk):
         )
         self._qr_server.start()
 
+        # Top standalone global Connection item (separate from PLAY)
+        conn_row = tk.Frame(self._sidebar, bg=PANEL, cursor="hand2", height=38)
+        conn_row.pack(fill="x", padx=6, pady=(12, 6))
+        conn_row.pack_propagate(False)
+        conn_bar = tk.Frame(conn_row, bg=PANEL, width=3)
+        conn_bar.pack(side="left", fill="y", pady=6)
+        conn_lbl = tk.Label(conn_row, text="Connection", bg=PANEL, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=10, cursor="hand2")
+        conn_lbl.pack(side="left", fill="both", expand=True)
+        self._sidebar_rows[tab_connection] = (conn_row, conn_bar, conn_lbl)
+
+        def _bind_row(p: tk.Frame, r: tk.Frame, b: tk.Frame, l: tk.Label) -> None:
+            def _click(_e=None) -> None:
+                self._select_page(p)
+
+            def _enter(_e=None) -> None:
+                if self._active_page is not p:
+                    r.config(bg=CARD)
+                    l.config(bg=CARD, fg=FG)
+                    b.config(bg=CARD)
+
+            def _leave(_e=None) -> None:
+                if self._active_page is not p:
+                    r.config(bg=PANEL)
+                    l.config(bg=PANEL, fg=MUTED)
+                    b.config(bg=PANEL)
+
+            for w in (r, b, l):
+                w.bind("<Button-1>", _click)
+                w.bind("<Enter>", _enter)
+                w.bind("<Leave>", _leave)
+
+        _bind_row(tab_connection, conn_row, conn_bar, conn_lbl)
+
+        sep = tk.Frame(self._sidebar, bg=BORDER, height=1)
+        sep.pack(fill="x", padx=12, pady=(2, 4))
+        self._sidebar_dividers.append(sep)
+
         nav_groups = [
             ("PLAY", [
-                ("Connection", tab_connection),
                 ("Controller", tab_ctrl),
                 ("Layout Maker", tab_layout),
                 ("Community", tab_community),
@@ -1721,7 +1758,7 @@ class FastrollerGUI(tk.Tk):
                 self._sidebar, text=group_title, bg=PANEL, fg=MUTED,
                 font=("Segoe UI", 8, "bold"), anchor="w", padx=14,
             )
-            glbl.pack(fill="x", pady=(14 if gi == 0 else 12, 4))
+            glbl.pack(fill="x", pady=(8 if gi == 0 else 12, 4))
             self._sidebar_headers.append(glbl)
             for label_txt, page in items:
                 row = tk.Frame(self._sidebar, bg=PANEL, cursor="hand2", height=36)
@@ -1732,28 +1769,6 @@ class FastrollerGUI(tk.Tk):
                 lbl = tk.Label(row, text=label_txt, bg=PANEL, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=10, cursor="hand2")
                 lbl.pack(side="left", fill="both", expand=True)
                 self._sidebar_rows[page] = (row, bar, lbl)
-
-                def _bind_row(p: tk.Frame, r: tk.Frame, b: tk.Frame, l: tk.Label) -> None:
-                    def _click(_e=None) -> None:
-                        self._select_page(p)
-
-                    def _enter(_e=None) -> None:
-                        if self._active_page is not p:
-                            r.config(bg=CARD)
-                            l.config(bg=CARD, fg=FG)
-                            b.config(bg=CARD)
-
-                    def _leave(_e=None) -> None:
-                        if self._active_page is not p:
-                            r.config(bg=PANEL)
-                            l.config(bg=PANEL, fg=MUTED)
-                            b.config(bg=PANEL)
-
-                    for w in (r, b, l):
-                        w.bind("<Button-1>", _click)
-                        w.bind("<Enter>", _enter)
-                        w.bind("<Leave>", _leave)
-
                 _bind_row(page, row, bar, lbl)
 
         self._build_connection_tab(tab_connection)
@@ -1774,6 +1789,8 @@ class FastrollerGUI(tk.Tk):
         on_acc = _THEME.get("on_accent", FG)
         for glbl in self._sidebar_headers:
             glbl.config(bg=PANEL, fg=MUTED)
+        for sep in getattr(self, "_sidebar_dividers", []):
+            sep.config(bg=BORDER)
         for page, (row, bar, lbl) in self._sidebar_rows.items():
             if page is self._active_page:
                 row.config(bg=ACCENT)

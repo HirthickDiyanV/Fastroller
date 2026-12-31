@@ -1472,3 +1472,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Preserves 100% of existing `TabActivity` child views, permission forwarders, and `EdgeToEdgeHelper` bar fixes.
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.0`** (`versionCode="299"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (UI navigation shell only — zero changes to `DPAD` input processing, threads, or network ports).
+
+---
+
+## v5.0.1 (2026-12-31) — Standalone Connection, Right-Side Drawer & Live MRU Bottom Bar
+
+- **Standalone `Connection` Item (PC & Android):**
+  - Moved `Connection` out of `PLAY` to the very top of both the **PC left sidebar** and the **Android navigation drawer**, separated by a subtle divider line since connection is global across every mode.
+- **Right-Side Slide-Out Drawer (Android — `main2.xml`, `DroidPad.java`):**
+  - Anchored the drawer to the **right edge** (`layout_gravity="right"`) so it opens directly above the bottom-right **`☰ More`** button with a mirrored right-edge accent indicator.
+- **Smart Live MRU Bottom Bar (Android — `DroidPad.java`):**
+  - Slot 0 is **permanently `Connect`**; slot 4 is **`☰ More`**.
+  - Slots 1–3 automatically show your **3 most recently used pages** (persisted in `SharedPreferences`). Opening a page not currently on the bar (e.g. `Cam`, `Mic`, `Hub`) swaps out the **least recently used** slot **in place** so the other buttons never shuffle around.
+  - Horizontal PowerPoint-push swipe automatically follows the **live bottom bar order**.
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.1`** (`versionCode="300"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (navigation UI only).
