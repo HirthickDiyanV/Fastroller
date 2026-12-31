@@ -1452,3 +1452,23 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - **Fast flicks** accelerate smoothly up to `4.5×` and glide longer (`exp(-dt * 5.2)` decay) so flying through long pages/PDFs feels effortless.
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to `4.9.5` (`versionCode="298"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (pure math inside the existing mouse packet loop; zero extra threads or wire bytes).
+
+---
+
+## v5.0.0 (2026-12-31) — Modern Navigation Redesign (PC Left Sidebar + Android Bottom Bar & Slide-Out Drawer)
+
+- **PC — Permanent Left Vertical Sidebar (`fastroller_gui.py`):**
+  - Replaced the crowded top bookmark tab bar with a sleek **186 px permanent vertical left sidebar** grouped into clean sections:
+    - **PLAY:** `Connection`, `Controller`, `Layout Maker`, `Community`
+    - **PRESENT:** `Slideshow`
+    - **MEDIA:** `Microphone`, `Webcam`
+    - **MORE:** `Help & Guides`
+  - Features active left accent indicator bar, hover highlights, full theme switching across all 6 themes, and zero-flicker `tkraise()` page switching (frees vertical space on 1080p screens!).
+  - Ready for upcoming `Keyboard`, `PC Files`, `PC Speaker`, and `Stylus Board` pages without ever crowding a tab bar.
+- **Android — Bottom Bar (Top 4 + `☰ More`) & Slide-Out Left Drawer (`main2.xml`, `DroidPad.java`):**
+  - Hid the crowded 7-tab top `TabWidget` and added a thumb-friendly **`56 dp` Bottom Navigation Bar**: **`Connect | Pad | Mouse | Slide | ☰ More`**.
+  - Added a smooth animated **Slide-Out Left Drawer** (`260 dp` wide) with dimmed backdrop tap-to-close, Android Back button support, version header, and grouped sections (`PLAY`, `PRESENT`, `MEDIA`, `APP` — matching PC's exact mental model).
+  - Horizontal PowerPoint-push swipe seamlessly switches across the Top 4 bottom-bar pages; `☰ More` lights up whenever a drawer page (`Microphone`, `Webcam`, `Community Hub`) is active.
+  - Preserves 100% of existing `TabActivity` child views, permission forwarders, and `EdgeToEdgeHelper` bar fixes.
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.0`** (`versionCode="299"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (UI navigation shell only — zero changes to `DPAD` input processing, threads, or network ports).

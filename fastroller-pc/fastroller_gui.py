@@ -1497,6 +1497,8 @@ class FastrollerGUI(tk.Tk):
             self.btn_check_upd._hover_base = PANEL  # type: ignore[attr-defined]
         if hasattr(self, "lbl_version"):
             self.lbl_version.config(bg=BG, fg=MUTED)
+        if hasattr(self, "_sidebar_refresh"):
+            self._sidebar_refresh()
         self._update_player_bar()
         if hasattr(self, "_lm_tool_btns") and self._lm_tool_btns:
             self._lm_refresh_tool_buttons()
@@ -1621,22 +1623,56 @@ class FastrollerGUI(tk.Tk):
         add_tip(self.theme_combo, "Switch Fastroller PC color theme instantly (saved automatically). Same 6 themes are available on Android Settings → Theme!")
         tk.Label(top, text="Theme:", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="right", padx=(0, 4))
 
-        self.notebook = ttk.Notebook(self)
-        self.notebook.pack(fill="both", expand=True, padx=14, pady=(0, 12))
+        # Permanent vertical left sidebar + stacked content host (modern nav rail)
+        body_shell = tk.Frame(self, bg=BG)
+        body_shell.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
-        tab_connection = tk.Frame(self.notebook, bg=BG)
-        tab_ctrl = tk.Frame(self.notebook, bg=BG)
-        tab_slide = tk.Frame(self.notebook, bg=BG)
-        tab_mic = tk.Frame(self.notebook, bg=BG)
-        tab_cam = tk.Frame(self.notebook, bg=BG)
-        tab_layout = tk.Frame(self.notebook, bg=BG)
-        tab_community = tk.Frame(self.notebook, bg=BG)
-        tab_help = tk.Frame(self.notebook, bg=BG)
+        self._sidebar = tk.Frame(body_shell, bg=PANEL, width=186, highlightbackground=BORDER, highlightthickness=1)
+        self._sidebar.pack(side="left", fill="y", padx=(0, 10))
+        self._sidebar.pack_propagate(False)
+
+        self._content_host = tk.Frame(body_shell, bg=BG)
+        self._content_host.pack(side="left", fill="both", expand=True)
+        self._content_host.grid_rowconfigure(0, weight=1)
+        self._content_host.grid_columnconfigure(0, weight=1)
+
+        class _SidebarNotebookShim:
+            def __init__(self, app_ref: "FastrollerGUI") -> None:
+                self._app = app_ref
+
+            def select(self) -> str:
+                return str(self._app._active_page)
+
+            def nametowidget(self, name: object) -> tk.Widget:
+                for p in self._app._nav_pages:
+                    if str(p) == str(name):
+                        return p
+                return self._app._active_page
+
+        self.notebook = _SidebarNotebookShim(self)  # type: ignore[assignment]
+
+        tab_connection = tk.Frame(self._content_host, bg=BG)
+        tab_ctrl = tk.Frame(self._content_host, bg=BG)
+        tab_slide = tk.Frame(self._content_host, bg=BG)
+        tab_mic = tk.Frame(self._content_host, bg=BG)
+        tab_cam = tk.Frame(self._content_host, bg=BG)
+        tab_layout = tk.Frame(self._content_host, bg=BG)
+        tab_community = tk.Frame(self._content_host, bg=BG)
+        tab_help = tk.Frame(self._content_host, bg=BG)
         self._tab_connection = tab_connection
         self._tab_slide = tab_slide
         self._tab_cam = tab_cam
         self._tab_layout = tab_layout
         self._tab_community = tab_community
+        self._nav_pages: List[tk.Frame] = [
+            tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help
+        ]
+        for p in self._nav_pages:
+            p.grid(row=0, column=0, sticky="nsew")
+        self._active_page: tk.Frame = tab_connection
+        self._sidebar_rows: Dict[tk.Frame, Tuple[tk.Frame, tk.Frame, tk.Label]] = {}
+        self._sidebar_headers: List[tk.Label] = []
+
         self._community_loaded_once = False
         self._community = cc.CommunityClient()
         self._mic_rx = fmic.MicReceiver()
@@ -1661,14 +1697,64 @@ class FastrollerGUI(tk.Tk):
             on_paired=lambda ip_addr, slot_id: self._qr_queue.put((ip_addr, slot_id)),
         )
         self._qr_server.start()
-        self.notebook.add(tab_connection, text="  Connection  ")
-        self.notebook.add(tab_ctrl, text="  Controller  ")
-        self.notebook.add(tab_slide, text="  Slideshow  ")
-        self.notebook.add(tab_mic, text="  Mic  ")
-        self.notebook.add(tab_cam, text="  Webcam  ")
-        self.notebook.add(tab_layout, text="  Custom Layout Maker  ")
-        self.notebook.add(tab_community, text="  Community Layouts  ")
-        self.notebook.add(tab_help, text="  Help & Guides  ")
+
+        nav_groups = [
+            ("PLAY", [
+                ("Connection", tab_connection),
+                ("Controller", tab_ctrl),
+                ("Layout Maker", tab_layout),
+                ("Community", tab_community),
+            ]),
+            ("PRESENT", [
+                ("Slideshow", tab_slide),
+            ]),
+            ("MEDIA", [
+                ("Microphone", tab_mic),
+                ("Webcam", tab_cam),
+            ]),
+            ("MORE", [
+                ("Help & Guides", tab_help),
+            ]),
+        ]
+        for gi, (group_title, items) in enumerate(nav_groups):
+            glbl = tk.Label(
+                self._sidebar, text=group_title, bg=PANEL, fg=MUTED,
+                font=("Segoe UI", 8, "bold"), anchor="w", padx=14,
+            )
+            glbl.pack(fill="x", pady=(14 if gi == 0 else 12, 4))
+            self._sidebar_headers.append(glbl)
+            for label_txt, page in items:
+                row = tk.Frame(self._sidebar, bg=PANEL, cursor="hand2", height=36)
+                row.pack(fill="x", padx=6, pady=1)
+                row.pack_propagate(False)
+                bar = tk.Frame(row, bg=PANEL, width=3)
+                bar.pack(side="left", fill="y", pady=6)
+                lbl = tk.Label(row, text=label_txt, bg=PANEL, fg=MUTED, font=("Segoe UI", 10), anchor="w", padx=10, cursor="hand2")
+                lbl.pack(side="left", fill="both", expand=True)
+                self._sidebar_rows[page] = (row, bar, lbl)
+
+                def _bind_row(p: tk.Frame, r: tk.Frame, b: tk.Frame, l: tk.Label) -> None:
+                    def _click(_e=None) -> None:
+                        self._select_page(p)
+
+                    def _enter(_e=None) -> None:
+                        if self._active_page is not p:
+                            r.config(bg=CARD)
+                            l.config(bg=CARD, fg=FG)
+                            b.config(bg=CARD)
+
+                    def _leave(_e=None) -> None:
+                        if self._active_page is not p:
+                            r.config(bg=PANEL)
+                            l.config(bg=PANEL, fg=MUTED)
+                            b.config(bg=PANEL)
+
+                    for w in (r, b, l):
+                        w.bind("<Button-1>", _click)
+                        w.bind("<Enter>", _enter)
+                        w.bind("<Leave>", _leave)
+
+                _bind_row(page, row, bar, lbl)
 
         self._build_connection_tab(tab_connection)
         self._build_controller_tab(tab_ctrl)
@@ -1678,8 +1764,31 @@ class FastrollerGUI(tk.Tk):
         self._build_layout_tab(tab_layout)
         self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
-        self.notebook.bind("<<NotebookTabChanged>>", self._on_notebook_tab_changed)
+        self._select_page(tab_connection)
         self.after(4000, self._lm_live_sync_tick)
+
+    def _sidebar_refresh(self) -> None:
+        if not hasattr(self, "_sidebar"):
+            return
+        self._sidebar.config(bg=PANEL, highlightbackground=BORDER)
+        on_acc = _THEME.get("on_accent", FG)
+        for glbl in self._sidebar_headers:
+            glbl.config(bg=PANEL, fg=MUTED)
+        for page, (row, bar, lbl) in self._sidebar_rows.items():
+            if page is self._active_page:
+                row.config(bg=ACCENT)
+                bar.config(bg=on_acc)
+                lbl.config(bg=ACCENT, fg=on_acc, font=("Segoe UI", 10, "bold"))
+            else:
+                row.config(bg=PANEL)
+                bar.config(bg=PANEL)
+                lbl.config(bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
+
+    def _select_page(self, page: tk.Frame) -> None:
+        self._active_page = page
+        page.tkraise()
+        self._sidebar_refresh()
+        self._on_notebook_tab_changed()
 
     @staticmethod
     def _bind_autohide_scrollbar(canvas: tk.Canvas, sb: ttk.Scrollbar) -> None:

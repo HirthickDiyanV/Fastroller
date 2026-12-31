@@ -1,84 +1,135 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mainRootFrame"
     android:layout_width="fill_parent"
-    android:layout_height="fill_parent"
-    android:orientation="vertical" >
+    android:layout_height="fill_parent" >
 
-    <TabHost
-        android:id="@android:id/tabhost"
+    <!-- Main vertical content column -->
+    <LinearLayout
         android:layout_width="fill_parent"
-        android:layout_height="0dip"
-        android:layout_weight="1" >
+        android:layout_height="fill_parent"
+        android:orientation="vertical" >
+
+        <TabHost
+            android:id="@android:id/tabhost"
+            android:layout_width="fill_parent"
+            android:layout_height="0dip"
+            android:layout_weight="1" >
+
+            <LinearLayout
+                android:layout_width="fill_parent"
+                android:layout_height="fill_parent"
+                android:orientation="vertical" >
+
+                <!-- Hidden TabWidget: navigation now lives in the clean Bottom Bar + Slide-Out Drawer -->
+                <TabWidget
+                    android:id="@android:id/tabs"
+                    android:layout_width="fill_parent"
+                    android:layout_height="0dip"
+                    android:visibility="gone" >
+                </TabWidget>
+
+                <FrameLayout
+                    android:id="@android:id/tabcontent"
+                    android:layout_width="fill_parent"
+                    android:layout_height="fill_parent" >
+
+                    <LinearLayout
+                        android:id="@+id/jsTab"
+                        android:layout_width="fill_parent"
+                        android:layout_height="fill_parent"
+                        android:orientation="vertical">
+
+                        <ListView
+                            android:id="@+id/jsList"
+                            android:layout_width="fill_parent"
+                            android:layout_height="0dip"
+                            android:layout_weight="1" >
+                        </ListView>
+
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/mouseTab"
+                        android:baselineAligned="false"
+                        android:layout_width="fill_parent"
+                        android:layout_height="fill_parent" >
+
+                        <ListView
+                            android:id="@+id/mouseList"
+                            android:layout_width="0dip"
+                            android:layout_height="fill_parent"
+                            android:layout_weight="1" >
+                        </ListView>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/slideTab"
+                        android:baselineAligned="false"
+                        android:layout_width="fill_parent"
+                        android:layout_height="fill_parent" >
+
+                        <ListView
+                            android:id="@+id/slideList"
+                            android:layout_width="0dip"
+                            android:layout_height="fill_parent"
+                            android:layout_weight="1" >
+                        </ListView>
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+        </TabHost>
+
+        <Button
+            android:id="@+id/openLayoutMakerBtn"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:text="+ Custom Layout Maker"
+            android:background="#FF1A1A1A"
+            android:textColor="#FFFFFFFF"
+            android:padding="12dip" />
+
+        <!-- Top 4 + More Drawer Bottom Navigation Bar -->
+        <LinearLayout
+            android:id="@+id/bottomNavDivider"
+            android:layout_width="fill_parent"
+            android:layout_height="1dip"
+            android:background="#FF2A2A30"
+            android:orientation="horizontal" />
 
         <LinearLayout
+            android:id="@+id/bottomNavBar"
             android:layout_width="fill_parent"
-            android:layout_height="fill_parent"
-            android:orientation="vertical" >
-
-            <TabWidget
-                android:id="@android:id/tabs"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content" >
-            </TabWidget>
-
-            <FrameLayout
-                android:id="@android:id/tabcontent"
-                android:layout_width="fill_parent"
-                android:layout_height="fill_parent" >
-
-                <LinearLayout
-                    android:id="@+id/jsTab"
-                    android:layout_width="fill_parent"
-                    android:layout_height="fill_parent"
-                    android:orientation="vertical">
-
-                    <ListView
-                        android:id="@+id/jsList"
-                        android:layout_width="fill_parent"
-                        android:layout_height="0dip"
-                        android:layout_weight="1" >
-                    </ListView>
-
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/mouseTab"
-                    android:baselineAligned="false"
-                    android:layout_width="fill_parent"
-                    android:layout_height="fill_parent" >
-
-                    <ListView
-                        android:id="@+id/mouseList"
-                        android:layout_width="0dip"
-                        android:layout_height="fill_parent"
-                        android:layout_weight="1" >
-                    </ListView>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/slideTab"
-                    android:baselineAligned="false"
-                    android:layout_width="fill_parent"
-                    android:layout_height="fill_parent" >
-                    
-                    <ListView
-                        android:id="@+id/slideList"
-                        android:layout_width="0dip"
-                        android:layout_height="fill_parent"
-                        android:layout_weight="1" >
-                    </ListView>
-                </LinearLayout>
-            </FrameLayout>
+            android:layout_height="56dip"
+            android:background="#FF17171A"
+            android:orientation="horizontal" >
         </LinearLayout>
-    </TabHost>
+    </LinearLayout>
 
-    <Button
-        android:id="@+id/openLayoutMakerBtn"
+    <!-- Dimmed backdrop when drawer is open -->
+    <View
+        android:id="@+id/drawerBackdrop"
         android:layout_width="fill_parent"
-        android:layout_height="wrap_content"
-        android:text="+ Custom Layout Maker (Gyro / Buttons)"
-        android:background="#FF1A1A1A"
-        android:textColor="#FFFFFFFF"
-        android:padding="12dip" />
+        android:layout_height="fill_parent"
+        android:background="#99000000"
+        android:visibility="gone" />
 
-</LinearLayout>
+    <!-- Slide-out left navigation drawer -->
+    <ScrollView
+        android:id="@+id/navDrawer"
+        android:layout_width="260dip"
+        android:layout_height="fill_parent"
+        android:layout_gravity="left"
+        android:background="#FF141418"
+        android:fillViewport="true"
+        android:visibility="gone" >
+
+        <LinearLayout
+            android:id="@+id/navDrawerContent"
+            android:layout_width="fill_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="24dip" />
+    </ScrollView>
+
+</FrameLayout>
