@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_all
 
 pc = SPECPATH + '/'
-datas = [(pc + '../fastroller-android/assets/remote.js', '.'), (pc + 'websockets-LICENSE.txt', '.'), (pc + 'fastroller.ico', '.')]
+datas = [(pc + 'fastroller.ico', '.')]
 binaries = []
 hiddenimports = ['vgamepad', 'vgamepad.win.vigem_client']
 tmp_ret = collect_all('vgamepad')

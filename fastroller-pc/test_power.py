@@ -1,4 +1,4 @@
-"""Run with python -m unittest test_remote in fastroller-pc. Never calls Windows power APIs."""
+"""Run with python -m unittest test_power in fastroller-pc. Never calls Windows power APIs."""
 import hmac
 import secrets
 import threading
@@ -6,12 +6,12 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from fastroller_remote import Remote
+from fastroller_power import PowerControls
 
 
 class PowerTests(unittest.TestCase):
     def setUp(self):
-        r = self.remote = Remote.__new__(Remote)
+        r = self.remote = PowerControls.__new__(PowerControls)
         r.app = Mock()
         r.app.after.side_effect = lambda _, fn, *args: fn(*args)
         r.key = secrets.token_hex(16)
@@ -20,11 +20,9 @@ class PowerTests(unittest.TestCase):
         r.trusted = r.enabled = True
         r.seen = {}
         r.timer = None
-        r.permissions = {"power"}
         r.power_status = Mock()
-        r.connected = False
-        self.timer = patch("fastroller_remote.threading.Timer").start()
-        self.execute = patch("fastroller_remote.execute", return_value=True).start()
+        self.timer = patch("fastroller_power.threading.Timer").start()
+        self.execute = patch("fastroller_power.execute", return_value=True).start()
         self.addCleanup(patch.stopall)
 
     def signed(self, action, offset=0):
@@ -38,7 +36,7 @@ class PowerTests(unittest.TestCase):
                      self.signed("restart").replace("restart","shutdown"),
                      self.signed("invalid"), "bad"]:
             r.local_power(data)
-        r.permissions.clear()
+        r.enabled = False
         r.local_power(self.signed("shutdown"))
         self.timer.assert_not_called()
         self.execute.assert_not_called()

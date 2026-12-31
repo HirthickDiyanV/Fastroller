@@ -1221,11 +1221,12 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	private void handleConnectIntent(Intent intent) {
 		if (intent == null) return;
 		Uri uri = intent.getData();
-		if (uri != null && "fastroller".equals(uri.getScheme()) && "remote".equals(uri.getHost())) {
+		if (uri != null && "fastroller".equals(uri.getScheme()) && "power".equals(uri.getHost())) {
 			intent.setData(null);
 			tabHost.setCurrentTabByTag("connectTab");
 			android.app.Activity child = getLocalActivityManager().getActivity("connectTab");
-			if(child instanceof ConnectActivity)((ConnectActivity)child).remote.scan(uri);
+			if (child instanceof ConnectActivity && ((ConnectActivity) child).powerControls != null)
+				((ConnectActivity) child).powerControls.scan(uri);
 			return;
 		}
 		if (uri == null || !"fastroller".equals(uri.getScheme()) || !"connect".equals(uri.getHost())) return;

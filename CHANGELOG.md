@@ -59,6 +59,18 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2e. Release v5.2.1 (2026-12-31) — Local PC power controls
+
+- The Android power icon still opens the local PC power menu. Pair over USB or the same Wi-Fi using PC power controls in the Windows Connection tab.
+- The WebRTC beta has moved to the [remote-connect development branch](https://github.com/HirthickDiyanV/Fastroller/tree/remote-connect).
+- Android 5.2.1 uses versionCode 311. Update both apps for the current pairing links.
+
+[PC power setup guide](https://github.com/HirthickDiyanV/Fastroller/blob/fastroller-v5.2.1/fastroller-pc/POWER.md)
+
+- `Fastroller-Setup.exe`: `22,483,597` bytes, SHA-256 `DA92B711EF460A22FD788B24F3D34DA13C15B83CB09D9DED417AC4E21A4CAAFF`
+- `Fastroller.apk`: `1,050,277` bytes, SHA-256 `9EFE3420105F9E1C1AB558AFB062875CD0E1107978C563D1D15E49BBCF902456`
+- `Fastroller.exe`: `15,919,910` bytes, SHA-256 `8DCCA7160652A98893C16D7D5B16A2A53691AF633F49FFD77341DCD97CF9D891`
+
 ## 2d. Release v5.2.0 (2026-12-31) — PC power controls and Remote Connect (beta)
 
 - Tap the power icon beside the phone Wi-Fi address for lock, sleep, hibernate, restart, shutdown, a shutdown timer, cancellation or local Wake-on-LAN.

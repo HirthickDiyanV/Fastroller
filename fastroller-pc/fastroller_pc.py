@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "5.2.0"
+APP_VERSION = "5.2.1"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -1987,7 +1987,7 @@ def run_session(
         else:
             sock.sendall(b"<BINARY>\n")
 
-    cfg.active_transport = "REMOTE" if getattr(args, "remote", False) else "UDP" if udp_sock is not None else ("TCP (USB)" if is_usb else "TCP")
+    cfg.active_transport = "UDP" if udp_sock is not None else ("TCP (USB)" if is_usb else "TCP")
     cfg.jitter_ms = 0.0
     if notice and supports_warn:
         try:

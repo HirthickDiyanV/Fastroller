@@ -45,7 +45,7 @@ public class ConnectActivity extends Activity {
 	private TextView lblIp;
 	private TextView lblIpHint;
 	private String currentIp = "";
-	RemoteConnect remote;
+	PcPowerControls powerControls;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -78,11 +78,9 @@ public class ConnectActivity extends Activity {
 		LinearLayout heading = new LinearLayout(this);
 		heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
 		heading.addView(makeTitle("Your Phone Wi-Fi IP", fg), new LinearLayout.LayoutParams(0,-2,1));
-		LinearLayout remoteCard = makeCard(cardBg,pad,gap);
-		remoteCard.addView(makeTitle("Remote Connect (Beta)",fg));
-		remote = new RemoteConnect(this,remoteCard,fg,muted,accent);
+		powerControls = new PcPowerControls(this);
 		int iconSize=Math.round(48*d);
-		heading.addView(remote.powerIcon(accent),iconSize,iconSize);
+		heading.addView(powerControls.powerIcon(accent),iconSize,iconSize);
 		ipCard.addView(heading);
 
 		lblIp = new TextView(this);
@@ -135,7 +133,6 @@ public class ConnectActivity extends Activity {
 		ipBtns.addView(btnRefresh, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 		ipCard.addView(ipBtns);
 		root.addView(ipCard);
-		root.addView(remoteCard);
 
 		// Card 2: USB Debugging (Lowest Latency)
 		LinearLayout usbCard = makeCard(cardBg, pad, gap);
@@ -188,7 +185,7 @@ public class ConnectActivity extends Activity {
 		refreshIp();
 	}
 
-	@Override protected void onDestroy(){ if(remote!=null)remote.stop(); super.onDestroy(); }
+	@Override protected void onDestroy(){ if (powerControls != null) powerControls.stop(); super.onDestroy(); }
 
 	private void refreshIp() {
 		String ip = findLanIpv4();

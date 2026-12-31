@@ -38,7 +38,7 @@ import fastroller_cam as fcam
 import fastroller_mic as fmic
 import fastroller_pc as fp
 import fastroller_qr as fqr
-from fastroller_remote import Remote
+from fastroller_power import PowerControls
 
 APP_VERSION = fp.APP_VERSION
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
@@ -1383,7 +1383,7 @@ class FastrollerGUI(tk.Tk):
         self._set_theme_globals(saved_theme)
         self.var_theme_label = tk.StringVar(value=THEMES[saved_theme]["label"])
         self._configure_styles()
-        self.remote = Remote(self)
+        self.power_controls = PowerControls(self)
         self._build_ui()
         self._install_hover_polish(self)
         self._ui_ready = True
@@ -1725,7 +1725,7 @@ class FastrollerGUI(tk.Tk):
             ),
             on_paired=lambda ip_addr, slot_id: self._qr_queue.put((ip_addr, slot_id)),
         )
-        self._qr_server.power = self.remote.local_power
+        self._qr_server.power = self.power_controls.local_power
         self._qr_server.start()
 
         # Top standalone global Connection item (separate from PLAY)
@@ -2014,7 +2014,8 @@ class FastrollerGUI(tk.Tk):
         add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
         rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_wifi.pack(side="left")
-        tk.Button(conn_card, textvariable=self.remote.label, command=self.remote.show, bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
+        tk.Button(conn_card, textvariable=self.power_controls.label, command=self.power_controls.show,
+                  bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
 
         usb_row = tk.Frame(conn_card, bg=PANEL)
@@ -3165,9 +3166,6 @@ class FastrollerGUI(tk.Tk):
             mode = "wifi"
         wifi_ip = sl.live_cfg.phone_wifi_ip or sl.ip
         target_serial = None if sl.serial in ("", "auto") else sl.serial
-        tunnel = self._remote_port(sl.slot_id, 3145)
-        if tunnel:
-            return "remote", "127.0.0.1", tunnel, None
         local_mic_port = fmic.MIC_REMOTE_PORT + (sl.slot_id - 1)
         return mode, wifi_ip, local_mic_port, target_serial
 
@@ -3184,13 +3182,7 @@ class FastrollerGUI(tk.Tk):
                 self.btn_cam_mic_mute.config(state="disabled", text="Mute")
         else:
             self._apply_mic_device()
-            # Pin the selected transport for a remote mic session. Never silently fall back.
-            mic_target = self._get_mic_target()
-            if self.remote.connected and self.active_slot_id == self.remote.slot and mic_target[0] != "remote":
-                messagebox.showinfo("Remote Connect", "Enable microphone access on both devices first.")
-                return
-            self._remote_mic_port = mic_target[2] if mic_target[0] == "remote" else None
-            self._mic_rx.start(self.adb_path, (lambda: mic_target) if self._remote_mic_port else self._get_mic_target)
+            self._mic_rx.start(self.adb_path, self._get_mic_target)
             self.btn_mic_toggle.config(text="Stop Mic", bg=RED, fg=FG)
             self.btn_mic_mute.config(state="normal", text="Mute")
             if hasattr(self, "btn_mic_inline"):
@@ -3415,21 +3407,14 @@ class FastrollerGUI(tk.Tk):
             self.btn_cam_torch.config(text="Torch: OFF", bg=CARD, fg=FG)
         else:
             host, adb_path, serial = self._get_cam_target()
-            self._remote_cam_port = self._remote_port(self.active_slot_id, 3147)
-            if self.remote.connected and self.remote.slot == self.active_slot_id and not self._remote_cam_port:
-                messagebox.showinfo("Remote Connect", "Enable camera access on both devices first.")
-                return
-            if not host and not self._remote_cam_port:
+            if not host:
                 messagebox.showwarning("Webcam", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
                 return
             w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))
             self._cam_rx.mirror = bool(self.var_cam_mirror.get())
             self._cam_rx.want_preview = True
             self._cam_pv_seq = -1
-            tunnel = self._remote_cam_port
-            if tunnel:
-                host, adb_path, serial = "127.0.0.1", "", ""
-            self._cam_rx.start(host, port=tunnel or 3147, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
+            self._cam_rx.start(host, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
             self.btn_cam_toggle.config(text="Stop Webcam", bg=RED, fg=FG)
             self._cam_start_poll()
 
@@ -3518,9 +3503,6 @@ class FastrollerGUI(tk.Tk):
             messagebox.showwarning("Snap Photo", "Enable at least one option: 'Copy photo to Clipboard' or 'Save photo to folder'.")
             return
         if not self._cam_rx.running:
-            if self.remote.connected and self.remote.slot == self.active_slot_id:
-                messagebox.showinfo("Remote Connect", "Start the remote webcam before taking a photo.")
-                return
             host, adb_path, serial = self._get_cam_target()
             if not host:
                 messagebox.showwarning("Camera & Photo", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
@@ -4495,23 +4477,6 @@ class FastrollerGUI(tk.Tk):
 
         threading.Thread(target=_bg, daemon=True).start()
 
-    def _remote_colors(self):
-        return BG, FG, PANEL, MUTED, ACCENT
-
-    def _remote_closed(self, ports):
-        if 3145 in ports and getattr(self, "_remote_mic_port", None) == ports[3145] and self._mic_rx.is_running():
-            self._toggle_mic()
-        if 3147 in ports and getattr(self, "_remote_cam_port", None) == ports[3147] and self._cam_rx.running:
-            self._toggle_cam()
-
-    def _remote_ready(self, gen):
-        if self.remote.generation == gen and self.remote.connected and 3141 in self.remote.ports:
-            self._start_connection(self.remote.slot)
-
-    def _remote_port(self, sid, port):
-        r = self.remote
-        return r.ports.get(port) if r.connected and r.slot == sid else None
-
     def _start_connection(self, slot_id: Optional[int] = None) -> None:
         sid = self.active_slot_id if slot_id is None else slot_id
         sl = self.players[sid]
@@ -4523,10 +4488,7 @@ class FastrollerGUI(tk.Tk):
         local_port = int(sl.local_port)
         remote_port = int(sl.remote_port or 3141)
         mode = sl.conn_mode
-        tunnel = self._remote_port(sid, 3141)
-        if tunnel:
-            mode, remote_port = "wifi", tunnel
-        ip = "127.0.0.1" if tunnel else sl.ip.strip()
+        ip = sl.ip.strip()
         target_serial = None if sl.serial in ("", "auto") else sl.serial
         if mode == "wifi" and not ip:
             messagebox.showerror("Missing IP", f"Enter Player {sid}'s phone Wi-Fi IP address.")
@@ -4540,7 +4502,6 @@ class FastrollerGUI(tk.Tk):
 
         def worker() -> None:
             args = argparse.Namespace(
-                remote=bool(tunnel),
                 host=None if mode == "usb" else ip,
                 port=local_port,
                 adb=self.adb_path,
@@ -4633,8 +4594,6 @@ class FastrollerGUI(tk.Tk):
 
             try:
                 while not sl.stop_event.is_set():
-                    if tunnel and tunnel != self._remote_port(sid, 3141):
-                        break
                     use_wifi_now = (mode == "wifi") or on_wifi_fallback
                     if use_wifi_now:
                         fb_ip = ip if mode == "wifi" else (_get_fallback_ip() or "")
@@ -4771,7 +4730,7 @@ class FastrollerGUI(tk.Tk):
 
         sl.worker_thread = threading.Thread(target=worker, daemon=True)
         sl.worker_thread.start()
-        if not tunnel and hasattr(self, "var_mic_autostart") and self.var_mic_autostart.get() and hasattr(self, "_mic_rx") and not self._mic_rx.is_running():
+        if hasattr(self, "var_mic_autostart") and self.var_mic_autostart.get() and hasattr(self, "_mic_rx") and not self._mic_rx.is_running():
             self._toggle_mic()
         self._update_player_bar()
 
@@ -4873,9 +4832,7 @@ class FastrollerGUI(tk.Tk):
         self._update_player_bar()
         if st == "CONNECTED":
             tr = str(sl.live_cfg.active_transport or "")
-            if tr == "REMOTE":
-                pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · REMOTE", "#38bdf8"
-            elif tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
+            if tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
                 pill_txt = f"P{sl.slot_id}: CONNECTED · USB (ADB)"
                 pill_col = "#34d399"
             elif tr == "UDP":
@@ -6402,8 +6359,11 @@ class FastrollerGUI(tk.Tk):
             return
         self._force_exit()
 
+    def _power_colors(self):
+        return BG, FG, PANEL, MUTED, ACCENT
+
     def _force_exit(self) -> None:
-        self.remote.disable()
+        self.power_controls.disable()
         try:
             self._cam_rx.stop_snap_server()
         except Exception:
