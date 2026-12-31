@@ -1501,3 +1501,12 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - **Swipe RIGHT** anywhere on the open drawer smoothly slides it closed (`190 ms` accelerate ease-out + backdrop fade).
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.2`** (`versionCode="301"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (UI animations only).
+
+---
+
+## v5.0.3 (2026-12-31) — Stationary Tab When Pulling `☰ More` Drawer
+
+- **Android (`DroidPad.java`):**
+  - Swiping left on the rightmost bottom-bar tab now keeps the underlying tab **completely stationary** (`translationX = 0`) and drags **only** the `☰ More` right-side panel + dimmed backdrop directly under your finger (no more tab wiggle/bounce before the drawer opens).
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.3`** (`versionCode="302"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (UI touch gesture only).
