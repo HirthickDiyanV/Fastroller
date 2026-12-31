@@ -667,6 +667,8 @@ class CamReceiver:
         self.height: int = 0
         self.mirror: bool = True
         self.rotate_deg: int = 0
+        self.auto_rotate_deg: int = 0
+        self.phone_is_front: bool = True
         self.photo_save: bool = True
         self.photo_clip: bool = True
         self.photo_dir: str = default_photo_dir()
@@ -732,14 +734,15 @@ class CamReceiver:
             self.last_photo_thumb_png = None
             self.last_photo_seq += 1
             return
+        eff_rot = (self.auto_rotate_deg + self.rotate_deg) % 360
         jpg_out, dib_out = self._decoder.photo_to_jpeg_and_dib(
-            jpg, rotate_deg=self.rotate_deg, want_jpeg=want_save, want_dib=want_clip,
+            jpg, rotate_deg=eff_rot, want_jpeg=want_save, want_dib=want_clip,
         )
         # Generate crisp thumbnail for Snipping-Tool-style toast notification
         try:
             _w, _h, _rgba, thumb_png = self._decoder.decode_rgba_and_preview(
                 jpg, want_rgba=False, want_preview=True, preview_w=120, preview_h=78,
-                mirror=False, rotate_deg=self.rotate_deg,
+                mirror=bool(self.phone_is_front and self.mirror), rotate_deg=eff_rot,
             )
             self.last_photo_thumb_png = thumb_png
         except Exception:
@@ -907,6 +910,11 @@ class CamReceiver:
                     if hdr is None:
                         break
                     sig, _seq, jpg_len = struct.unpack(">4sII", hdr)
+                    if sig == b"FROT":
+                        self.auto_rotate_deg = int(_seq) % 360
+                        self.phone_is_front = bool(jpg_len)
+                        self._last_pv_ms = 0.0
+                        continue
                     if sig == b"FSNP":
                         if jpg_len == 0 or jpg_len > 32 * 1024 * 1024:
                             break
@@ -928,10 +936,13 @@ class CamReceiver:
                     want_uc = self._uc.is_consumer_active()
                     want_pv = self.want_preview and (now - self._last_pv_ms >= 0.066)
                     if want_uc or want_pv:
+                        # Always mirror front camera when mirror=True so user always faces themselves!
+                        eff_rot = (self.auto_rotate_deg + self.rotate_deg) % 360
+                        eff_mirror = bool(self.mirror) if self.phone_is_front else False
                         w, h, rgba, pv_png = self._decoder.decode_rgba_and_preview(
                             jpg, want_uc, want_pv,
-                            mirror=self.mirror,
-                            rotate_deg=self.rotate_deg,
+                            mirror=eff_mirror,
+                            rotate_deg=eff_rot,
                         )
                         if w > 0 and h > 0:
                             self.width, self.height = w, h

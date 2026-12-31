@@ -1543,3 +1543,19 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Pops up in the bottom-right corner above the taskbar with a **real clickable photo thumbnail**, status summary (`Saved` / `Copied (Ctrl+V)`), **`Open Folder`** button, **`✕`** close button, and 5.5 s auto-dismiss — works from any tab or even when minimized to tray.
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.1.1`** (`versionCode="304"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` on controller/steering latency.
+
+---
+
+## v5.1.2 (2026-12-31) — Zero-Black-Bar `TextureView`, Auto-Orientation (`FROT`) & `Camera & Photo` Naming
+
+- **Zero Black Bars & Always-Upright Phone Preview (`CamActivity.java`, `CamStreamer.java`):**
+  - Replaced letterboxed `SurfaceView` with a full-width edge-to-edge **`TextureView`** using a `CENTER_CROP` + real-world gravity rotation `Matrix`.
+  - **Zero side black bars** and **zero stretching** in portrait OR when rotated sideways.
+  - Rotates instantaneously with your wrist (no camera restart or black flash!) so you always see yourself upright and selfie-facing.
+- **Automatic PC Orientation & Selfie Mirror (`CamStreamer.java`, `fastroller_cam.py`):**
+  - Sends a lightweight 12-byte **`FROT`** packet whenever physical phone tilt or Front/Back camera changes (using the official Android `CameraInfo` rotation formula).
+  - PC automatically rotates live webcam video, preview, and snapped photos to stay **always upright**, and keeps the **front camera mirrored** (`mirror=True`) so you always face yourself on PC too.
+- **Naming Convention (`&` = both work together, `/` = alternatives):**
+  - Updated back to **`Camera & Photo`** consistently across PC sidebar, PC card header, Android right drawer, and Android Camera screen.
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.1.2`** (`versionCode="305"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` on controller/steering latency (`FROT` is a single 12-byte packet sent only when phone orientation or lens changes).

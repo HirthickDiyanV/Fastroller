@@ -1747,7 +1747,7 @@ class FastrollerGUI(tk.Tk):
             ]),
             ("MEDIA", [
                 ("Microphone", tab_mic),
-                ("Camera / Photo", tab_cam),
+                ("Camera & Photo", tab_cam),
             ]),
             ("MORE", [
                 ("Help & Guides", tab_help),
@@ -3101,7 +3101,7 @@ class FastrollerGUI(tk.Tk):
 
         hdr = tk.Frame(card, bg=PANEL)
         hdr.pack(fill="x", pady=(0, 6))
-        tk.Label(hdr, text="Camera / Photo (Webcam & Instant Snap)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        tk.Label(hdr, text="Camera & Photo (Webcam + Instant Snap)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
         self.lbl_cam_status = tk.Label(hdr, text="Camera off", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
         self.lbl_cam_status.pack(side="right")
 
@@ -3384,7 +3384,7 @@ class FastrollerGUI(tk.Tk):
         if not self._cam_rx.running:
             host, adb_path, serial = self._get_cam_target()
             if not host:
-                messagebox.showwarning("Camera / Photo", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
+                messagebox.showwarning("Camera & Photo", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
                 return
             self._cam_rx.request_snap_on_connect()
             w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))

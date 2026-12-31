@@ -799,7 +799,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 			addDrawerSection(dc, "MEDIA", new String[][] {
 				{ "micTab", "Microphone" },
-				{ "camTab", "Camera / Photo" },
+				{ "camTab", "Camera & Photo" },
 			}, d, muted, fg);
 
 			// App settings link

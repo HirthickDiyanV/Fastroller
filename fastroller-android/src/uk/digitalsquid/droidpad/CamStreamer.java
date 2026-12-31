@@ -27,6 +27,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Rect;
+import android.graphics.SurfaceTexture;
 import android.graphics.YuvImage;
 import android.hardware.Camera;
 import android.net.wifi.WifiManager;
@@ -68,6 +69,10 @@ public final class CamStreamer {
 	private volatile int fpsOut = 0;
 
 	private volatile SurfaceHolder previewHolder = null;
+	private volatile SurfaceTexture previewTexture = null;
+	private volatile int physDeg = 0; // 0=portrait, 90=top RIGHT, 180=upside down, 270=top LEFT
+	private volatile int lastSentRot = -1;
+	private volatile int lastSentFront = -1;
 	private Camera camera = null;
 	private int activeCameraId = -1;
 	private ServerSocket serverSocket = null;
@@ -118,6 +123,61 @@ public final class CamStreamer {
 					}
 				}
 			}
+		}
+	}
+
+	public void setPreviewTexture(SurfaceTexture tex) {
+		this.previewTexture = tex;
+		if (running && tex != null) {
+			synchronized (camLock) {
+				if (camera != null) {
+					try {
+						camera.stopPreview();
+						camera.setPreviewTexture(tex);
+						camera.startPreview();
+					} catch (Throwable t) {
+						Log.w(TAG, "Attach texture preview failed", t);
+					}
+				}
+			}
+		}
+	}
+
+	public void setPhysicalOrientation(int snappedDeg) {
+		int norm = ((snappedDeg % 360) + 360) % 360;
+		if (physDeg == norm) return;
+		physDeg = norm;
+		synchronized (frameCond) { frameCond.notifyAll(); }
+	}
+
+	/** Compute the exact CW rotation (0/90/180/270) PC needs so the raw sensor JPEG is always upright. */
+	private int computePcAutoRotation() {
+		try {
+			int cid = activeCameraId >= 0 ? activeCameraId : pickCameraId(useFront);
+			if (cid < 0) return 0;
+			Camera.CameraInfo info = new Camera.CameraInfo();
+			Camera.getCameraInfo(cid, info);
+			int orient = ((physDeg + 45) / 90) * 90;
+			if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+				return (info.orientation - orient + 360) % 360;
+			}
+			return (info.orientation + orient) % 360;
+		} catch (Throwable ignored) {
+			return 0;
+		}
+	}
+
+	/** Compute portrait-locked camera displayOrientation (keeps TextureView buffer upright in portrait hold). */
+	private int computePortraitDisplayDeg(int cid) {
+		try {
+			Camera.CameraInfo info = new Camera.CameraInfo();
+			Camera.getCameraInfo(cid, info);
+			if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+				return (360 - (info.orientation % 360)) % 360;
+			}
+			return info.orientation % 360;
+		} catch (Throwable ignored) {
+			return 90;
 		}
 	}
 
@@ -484,9 +544,14 @@ public final class CamStreamer {
 					p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO);
 				}
 				camera.setParameters(p);
-				try { camera.setDisplayOrientation(previewDisplayDeg); } catch (Throwable ignored) { }
+				int dispDeg = computePortraitDisplayDeg(cid);
+				previewDisplayDeg = dispDeg;
+				try { camera.setDisplayOrientation(dispDeg); } catch (Throwable ignored) { }
+				SurfaceTexture tex = previewTexture;
 				SurfaceHolder holder = previewHolder;
-				if (holder != null) {
+				if (tex != null && Build.VERSION.SDK_INT >= 11) {
+					try { camera.setPreviewTexture(tex); } catch (Throwable ignored) { }
+				} else if (holder != null) {
 					try { camera.setPreviewDisplay(holder); } catch (Throwable ignored) { }
 				}
 				applyTorchLocked();
@@ -678,7 +743,22 @@ public final class CamStreamer {
 
 			int lastSent = 0;
 			int lastSnapSent = 0;
+			lastSentRot = -1;
+			lastSentFront = -1;
 			while (running && activeClient == client) {
+				int curRot = computePcAutoRotation();
+				int curFront = useFront ? 1 : 0;
+				if (curRot != lastSentRot || curFront != lastSentFront) {
+					out.writeByte('F');
+					out.writeByte('R');
+					out.writeByte('O');
+					out.writeByte('T');
+					out.writeInt(curRot);
+					out.writeInt(curFront);
+					out.flush();
+					lastSentRot = curRot;
+					lastSentFront = curFront;
+				}
 				byte[] jpg = null;
 				byte[] snap = null;
 				int seq = 0;
