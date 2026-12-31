@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2c. Release v5.1.6 — Smoother PC window resizing (2026-12-31)
+
+- Only the visible page participates in window resizing. Switching pages preserves their controls and settings.
+- The window border tracks the drag while content keeps its previous size. The layout adjusts 90 ms after the last size change. A temporary blank margin can appear when enlarging the window.
+- In a scripted 40-step Windows test, resize processing averaged 3 ms per step versus 61 ms with the intermediate visible-page-only fix. This excludes the final layout pass.
+- Android moves to 5.1.6 (versionCode 309) for update compatibility. No changes to controller, mic or camera processing.
+
+- `Fastroller-Setup.exe`: `22,469,629` bytes, SHA-256 `26A90DE3489FEBBD012F454AD25358A54DFE0CDF6FC0173946A7F644EC2903C4`
+- `Fastroller.apk`: `1,046,181` bytes, SHA-256 `7E6CF028B0E872535A0AA46F8254AEE827D852E1705181CF725ECF46A4537CF3`
+- `Fastroller.exe`: `15,910,292` bytes, SHA-256 `CD33FAB89D2B8BBFDC52D650F418B810415735693CD20C5D5AA86763D6F8C870`
+
 ## 2b. Release v5.1.5 — Off-Tab Snap Without Webcam, PC Scrollbars & Smooth Window Resizing (2026-12-31)
 
 - **Snap without Webcam (and off-tab inside Fastroller!) (`CamStreamer.java`, `DroidPad.java`, `fastroller_cam.py`, `fastroller_gui.py`):**

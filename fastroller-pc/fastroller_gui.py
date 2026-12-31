@@ -1593,8 +1593,37 @@ class FastrollerGUI(tk.Tk):
         self.option_add("*TCombobox*Listbox.selectForeground", on_acc)
 
     def _build_ui(self) -> None:
+        # Keep the native window free to track the mouse. Reflow the widget
+        # tree once the size settles, skipping intermediate drag positions.
+        surface = tk.Frame(self, bg=BG)
+        pending = None
+        size = None
+
+        def fit_surface():
+            nonlocal pending
+            pending = None
+            surface.place(x=0, y=0, width=self.winfo_width(), height=self.winfo_height())
+
+        def on_resize(event):
+            nonlocal pending, size
+            new_size = (event.width, event.height)
+            if new_size == size or min(new_size) <= 1:
+                return
+            initial = size is None
+            size = new_size
+            if pending is not None:
+                self.after_cancel(pending)
+            if initial:
+                fit_surface()
+            else:
+                pending = self.after(90, fit_surface)
+
+        # A normal root binding also receives every child Configure event.
+        self.bindtags(("FastrollerWindow", *self.bindtags()))
+        self.bind_class("FastrollerWindow", "<Configure>", on_resize)
+
         # Top banner
-        top = tk.Frame(self, bg=BG, padx=16, pady=10)
+        top = tk.Frame(surface, bg=BG, padx=16, pady=10)
         top.pack(fill="x")
         self.lbl_brand = tk.Label(top, text="FASTROLLER", bg=BG, fg=FG, font=("Segoe UI", 16, "bold"))
         self.lbl_brand.pack(side="left")
@@ -1623,8 +1652,8 @@ class FastrollerGUI(tk.Tk):
         add_tip(self.theme_combo, "Switch Fastroller PC color theme instantly (saved automatically). Same 6 themes are available on Android Settings → Theme!")
         tk.Label(top, text="Theme:", bg=BG, fg=MUTED, font=("Segoe UI", 9)).pack(side="right", padx=(0, 4))
 
-        # Permanent vertical left sidebar + stacked content host (modern nav rail)
-        body_shell = tk.Frame(self, bg=BG)
+        # Permanent sidebar and a viewport sized independently of page requests.
+        body_shell = tk.Frame(surface, bg=BG)
         body_shell.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
         self._sidebar = tk.Frame(body_shell, bg=PANEL, width=186, highlightbackground=BORDER, highlightthickness=1)
@@ -1633,8 +1662,6 @@ class FastrollerGUI(tk.Tk):
 
         self._content_host = tk.Frame(body_shell, bg=BG)
         self._content_host.pack(side="left", fill="both", expand=True)
-        self._content_host.grid_rowconfigure(0, weight=1)
-        self._content_host.grid_columnconfigure(0, weight=1)
 
         class _SidebarNotebookShim:
             def __init__(self, app_ref: "FastrollerGUI") -> None:
@@ -1667,8 +1694,6 @@ class FastrollerGUI(tk.Tk):
         self._nav_pages: List[tk.Frame] = [
             tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help
         ]
-        for p in self._nav_pages:
-            p.grid(row=0, column=0, sticky="nsew")
         self._active_page: tk.Frame = tab_connection
         self._sidebar_rows: Dict[tk.Frame, Tuple[tk.Frame, tk.Frame, tk.Label]] = {}
         self._sidebar_headers: List[tk.Label] = []
@@ -1804,8 +1829,12 @@ class FastrollerGUI(tk.Tk):
                 lbl.config(bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
 
     def _select_page(self, page: tk.Frame) -> None:
+        # Raising stacked frames still makes Tk lay out every hidden page on drag.
+        # Unmap without destroying widgets so controls retain their state.
+        if self._active_page is not page:
+            self._active_page.place_forget()
         self._active_page = page
-        page.tkraise()
+        page.place(x=0, y=0, relwidth=1, relheight=1)
         self._sidebar_refresh()
         self._on_notebook_tab_changed()
 
