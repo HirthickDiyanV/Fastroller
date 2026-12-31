@@ -1526,3 +1526,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Renamed Android drawer entry `Webcam` → **`Camera & Photo`** (short bottom-bar MRU slot stays `Cam`).
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.1.0`** (`versionCode="303"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` on controller/steering latency (runs on dedicated camera port `3147` and camera thread; snapping a photo only pauses video preview for ~200 ms).
+
+---
+
+## v5.1.1 (2026-12-31) — OneDrive Pictures Fix, `Space` Snap, Auto-Connect & Snipping-Tool Toast
+
+- **Fixed Save Folder Resolution (`fastroller_cam.py`):**
+  - On Windows systems where **Pictures** is redirected (e.g. `OneDrive\Pictures`), `~/Pictures/Fastroller` pointed to an unmonitored local folder instead of the real Pictures library.
+  - Now resolves Windows' real Pictures folder via `SHGetFolderPathW(CSIDL_MYPICTURES)` (so photos appear right inside `Pictures\Fastroller` in File Explorer).
+- **Consistent `Camera / Photo` Naming (PC & Android):**
+  - PC sidebar, PC header, Android right drawer, and Android Camera title all now use **`Camera / Photo`** (bottom-bar MRU slot stays short `Cam`).
+- **`Space` Key Shortcut & Auto-Connect (`fastroller_gui.py`, `fastroller_cam.py`):**
+  - Pressing **`Space`** on the **Camera / Photo** tab snaps immediately (ignored while typing in text fields).
+  - Clicking **`Snap Photo (Space)`** while the webcam isn't running yet now **auto-connects port `3147` and snaps automatically** once connected.
+- **Snipping-Tool-Style Photo Notification Toast (`fastroller_gui.py`, `fastroller_cam.py`):**
+  - Pops up in the bottom-right corner above the taskbar with a **real clickable photo thumbnail**, status summary (`Saved` / `Copied (Ctrl+V)`), **`Open Folder`** button, **`✕`** close button, and 5.5 s auto-dismiss — works from any tab or even when minimized to tray.
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.1.1`** (`versionCode="304"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` on controller/steering latency.

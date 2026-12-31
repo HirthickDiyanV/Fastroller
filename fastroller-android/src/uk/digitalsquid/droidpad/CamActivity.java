@@ -99,7 +99,7 @@ public class CamActivity extends Activity {
 				LinearLayout.LayoutParams.FILL_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
 		TextView title = new TextView(this);
-		title.setText("Camera (Webcam & Photo)");
+		title.setText("Camera / Photo");
 		title.setTextColor(fg);
 		title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
 		title.setTypeface(null, Typeface.BOLD);

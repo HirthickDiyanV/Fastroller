@@ -85,6 +85,16 @@ _CLSID_JPEG = _GUID(
 
 
 def default_photo_dir() -> str:
+    """Resolve Windows' REAL Pictures folder (honors OneDrive/custom redirection) + \\Fastroller."""
+    if sys.platform == "win32":
+        try:
+            buf = ctypes.create_unicode_buffer(260)
+            # CSIDL_MYPICTURES = 0x0027
+            rc = ctypes.windll.shell32.SHGetFolderPathW(None, 0x0027, None, 0, buf)
+            if rc == 0 and buf.value:
+                return os.path.join(buf.value, "Fastroller")
+        except Exception:
+            pass
     return os.path.join(os.path.expanduser("~"), "Pictures", "Fastroller")
 
 
@@ -662,7 +672,9 @@ class CamReceiver:
         self.photo_dir: str = default_photo_dir()
         self.last_photo_status: str = ""
         self.last_photo_path: str = ""
+        self.last_photo_thumb_png: Optional[bytes] = None
         self.last_photo_seq: int = 0
+        self._pending_snap_on_connect: bool = False
         self.uc_active: bool = False
         self.want_preview: bool = True
         self._last_pv_ms: float = 0.0
@@ -708,18 +720,33 @@ class CamReceiver:
     def snap_photo(self) -> None:
         self.send_cmd("SNAP")
 
+    def request_snap_on_connect(self) -> None:
+        self._pending_snap_on_connect = True
+
     def _handle_photo_snap(self, jpg: bytes) -> None:
         want_save = bool(self.photo_save)
         want_clip = bool(self.photo_clip)
         if not want_save and not want_clip:
             self.last_photo_status = "Enable Save to Folder or Copy to Clipboard first!"
+            self.last_photo_path = ""
+            self.last_photo_thumb_png = None
             self.last_photo_seq += 1
             return
         jpg_out, dib_out = self._decoder.photo_to_jpeg_and_dib(
             jpg, rotate_deg=self.rotate_deg, want_jpeg=want_save, want_dib=want_clip,
         )
+        # Generate crisp thumbnail for Snipping-Tool-style toast notification
+        try:
+            _w, _h, _rgba, thumb_png = self._decoder.decode_rgba_and_preview(
+                jpg, want_rgba=False, want_preview=True, preview_w=120, preview_h=78,
+                mirror=False, rotate_deg=self.rotate_deg,
+            )
+            self.last_photo_thumb_png = thumb_png
+        except Exception:
+            self.last_photo_thumb_png = None
         parts = []
         saved_name = ""
+        self.last_photo_path = ""
         if want_save and jpg_out:
             try:
                 out_dir = (self.photo_dir or default_photo_dir()).strip()
@@ -868,6 +895,10 @@ class CamReceiver:
                 # Push initial resolution & camera choice
                 self.set_camera(front)
                 self.set_resolution(resolution[0], resolution[1])
+                if self._pending_snap_on_connect:
+                    self._pending_snap_on_connect = False
+                    time.sleep(0.25)
+                    self.send_cmd("SNAP")
                 self.status_text = "Waiting for camera frames..."
                 f_count = 0
                 f_t0 = time.perf_counter()

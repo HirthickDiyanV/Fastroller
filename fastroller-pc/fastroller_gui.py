@@ -1747,7 +1747,7 @@ class FastrollerGUI(tk.Tk):
             ]),
             ("MEDIA", [
                 ("Microphone", tab_mic),
-                ("Camera", tab_cam),
+                ("Camera / Photo", tab_cam),
             ]),
             ("MORE", [
                 ("Help & Guides", tab_help),
@@ -1780,6 +1780,7 @@ class FastrollerGUI(tk.Tk):
         self._build_community_tab(tab_community)
         self._build_help_tab(tab_help)
         self._select_page(tab_connection)
+        self.bind_all("<space>", self._on_global_space_key)
         self.after(4000, self._lm_live_sync_tick)
 
     def _sidebar_refresh(self) -> None:
@@ -3100,7 +3101,7 @@ class FastrollerGUI(tk.Tk):
 
         hdr = tk.Frame(card, bg=PANEL)
         hdr.pack(fill="x", pady=(0, 6))
-        tk.Label(hdr, text="Phone Camera (Webcam & Photo Snap)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
+        tk.Label(hdr, text="Camera / Photo (Webcam & Instant Snap)", bg=PANEL, fg=FG, font=("Segoe UI", 13, "bold")).pack(side="left")
         self.lbl_cam_status = tk.Label(hdr, text="Camera off", bg=PANEL, fg=MUTED, font=("Consolas", 10, "bold"))
         self.lbl_cam_status.pack(side="right")
 
@@ -3141,7 +3142,7 @@ class FastrollerGUI(tk.Tk):
         row_start.pack(fill="x", pady=(0, 10))
         self.btn_cam_toggle = tk.Button(row_start, text="Start Webcam", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._toggle_cam)
         self.btn_cam_toggle.pack(side="left", padx=(0, 6))
-        self.btn_cam_snap = tk.Button(row_start, text="Snap Photo", bg=GREEN, fg="#0a0a0a", relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._cam_snap_photo)
+        self.btn_cam_snap = tk.Button(row_start, text="Snap Photo (Space)", bg=GREEN, fg="#0a0a0a", relief="flat", font=("Segoe UI", 10, "bold"), padx=14, pady=7, cursor="hand2", command=self._cam_snap_photo)
         self.btn_cam_snap.pack(side="left", padx=(0, 6))
         self.btn_cam_mic_toggle = tk.Button(row_start, text="Start Mic", bg=ACCENT, fg=_THEME["on_accent"], relief="flat", font=("Segoe UI", 10, "bold"), padx=12, pady=7, cursor="hand2", command=self._toggle_mic)
         self.btn_cam_mic_toggle.pack(side="left", padx=(0, 6))
@@ -3199,8 +3200,12 @@ class FastrollerGUI(tk.Tk):
 
         self.var_cam_photo_clip = tk.BooleanVar(value=bool(self._saved.get("cam_photo_clip", True)))
         self.var_cam_photo_save = tk.BooleanVar(value=bool(self._saved.get("cam_photo_save", True)))
-        self.var_cam_photo_dir = tk.StringVar(value=str(self._saved.get("cam_photo_dir", fcam.default_photo_dir())))
-        self._cam_photo_seq = -1
+        saved_pdir = str(self._saved.get("cam_photo_dir", "") or "").strip()
+        self.var_cam_photo_dir = tk.StringVar(value=saved_pdir if saved_pdir else fcam.default_photo_dir())
+        self._cam_photo_seq = 0
+        self._cam_toast_win: Optional[tk.Toplevel] = None
+        self._cam_toast_job: Optional[str] = None
+        self._cam_toast_photo: Optional[tk.PhotoImage] = None
         self._cam_sync_photo_opts()
 
         opts_r = tk.Frame(snap_card, bg=PANEL)
@@ -3363,16 +3368,110 @@ class FastrollerGUI(tk.Tk):
         except Exception as exc:
             messagebox.showwarning("Open Folder", str(exc))
 
+    def _on_global_space_key(self, ev: tk.Event) -> None:
+        if getattr(self, "_active_page", None) is not getattr(self, "_tab_cam", None):
+            return
+        w = ev.widget
+        if isinstance(w, (tk.Entry, tk.Text, ttk.Combobox)):
+            return
+        self._cam_snap_photo()
+
     def _cam_snap_photo(self) -> None:
         self._cam_sync_photo_opts()
         if not self.var_cam_photo_clip.get() and not self.var_cam_photo_save.get():
             messagebox.showwarning("Snap Photo", "Enable at least one option: 'Copy photo to Clipboard' or 'Save photo to folder'.")
             return
         if not self._cam_rx.running:
-            messagebox.showinfo("Snap Photo", "Open the Cam tab on your phone, tap Start Webcam, then click Start Webcam on PC first.")
+            host, adb_path, serial = self._get_cam_target()
+            if not host:
+                messagebox.showwarning("Camera / Photo", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
+                return
+            self._cam_rx.request_snap_on_connect()
+            w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))
+            self._cam_rx.mirror = bool(self.var_cam_mirror.get())
+            self._cam_rx.want_preview = True
+            self._cam_pv_seq = -1
+            self._cam_rx.start(host, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
+            self.btn_cam_toggle.config(text="Stop Webcam", bg=RED, fg=FG)
+            self.lbl_cam_photo_status.config(text="Connecting & snapping photo...", fg=AMBER)
+            self._cam_start_poll()
             return
         self.lbl_cam_photo_status.config(text="Snapping photo...", fg=AMBER)
         self._cam_rx.snap_photo()
+
+    def _dismiss_photo_toast(self) -> None:
+        if self._cam_toast_job is not None:
+            try:
+                self.after_cancel(self._cam_toast_job)
+            except Exception:
+                pass
+            self._cam_toast_job = None
+        if self._cam_toast_win is not None:
+            try:
+                self._cam_toast_win.destroy()
+            except Exception:
+                pass
+            self._cam_toast_win = None
+        self._cam_toast_photo = None
+
+    def _show_photo_toast(self, status_text: str, photo_path: str, thumb_png: Optional[bytes]) -> None:
+        self._dismiss_photo_toast()
+        try:
+            tw, th = 356, 108
+            win = tk.Toplevel(self)
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            win.configure(bg=BORDER)
+            sx = self.winfo_screenwidth()
+            sy = self.winfo_screenheight()
+            win.geometry(f"{tw}x{th}+{max(8, sx - tw - 16)}+{max(8, sy - th - 58)}")
+
+            inner = tk.Frame(win, bg=PANEL, padx=10, pady=10)
+            inner.pack(fill="both", expand=True, padx=1, pady=1)
+
+            # Accent strip on left (Snipping-Tool feel)
+            strip = tk.Frame(inner, bg=GREEN, width=4)
+            strip.pack(side="left", fill="y", padx=(0, 8))
+
+            # Thumbnail preview (click opens photo!)
+            pv_box = tk.Frame(inner, bg=BG, width=116, height=74)
+            pv_box.pack(side="left", padx=(0, 10))
+            pv_box.pack_propagate(False)
+            pv_lbl = tk.Label(pv_box, bg=BG, fg=MUTED, text="Photo", cursor="hand2")
+            pv_lbl.pack(fill="both", expand=True)
+            if thumb_png:
+                try:
+                    b64 = base64.b64encode(thumb_png)
+                    pimg = tk.PhotoImage(data=b64, format="png")
+                    self._cam_toast_photo = pimg
+                    pv_lbl.config(image=pimg, text="")
+                except Exception:
+                    pass
+            if photo_path and os.path.isfile(photo_path):
+                pv_lbl.bind("<Button-1>", lambda _e, p=photo_path: os.startfile(p))
+
+            meta = tk.Frame(inner, bg=PANEL)
+            meta.pack(side="left", fill="both", expand=True)
+            hdr = tk.Frame(meta, bg=PANEL)
+            hdr.pack(fill="x")
+            tk.Label(hdr, text="Photo Snapped!", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(side="left")
+            tk.Button(hdr, text="✕", bg=PANEL, fg=MUTED, relief="flat", font=("Segoe UI", 9, "bold"), padx=4, pady=0, cursor="hand2", command=self._dismiss_photo_toast).pack(side="right")
+
+            short_st = status_text.replace(" — ", "\n")
+            tk.Label(meta, text=short_st, bg=PANEL, fg=MUTED, font=("Segoe UI", 8), justify="left", anchor="w", wraplength=185).pack(fill="x", pady=(2, 4))
+
+            if photo_path and os.path.isfile(photo_path):
+                btn_open = tk.Button(
+                    meta, text="Open Folder", bg=CARD, fg=FG, relief="flat",
+                    font=("Segoe UI", 8, "bold"), padx=8, pady=2, cursor="hand2",
+                    command=lambda p=os.path.dirname(photo_path): (os.startfile(p), self._dismiss_photo_toast()),
+                )
+                btn_open.pack(anchor="w")
+
+            self._cam_toast_win = win
+            self._cam_toast_job = self.after(5500, self._dismiss_photo_toast)
+        except Exception:
+            pass
 
     def _cam_start_poll(self) -> None:
         if self._cam_poll_job is None:
@@ -3401,11 +3500,6 @@ class FastrollerGUI(tk.Tk):
                     self.lbl_cam_preview.config(image=photo, text="")
                 except Exception:
                     pass
-        if hasattr(self, "lbl_cam_photo_status") and self._cam_rx.last_photo_seq != getattr(self, "_cam_photo_seq", -1):
-            self._cam_photo_seq = self._cam_rx.last_photo_seq
-            if self._cam_rx.last_photo_status:
-                pcol = AMBER if "error" in self._cam_rx.last_photo_status.lower() or "enable" in self._cam_rx.last_photo_status.lower() else "#34d399"
-                self.lbl_cam_photo_status.config(text=self._cam_rx.last_photo_status, fg=pcol)
         self._cam_poll_job = self.after(70, self._cam_poll_tick)
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:
@@ -4639,6 +4733,14 @@ class FastrollerGUI(tk.Tk):
             col_vu = "#ef4444" if lv > 0.85 else ("#f59e0b" if lv > 0.65 else "#34d399")
             self.mic_vu_canvas.coords(self._mic_vu_rect, 0, 0, int(w * lv), 18)
             self.mic_vu_canvas.itemconfig(self._mic_vu_rect, fill=col_vu)
+        if hasattr(self, "_cam_rx") and self._cam_rx.last_photo_seq != getattr(self, "_cam_photo_seq", 0):
+            self._cam_photo_seq = self._cam_rx.last_photo_seq
+            st_p = self._cam_rx.last_photo_status
+            if st_p:
+                if hasattr(self, "lbl_cam_photo_status"):
+                    pcol = AMBER if "error" in st_p.lower() or "enable" in st_p.lower() else "#34d399"
+                    self.lbl_cam_photo_status.config(text=st_p, fg=pcol)
+                self._show_photo_toast(st_p, self._cam_rx.last_photo_path, self._cam_rx.last_photo_thumb_png)
         if hasattr(self, "lbl_tp_badge"):
             self.lbl_tp_badge.config(text=tp_txt, fg="#d4d4d8" if tp_txt != "TP: --" else MUTED)
         if hasattr(self, "lbl_net_badge"):
