@@ -59,6 +59,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2f. Release v5.3.0 (2026-12-31) — PC Speaker and iOS preview
+
+- Stream the default Windows playback device to Android, iPhone or iPad. Open Connection → PC Speaker, start Wi-Fi sharing, scan the QR on your phone and tap Play PC audio. Keep the player open.
+- Android adds native playback in Connect and an authorized USB option. The speaker runs independently on port 3150. Sharing uses unencrypted HTTP with a temporary private link. Only enable it on a trusted network.
+- [iOS setup and SwiftUI source preview](https://github.com/HirthickDiyanV/Fastroller/tree/fastroller-v5.3.0/fastroller-ios) includes speaker playback and a basic Wi-Fi controller. The native iOS preview requires a Mac build and device testing. Safari playback is available through the PC QR.
+- Android 5.3.0 (312). Windows loopback and local stream tests passed. Phone audio latency and playback quality still need device testing.
+
+- `Fastroller-Setup.exe`: `22,573,477` bytes, SHA-256 `00F84964CB16A9A50D92605B7865A537B6E252FA491FDB81BB360E6C858B6A69`
+- `Fastroller.apk`: `1,054,373` bytes, SHA-256 `90AF7B01FCA0993E3AF8C5C082EA102A6DF2CD20BABACD0F6E108F27DEBF0104`
+- `Fastroller.exe`: `16,007,097` bytes, SHA-256 `CCA3723B999EB13ACC65560D16CEC5B6AAE0CB268AC7A2A28405368F7A2B7157`
+
 ## 2e. Release v5.2.1 (2026-12-31) — Local PC power controls
 
 - The Android power icon still opens the local PC power menu. Pair over USB or the same Wi-Fi using PC power controls in the Windows Connection tab.

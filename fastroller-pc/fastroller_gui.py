@@ -39,6 +39,7 @@ import fastroller_mic as fmic
 import fastroller_pc as fp
 import fastroller_qr as fqr
 from fastroller_power import PowerControls
+from fastroller_speaker import Speaker
 
 APP_VERSION = fp.APP_VERSION
 GITHUB_RELEASES_API = "https://api.github.com/repos/HirthickDiyanV/Fastroller/releases/latest"
@@ -1383,6 +1384,7 @@ class FastrollerGUI(tk.Tk):
         self._set_theme_globals(saved_theme)
         self.var_theme_label = tk.StringVar(value=THEMES[saved_theme]["label"])
         self._configure_styles()
+        self.speaker = Speaker(self)
         self.power_controls = PowerControls(self)
         self._build_ui()
         self._install_hover_polish(self)
@@ -2014,6 +2016,8 @@ class FastrollerGUI(tk.Tk):
         add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
         rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_wifi.pack(side="left")
+        tk.Button(conn_card, textvariable=self.speaker.label, command=self.speaker.show,
+                  bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         tk.Button(conn_card, textvariable=self.power_controls.label, command=self.power_controls.show,
                   bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
@@ -6363,6 +6367,7 @@ class FastrollerGUI(tk.Tk):
         return BG, FG, PANEL, MUTED, ACCENT
 
     def _force_exit(self) -> None:
+        self.speaker.stop()
         self.power_controls.disable()
         try:
             self._cam_rx.stop_snap_server()

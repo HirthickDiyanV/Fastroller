@@ -46,6 +46,7 @@ public class ConnectActivity extends Activity {
 	private TextView lblIpHint;
 	private String currentIp = "";
 	PcPowerControls powerControls;
+    private PcSpeaker speaker;
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
@@ -134,6 +135,12 @@ public class ConnectActivity extends Activity {
 		ipCard.addView(ipBtns);
 		root.addView(ipCard);
 
+        LinearLayout speakerCard = makeCard(cardBg, pad, gap);
+        speakerCard.addView(makeTitle("PC Speaker", fg));
+        speakerCard.addView(makeBody("Start PC Speaker in Connection on Windows. Scan its QR code to listen in your browser or paste the link here.", muted, d));
+        speaker = new PcSpeaker(speakerCard, fg, accent, onAccent);
+        root.addView(speakerCard);
+
 		// Card 2: USB Debugging (Lowest Latency)
 		LinearLayout usbCard = makeCard(cardBg, pad, gap);
 		usbCard.addView(makeTitle("USB Connection (Lowest Lag)", fg));
@@ -185,7 +192,7 @@ public class ConnectActivity extends Activity {
 		refreshIp();
 	}
 
-	@Override protected void onDestroy(){ if (powerControls != null) powerControls.stop(); super.onDestroy(); }
+	@Override protected void onDestroy(){ if (speaker != null) speaker.stop(); if (powerControls != null) powerControls.stop(); super.onDestroy(); }
 
 	private void refreshIp() {
 		String ip = findLanIpv4();

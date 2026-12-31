@@ -1,0 +1,26 @@
+name: Fastroller
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Fastroller:
+    type: application
+    platform: iOS
+    sources: [Fastroller.swift]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.digitalsquid.fastroller.ios
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: 5.3.0
+        CURRENT_PROJECT_VERSION: 312
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Info.plist
+      properties:
+        NSLocalNetworkUsageDescription: Connect to Fastroller on your Windows PC for controls and speaker audio.
+        NSMotionUsageDescription: Use tilt to steer your controller.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoadsInWebContent: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
