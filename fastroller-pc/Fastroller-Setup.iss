@@ -2,7 +2,7 @@
 ; Bundles: Fastroller.exe + modern ADB + ViGEmBusSetup_x64.msi + Fastroller.apk
 
 #define MyAppName "Fastroller"
-#define MyAppVersion "5.1.6"
+#define MyAppVersion "5.2.0"
 #define MyAppPublisher "Fastroller (based on DroidPad by William Shackleton)"
 #define MyAppExeName "Fastroller.exe"
 #define RootDir "c:\Users\hirth\Downloads\DroidPad"
@@ -38,6 +38,7 @@ Name: "installvigem"; Description: "Install ViGEmBus virtual Xbox 360 controller
 [Files]
 Source: "{#RootDir}\Fastroller.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\fastroller.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PcDir}\websockets-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PcDir}\adb\*"; DestDir: "{app}\adb"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PcDir}\unitycapture\*"; DestDir: "{app}\unitycapture"; Flags: ignoreversion recursesubdirs createallsubdirs

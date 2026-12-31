@@ -257,7 +257,9 @@ class MicReceiver:
             mode, wifi_ip, local_port, adb_serial = getter()
             target_host = ""
             transport = "Wi-Fi"
-            if mode == "usb":
+            if mode == "remote":
+                transport, target_host = "Remote", "127.0.0.1"
+            elif mode == "usb":
                 serial = fp.try_setup_adb(adb_path, local_port, remote_port=MIC_REMOTE_PORT, serial=adb_serial)
                 if serial:
                     target_host = "127.0.0.1"
@@ -282,7 +284,7 @@ class MicReceiver:
             sock: Optional[socket.socket] = None
             wout: Optional[_WaveOutStream] = None
             try:
-                sock = socket.create_connection((target_host, local_port if transport == "USB" else MIC_REMOTE_PORT), timeout=2.0)
+                sock = socket.create_connection((target_host, local_port if transport in ("USB", "Remote") else MIC_REMOTE_PORT), timeout=2.0)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 sock.settimeout(0.5)
 

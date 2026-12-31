@@ -384,6 +384,25 @@ class QRPairingServer:
             def log_message(self, _fmt, *_args) -> None:
                 pass
 
+            def do_POST(self) -> None:
+                if self.path != "/power" or not hasattr(srv, "power"):
+                    self.send_error(404)
+                    return
+                self.connection.settimeout(4)
+                size = self.headers.get("Content-Length", "")
+                if not size.isdigit() or len(size)>3 or int(size)>150:
+                    self.send_error(400)
+                    return
+                line = self.rfile.read(int(size))
+                if not line.isascii():
+                    self.send_error(400)
+                    return
+                result = srv.power(line.decode()).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(result)))
+                self.end_headers()
+                self.wfile.write(result)
+
             def do_HEAD(self) -> None:
                 parsed = urllib.parse.urlparse(self.path)
                 if parsed.path == "/favicon.ico":

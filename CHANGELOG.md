@@ -59,6 +59,20 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2d. Release v5.2.0 (2026-12-31) — PC power controls and Remote Connect (beta)
+
+- Tap the power icon beside the phone Wi-Fi address for lock, sleep, hibernate, restart, shutdown, a shutdown timer, cancellation or local Wake-on-LAN.
+- Enable local power or Remote Connect in the PC Connection tab. Pair privately and confirm the matching code on the PC. Power commands require explicit PC permission. Save work before use.
+- Remote Connect adds opt-in WebRTC controller, mouse, slide, microphone and camera channels. The beta uses Edge, Android System WebView, a free public MQTT broker for encrypted signaling and Google STUN. No account or subscription is required. The services can see network metadata. Availability is not guaranteed. Restrictive networks may require a separately configured TURN service.
+- Android 5.2.0 (310). Install both updates. Remote Connect requires Android 8+ and a current WebView.
+- Tests covered the phone menu, mocked Windows power actions and a WebRTC round trip between two test peers on one PC. Mobile data to home Wi-Fi and live remote media have not been verified. Internet latency varies.
+
+[Pairing, privacy and troubleshooting](https://github.com/HirthickDiyanV/Fastroller/blob/fastroller-v5.2.0/fastroller-pc/REMOTE.md)
+
+- `Fastroller-Setup.exe`: `23,472,101` bytes, SHA-256 `4A667ABB9C0B8AF6BF4C79A4D97B9E78440F12163C48920EEBE2CEC30DC158BC`
+- `Fastroller.apk`: `1,058,531` bytes, SHA-256 `1C8076E8CE2639A89C2D36CC849EB198B00C46B717C9CA41394CB67FA7000FBD`
+- `Fastroller.exe`: `16,904,221` bytes, SHA-256 `0C3965E14AC84462E729BF2B7C97CBEED26BBEB685CE3FC4868F81077F018F6E`
+
 ## 2c. Release v5.1.6 — Smoother PC window resizing (2026-12-31)
 
 - Only the visible page participates in window resizing. Switching pages preserves their controls and settings.
