@@ -59,6 +59,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2a. Release v5.1.4 — Larger PC Preview, 1-Tap Snap Without Webcam & Higher Camera FPS (2026-12-31)
+
+- **Larger centered PC preview (`fastroller_cam.py`, `fastroller_gui.py`):** Expanded PC preview cap from `352×198` → `560×380` (`560×315` landscape = **2.5× larger area**, `214×380` portrait = **nearly 2× taller**) centered cleanly above controls with zero black bars at any window width.
+- **Snap without manually starting Webcam (`CamStreamer.java`, `CamActivity.java`, `fastroller_cam.py`):**
+  - Phone: `startAndSnap()` lets you tap **`Snap Photo to PC (Instant)`** even while webcam is OFF — auto-opens camera, waits 3 frames (~120 ms) for exposure, sends `FSNP`, then auto-closes cleanly.
+  - PC: `_pending_snap_on_connect` now triggers cleanly on the first arriving `FCAM` frame instead of a blind `0.25 s` sleep.
+- **Camera FPS boost (`CamStreamer.java`, `fastroller_cam.py`, `fastroller_gui.py`):**
+  - Phone: switched to `setPreviewCallbackWithBuffer` (3 reusable NV21 buffers — zero 1.4–3.1 MB/frame GC stalls), moved JPEG encoding off the camera callback onto a dedicated **`FastrollerCamEnc`** worker thread (1-slot latest-frame mailbox), lowered cap from `30 ms` → `16 ms` (~60 fps ceiling), selected highest supported camera FPS range via `setPreviewFpsRange()`, and tuned stream `jpegQuality` from `78` → `72`.
+  - PC: set `SO_RCVBUF = 256 KB`, lowered preview throttle from `0.066 s` (15 fps) → `0.033 s` (30 fps), and GUI poll from `70 ms` → `33 ms` (30 fps).
+- **Latency impact:** **0 ms** on controller (`3141`) and mic (`3145`). **Improved** camera FPS, GC jitter, and PC preview smoothness (~15 fps → ~30 fps).
+- **Version Bump (`v5.1.4`):** PC `5.1.4`, Setup `5.1.4`, Android `versionCode=307` / `5.1.4`.
+- **Release artifacts (`Fastroller/releases/v5.1.4/`):**
+  - `Fastroller-Setup.exe`: `22,460,552` bytes, SHA-256 `79A170DD905CD8D0E41A16A82C59193E4C42BE21E6CBA2239669A889EE365D1D`
+  - `Fastroller.apk`: `1,046,181` bytes, SHA-256 `58B0F7227CEC73AC631A249EA37BDC4D8164634F5BB80B942CC24A9E42775B1B`
+  - `Fastroller.exe`: `15,902,829` bytes, SHA-256 `19BFA1798657E0C4E7236A8A3DA1A03CB0F7D834F7A326FFD08461DB8E69FBEF`
+
 ## 2. Release v5.1.3 — Instant Zero-Lag Photo Snap, Un-Cropped Mirror Preview & Portrait Black-Bar Fix (2026-12-31)
 
 - **Instant zero-lag photo snap (`CamStreamer.java`):** Switched `requestPhotoSnap()` from slow `camera.takePicture()` to grabbing the already-live `latestJpeg` buffer (`0–15 ms`, zero shutter stall, zero preview freeze). Removed unused `snapBusy` field.

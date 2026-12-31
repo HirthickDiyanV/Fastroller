@@ -3120,25 +3120,24 @@ class FastrollerGUI(tk.Tk):
         self.btn_cam_driver_action.pack(side="right", padx=(8, 0))
         self.frame_cam_banner.pack(fill="x", pady=(0, 10))
 
-        body = tk.Frame(card, bg=PANEL)
-        body.pack(fill="x")
-
-        # Left: live preview box (resizes cleanly to match portrait or landscape — 0% side black bars!)
-        pv_frame = tk.Frame(body, bg=BG, highlightbackground=BORDER, highlightthickness=1, width=356, height=202)
-        pv_frame.pack(side="left", padx=(0, 16), anchor="n")
+        # Top: larger centered live preview box (resizes cleanly to match portrait or landscape — 0% black bars!)
+        pv_wrap = tk.Frame(card, bg=PANEL)
+        pv_wrap.pack(fill="x", pady=(0, 12))
+        pv_frame = tk.Frame(pv_wrap, bg=BG, highlightbackground=BORDER, highlightthickness=1, width=562, height=317)
+        pv_frame.pack(anchor="center")
         pv_frame.pack_propagate(False)
         self._cam_pv_frame = pv_frame
-        self._cam_pv_size = (356, 202)
+        self._cam_pv_size = (562, 317)
         self.lbl_cam_preview = tk.Label(
             pv_frame,
-            text="No webcam preview\n\nOpen the Cam tab on your phone\nthen click Start Webcam",
+            text="No webcam preview\n\nOpen the Camera & Photo tab on your phone\nthen click Start Webcam (or Snap Photo)",
             bg=BG, fg=MUTED, font=("Segoe UI", 9), justify="center",
         )
         self.lbl_cam_preview.pack(fill="both", expand=True)
 
-        # Right: primary & camera controls
-        ctl = tk.Frame(body, bg=PANEL)
-        ctl.pack(side="left", fill="both", expand=True)
+        # Below: primary & camera controls
+        ctl = tk.Frame(card, bg=PANEL)
+        ctl.pack(fill="x")
 
         row_start = tk.Frame(ctl, bg=PANEL)
         row_start.pack(fill="x", pady=(0, 10))
@@ -3509,7 +3508,7 @@ class FastrollerGUI(tk.Tk):
                     self.lbl_cam_preview.config(image=photo, text="")
                 except Exception:
                     pass
-        self._cam_poll_job = self.after(70, self._cam_poll_tick)
+        self._cam_poll_job = self.after(33, self._cam_poll_tick)
 
     def _build_layout_tab(self, parent: tk.Frame) -> None:
         bar = tk.Frame(parent, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=12, pady=8)

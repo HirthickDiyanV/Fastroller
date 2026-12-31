@@ -64,7 +64,7 @@ public final class CamStreamer {
 	private volatile int reqH = 720;
 	private volatile int actualW = 0;
 	private volatile int actualH = 0;
-	private volatile int jpegQuality = 78;
+	private volatile int jpegQuality = 72;
 	private volatile String clientIp = "";
 	private volatile String statusText = "Camera off";
 	private volatile int fpsOut = 0;
@@ -88,7 +88,17 @@ public final class CamStreamer {
 	private volatile int latestSeq = 0;
 	private volatile byte[] pendingSnapJpeg = null;
 	private volatile int snapSeq = 0;
+	private volatile boolean autoSnapPending = false;
+	private volatile boolean autoStopAfterSnap = false;
+	private volatile int framesSinceOpen = 0;
 	private final Object frameCond = new Object();
+	private final Object encCond = new Object();
+	private byte[] encPendingData = null;
+	private int encPendingW = 0;
+	private int encPendingH = 0;
+	private Camera encPendingCam = null;
+	private Thread encThread = null;
+	private volatile boolean encRunning = false;
 	private int encodeSeq = 0;
 	private long lastFrameEncodeMs = 0;
 	private int fpsCounter = 0;
@@ -402,8 +412,33 @@ public final class CamStreamer {
 		try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Throwable ignored) { }
 	}
 
+	/**
+	 * One-tap photo snap even when Webcam is OFF:
+	 * - If already running, snaps immediately from live buffer (0-15 ms).
+	 * - If stopped, auto-opens camera, settles exposure (~3 frames), sends FSNP to PC, then auto-stops cleanly.
+	 */
+	public boolean startAndSnap(Context ctx) {
+		if (running) {
+			autoStopAfterSnap = false;
+			return requestPhotoSnap();
+		}
+		if (!hasPermission(ctx)) {
+			statusText = "Camera permission required";
+			return false;
+		}
+		autoSnapPending = true;
+		autoStopAfterSnap = true;
+		framesSinceOpen = 0;
+		statusText = "Snapping photo...";
+		return start(ctx);
+	}
+
 	public boolean start(Context ctx) {
-		if (running) return true;
+		if (running) {
+			// User manually tapped Start Webcam during a quick-snap -> keep streaming!
+			autoStopAfterSnap = false;
+			return true;
+		}
 		if (!hasPermission(ctx)) {
 			statusText = "Camera permission required";
 			return false;
@@ -414,9 +449,11 @@ public final class CamStreamer {
 			clientIp = "";
 			fpsOut = 0;
 			latestJpeg = null;
-			statusText = "Opening camera...";
+			framesSinceOpen = 0;
+			statusText = autoSnapPending ? "Snapping photo..." : "Opening camera...";
 		}
 		acquireWakeLocks(ctx);
+		startEncoderThread();
 		Thread wt = new Thread(new Runnable() {
 			@Override
 			public void run() {
@@ -429,11 +466,86 @@ public final class CamStreamer {
 		return true;
 	}
 
+	private void startEncoderThread() {
+		encRunning = true;
+		Thread et = new Thread(new Runnable() {
+			@Override
+			public void run() {
+				while (encRunning) {
+					byte[] data = null;
+					int w = 0, h = 0;
+					Camera origCam = null;
+					synchronized (encCond) {
+						while (encRunning && encPendingData == null) {
+							try { encCond.wait(250); } catch (InterruptedException ignored) { }
+						}
+						if (!encRunning) break;
+						data = encPendingData;
+						w = encPendingW;
+						h = encPendingH;
+						origCam = encPendingCam;
+						encPendingData = null;
+						encPendingCam = null;
+					}
+					if (data == null || w <= 0 || h <= 0) continue;
+					try {
+						long now = System.currentTimeMillis();
+						Rect rect = new Rect(0, 0, w, h);
+						jpegOut.reset();
+						YuvImage yuv = new YuvImage(data, ImageFormat.NV21, w, h, null);
+						yuv.compressToJpeg(rect, jpegQuality, jpegOut);
+						byte[] jpg = jpegOut.toByteArray();
+						int fc = ++framesSinceOpen;
+						synchronized (frameCond) {
+							latestJpeg = jpg;
+							latestSeq = ++encodeSeq;
+							if (autoSnapPending && fc >= 3) {
+								autoSnapPending = false;
+								pendingSnapJpeg = jpg;
+								snapSeq++;
+							}
+							frameCond.notifyAll();
+						}
+						fpsCounter++;
+						if (now - fpsTimerMs >= 1000) {
+							fpsOut = fpsCounter;
+							fpsCounter = 0;
+							fpsTimerMs = now;
+						}
+					} catch (Throwable t) {
+						Log.w(TAG, "JPEG encode error", t);
+					} finally {
+						synchronized (camLock) {
+							if (camera != null && camera == origCam) {
+								try { camera.addCallbackBuffer(data); } catch (Throwable ignored) { }
+							}
+						}
+					}
+				}
+			}
+		}, "FastrollerCamEnc");
+		et.setDaemon(true);
+		encThread = et;
+		et.start();
+	}
+
+	private void stopEncoderThread() {
+		encRunning = false;
+		synchronized (encCond) {
+			encPendingData = null;
+			encPendingCam = null;
+			encCond.notifyAll();
+		}
+		encThread = null;
+	}
+
 	public void stop() {
 		Socket c1, c2;
 		ServerSocket ss;
 		synchronized (lock) {
 			running = false;
+			autoSnapPending = false;
+			autoStopAfterSnap = false;
 			c1 = activeClient; activeClient = null;
 			c2 = pendingClient; pendingClient = null;
 			ss = serverSocket; serverSocket = null;
@@ -443,6 +555,7 @@ public final class CamStreamer {
 			lock.notifyAll();
 		}
 		synchronized (frameCond) { frameCond.notifyAll(); }
+		stopEncoderThread();
 		closeQuiet(c1);
 		closeQuiet(c2);
 		closeQuiet(ss);
@@ -520,6 +633,20 @@ public final class CamStreamer {
 				if (focusModes != null && focusModes.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO)) {
 					p.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_VIDEO);
 				}
+				// Pick highest supported FPS range (prefers locked 30fps or up to 60fps instead of dim-room 15fps!)
+				try {
+					List<int[]> fpsRanges = p.getSupportedPreviewFpsRange();
+					if (fpsRanges != null && !fpsRanges.isEmpty()) {
+						int bestLo = 0, bestHi = 0;
+						for (int[] r : fpsRanges) {
+							if (r[1] <= 60500 && (r[1] > bestHi || (r[1] == bestHi && r[0] > bestLo))) {
+								bestLo = r[0];
+								bestHi = r[1];
+							}
+						}
+						if (bestHi > 0) p.setPreviewFpsRange(bestLo, bestHi);
+					}
+				} catch (Throwable ignored) { }
 				camera.setParameters(p);
 				int dispDeg = computeDisplayDegForScreen(cid, currentScreenDeg);
 				previewDisplayDeg = dispDeg;
@@ -535,33 +662,41 @@ public final class CamStreamer {
 
 				final int w = actualW;
 				final int h = actualH;
-				final Rect rect = new Rect(0, 0, w, h);
-				camera.setPreviewCallback(new Camera.PreviewCallback() {
+				// Pre-allocate 3 reusable NV21 buffers (eliminates 1.4-3.1 MB/frame GC stalls!)
+				int bits = ImageFormat.getBitsPerPixel(ImageFormat.NV21);
+				int bufSize = (w * h * (bits > 0 ? bits : 12)) / 8;
+				camera.setPreviewCallbackWithBuffer(null);
+				for (int bi = 0; bi < 3; bi++) {
+					camera.addCallbackBuffer(new byte[bufSize]);
+				}
+				camera.setPreviewCallbackWithBuffer(new Camera.PreviewCallback() {
 					@Override
 					public void onPreviewFrame(byte[] data, Camera cam) {
-						if (!running || data == null || w <= 0 || h <= 0) return;
+						if (!running || data == null || w <= 0 || h <= 0) {
+							if (data != null && cam != null) {
+								try { cam.addCallbackBuffer(data); } catch (Throwable ignored) { }
+							}
+							return;
+						}
 						long now = System.currentTimeMillis();
-						// Cap encode rate smoothly at ~30 fps
-						if (now - lastFrameEncodeMs < 30) return;
+						// Cap encode rate at ~60 fps (actual FPS tracks camera sensor max smoothly!)
+						if (now - lastFrameEncodeMs < 16) {
+							try { cam.addCallbackBuffer(data); } catch (Throwable ignored) { }
+							return;
+						}
 						lastFrameEncodeMs = now;
-						try {
-							jpegOut.reset();
-							YuvImage yuv = new YuvImage(data, ImageFormat.NV21, w, h, null);
-							yuv.compressToJpeg(rect, jpegQuality, jpegOut);
-							byte[] jpg = jpegOut.toByteArray();
-							synchronized (frameCond) {
-								latestJpeg = jpg;
-								latestSeq = ++encodeSeq;
-								frameCond.notifyAll();
-							}
-							fpsCounter++;
-							if (now - fpsTimerMs >= 1000) {
-								fpsOut = fpsCounter;
-								fpsCounter = 0;
-								fpsTimerMs = now;
-							}
-						} catch (Throwable t) {
-							Log.w(TAG, "JPEG encode error", t);
+						byte[] dropped = null;
+						synchronized (encCond) {
+							dropped = encPendingData;
+							encPendingData = data;
+							encPendingW = w;
+							encPendingH = h;
+							encPendingCam = cam;
+							encCond.notifyAll();
+						}
+						// Recycle stale unencoded buffer immediately (keeps latency at 1 frame max!)
+						if (dropped != null) {
+							try { cam.addCallbackBuffer(dropped); } catch (Throwable ignored) { }
 						}
 					}
 				});
@@ -767,6 +902,13 @@ public final class CamStreamer {
 					out.flush();
 					lastSnapSent = sSeq;
 					statusText = "Photo sent to PC (" + (snap.length / 1024) + " KB)!";
+					if (autoStopAfterSnap) {
+						autoStopAfterSnap = false;
+						new Thread(new Runnable() {
+							@Override public void run() { stop(); }
+						}, "FastrollerCamAutoStop").start();
+						return;
+					}
 					continue;
 				}
 				if (jpg == null || jpg.length == 0) continue;

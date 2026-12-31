@@ -314,8 +314,8 @@ class _GdiPlusDecoder:
         jpeg_bytes: bytes,
         want_rgba: bool,
         want_preview: bool,
-        preview_w: int = 352,
-        preview_h: int = 198,
+        preview_w: int = 560,
+        preview_h: int = 380,
         mirror: bool = False,
         rotate_deg: int = 0,
     ) -> Tuple[int, int, Optional[bytes], Optional[bytes]]:
@@ -893,15 +893,15 @@ class CamReceiver:
                 sock = socket.create_connection((host, port), timeout=2.0)
                 sock.settimeout(3.0)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                try:
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 256 * 1024)
+                except OSError:
+                    pass
                 with self._sock_lock:
                     self._sock = sock
                 # Push initial resolution & camera choice
                 self.set_camera(front)
                 self.set_resolution(resolution[0], resolution[1])
-                if self._pending_snap_on_connect:
-                    self._pending_snap_on_connect = False
-                    time.sleep(0.25)
-                    self.send_cmd("SNAP")
                 self.status_text = "Waiting for camera frames..."
                 f_count = 0
                 f_t0 = time.perf_counter()
@@ -928,13 +928,16 @@ class CamReceiver:
                     jpg = self._recv_exact(sock, jpg_len)
                     if jpg is None:
                         break
+                    if self._pending_snap_on_connect:
+                        self._pending_snap_on_connect = False
+                        self._handle_photo_snap(jpg)
                     with self._frame_cond:
                         self._latest_jpg = jpg
                         self._latest_seq += 1
                         self._frame_cond.notify_all()
                     now = time.perf_counter()
                     want_uc = self._uc.is_consumer_active()
-                    want_pv = self.want_preview and (now - self._last_pv_ms >= 0.066)
+                    want_pv = self.want_preview and (now - self._last_pv_ms >= 0.033)
                     if want_uc or want_pv:
                         # Always mirror front camera when mirror=True so user always faces themselves!
                         eff_rot = (self.auto_rotate_deg + self.rotate_deg) % 360

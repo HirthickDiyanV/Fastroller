@@ -135,9 +135,8 @@ public class CamActivity extends Activity {
 				if (!cam.isRunning()) {
 					if (!CamStreamer.hasPermission(CamActivity.this)) {
 						CamStreamer.promptPermissionOrSettings(CamActivity.this);
-					} else {
-						cam.start(CamActivity.this);
-						Toast.makeText(CamActivity.this, "Starting camera — tap Snap Photo again!", Toast.LENGTH_SHORT).show();
+					} else if (cam.startAndSnap(CamActivity.this)) {
+						Toast.makeText(CamActivity.this, "Snapping & sending to PC...", Toast.LENGTH_SHORT).show();
 					}
 					refreshUi();
 					return;
