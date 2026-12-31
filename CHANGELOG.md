@@ -1487,3 +1487,17 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
   - Horizontal PowerPoint-push swipe automatically follows the **live bottom bar order**.
 - **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.1`** (`versionCode="300"`, `targetSdk="36"`).
 - **Latency impact:** `0 ms` (navigation UI only).
+
+---
+
+## v5.0.2 (2026-12-31) — Swipe Direction Fix & Animated `More` Sidepanel
+
+- **Fixed Reversed Swipe Animation (`DroidPad.java`):**
+  - `switchTabWithPush()` previously computed `dir` from raw `TabHost` index (`targetIdx > curIdx`) instead of the live MRU bottom-bar slot order, causing swapped tabs (e.g. `Cam` → `Pad`) to slide in from the wrong side.
+  - Now passes explicit `dir` from bottom-bar position (`+1` for next from right, `-1` for prev from left) and tracks `lastBarPos` in `onTabChanged()`.
+- **Smooth Animated `☰ More` Sidepanel (`DroidPad.java`):**
+  - Fixed first-open drawer jump by setting initial `translationX` before showing and launching the `220 ms` slide animation via `drawer.post(...)`.
+  - **Swipe LEFT** past the rightmost bottom-bar tab smoothly slides open the `☰ More` right sidepanel.
+  - **Swipe RIGHT** anywhere on the open drawer smoothly slides it closed (`190 ms` accelerate ease-out + backdrop fade).
+- **Version Sync:** Bumped **all** targets (`fastroller_pc.py`, `Fastroller-Setup.iss`, `AndroidManifest.xml`) together to **`5.0.2`** (`versionCode="301"`, `targetSdk="36"`).
+- **Latency impact:** `0 ms` (UI animations only).

@@ -174,33 +174,34 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				}
 				updateBottomAndDrawerSelection(tabId);
 				if (!suppressAutoTabAnim) {
-					int newIdx = tabHost.getCurrentTab();
-					int dir = newIdx >= lastTabIndex ? 1 : -1;
+					int newBarPos = barPosOfTag(tabId);
+					int dir;
+					if (newBarPos >= 0 && lastBarPos >= 0) {
+						dir = newBarPos >= lastBarPos ? 1 : -1;
+					} else {
+						dir = newBarPos < 0 ? 1 : -1;
+					}
+					lastBarPos = newBarPos;
+					lastTabIndex = tabHost.getCurrentTab();
 					int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
 							? tabHost.getTabContentView().getWidth()
 							: getResources().getDisplayMetrics().widthPixels;
 					boolean wasShown = isLayoutMakerBtnShown();
 					boolean shouldShow = shouldShowLayoutMakerBtn(tabId);
-					animateLayoutMakerBtn(wasShown, shouldShow, dir, w, 240L, new android.view.animation.DecelerateInterpolator(2.2f), 0f);
-				}
-				if (!suppressAutoTabAnim && tabHost != null && Build.VERSION.SDK_INT >= 12) {
-					int newIdx = tabHost.getCurrentTab();
-					int dir = newIdx >= lastTabIndex ? 1 : -1;
-					lastTabIndex = newIdx;
-					View nv = tabHost.getCurrentView();
-					int w = (tabHost.getTabContentView() != null && tabHost.getTabContentView().getWidth() > 0)
-							? tabHost.getTabContentView().getWidth()
-							: getResources().getDisplayMetrics().widthPixels;
-					if (nv != null && w > 0) {
-						nv.animate().cancel();
-						nv.setTranslationX(dir * w * 0.28f);
-						nv.setAlpha(0.65f);
-						nv.animate()
-								.translationX(0f)
-								.alpha(1f)
-								.setDuration(240L)
-								.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
-								.start();
+					animateLayoutMakerBtn(wasShown, shouldShow, dir, w, 220L, new android.view.animation.DecelerateInterpolator(2.2f), 0f);
+					if (Build.VERSION.SDK_INT >= 12) {
+						View nv = tabHost.getCurrentView();
+						if (nv != null && w > 0) {
+							nv.animate().cancel();
+							nv.setTranslationX(dir * w * 0.28f);
+							nv.setAlpha(0.65f);
+							nv.animate()
+									.translationX(0f)
+									.alpha(1f)
+									.setDuration(220L)
+									.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f))
+									.start();
+						}
 					}
 				}
 			}
@@ -403,6 +404,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	}
 
 	private int lastTabIndex = 0;
+	private int lastBarPos = 0;
 	private boolean suppressAutoTabAnim = false;
 
 	private void setupTabSwipeGesture() {
@@ -468,11 +470,11 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		}
 	}
 
-	private void switchTabWithPush(final int targetIdx, final float startOffsetPx) {
+	private void switchTabWithPush(final int targetIdx, final float startOffsetPx, final int explicitDir) {
 		if (tabHost == null) return;
 		finishActiveTabAnim();
 		final int curIdx = tabHost.getCurrentTab();
-		final int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 4;
+		final int count = tabHost.getTabWidget() != null ? tabHost.getTabWidget().getTabCount() : 7;
 		if (targetIdx < 0 || targetIdx >= count || targetIdx == curIdx) return;
 
 		final android.widget.FrameLayout container = tabHost.getTabContentView();
@@ -480,7 +482,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		final int w = (container != null && container.getWidth() > 0)
 				? container.getWidth()
 				: getResources().getDisplayMetrics().widthPixels;
-		final int dir = targetIdx > curIdx ? 1 : -1; // +1 = slide left (next), -1 = slide right (prev)
+		final int dir = explicitDir != 0 ? explicitDir : (targetIdx > curIdx ? 1 : -1); // +1 = slide left (next from RIGHT), -1 = slide right (prev from LEFT)
 
 		// Capture lightweight 1-frame snapshot of outgoing tab for a true side-by-side PowerPoint Push
 		android.graphics.Bitmap snap = null;
@@ -508,6 +510,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		tabHost.setCurrentTab(targetIdx);
 		suppressAutoTabAnim = false;
 		lastTabIndex = targetIdx;
+		lastBarPos = barPosOfTag(tabHost.getCurrentTabTag());
 		final boolean btnShouldShow = shouldShowLayoutMakerBtn(tabHost.getCurrentTabTag());
 
 		final View newView = tabHost.getCurrentView();
@@ -904,24 +907,34 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	private void openDrawer() {
 		if (drawerOpen) return;
 		drawerOpen = true;
-		View backdrop = findViewById(R.id.drawerBackdrop);
-		View drawer = findViewById(R.id.navDrawer);
+		final View backdrop = findViewById(R.id.drawerBackdrop);
+		final View drawer = findViewById(R.id.navDrawer);
 		if (backdrop != null) {
 			backdrop.setVisibility(View.VISIBLE);
 			if (Build.VERSION.SDK_INT >= 12) {
 				backdrop.animate().setListener(null).cancel();
 				backdrop.setAlpha(0f);
-				backdrop.animate().alpha(1f).setDuration(180L).start();
+				backdrop.animate().alpha(1f).setDuration(200L).start();
 			}
 		}
 		if (drawer != null) {
-			drawer.setVisibility(View.VISIBLE);
-			float w = drawer.getWidth() > 0 ? drawer.getWidth() : Math.round(260 * getResources().getDisplayMetrics().density);
+			final float fallbackW = Math.round(260 * getResources().getDisplayMetrics().density);
 			if (Build.VERSION.SDK_INT >= 12) {
 				drawer.animate().setListener(null).cancel();
-				drawer.setTranslationX(w);
-				drawer.animate().translationX(0f).setDuration(200L)
-						.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f)).start();
+				drawer.setTranslationX(drawer.getWidth() > 0 ? drawer.getWidth() : fallbackW);
+				drawer.setVisibility(View.VISIBLE);
+				drawer.post(new Runnable() {
+					@Override
+					public void run() {
+						if (!drawerOpen) return;
+						float w = drawer.getWidth() > 0 ? drawer.getWidth() : fallbackW;
+						drawer.setTranslationX(w);
+						drawer.animate().translationX(0f).setDuration(220L)
+								.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f)).start();
+					}
+				});
+			} else {
+				drawer.setVisibility(View.VISIBLE);
 			}
 		}
 	}
@@ -934,7 +947,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if (backdrop != null) {
 			if (Build.VERSION.SDK_INT >= 12) {
 				backdrop.animate().setListener(null).cancel();
-				backdrop.animate().alpha(0f).setDuration(160L).setListener(new android.animation.AnimatorListenerAdapter() {
+				backdrop.animate().alpha(0f).setDuration(180L).setListener(new android.animation.AnimatorListenerAdapter() {
 					@Override public void onAnimationEnd(android.animation.Animator animation) {
 						if (!drawerOpen) backdrop.setVisibility(View.GONE);
 					}
@@ -947,11 +960,13 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			if (Build.VERSION.SDK_INT >= 12) {
 				drawer.animate().setListener(null).cancel();
 				float w = drawer.getWidth() > 0 ? drawer.getWidth() : Math.round(260 * getResources().getDisplayMetrics().density);
-				drawer.animate().translationX(w).setDuration(170L).setListener(new android.animation.AnimatorListenerAdapter() {
-					@Override public void onAnimationEnd(android.animation.Animator animation) {
-						if (!drawerOpen) drawer.setVisibility(View.GONE);
-					}
-				}).start();
+				drawer.animate().translationX(w).setDuration(190L)
+						.setInterpolator(new android.view.animation.AccelerateInterpolator(1.5f))
+						.setListener(new android.animation.AnimatorListenerAdapter() {
+							@Override public void onAnimationEnd(android.animation.Animator animation) {
+								if (!drawerOpen) drawer.setVisibility(View.GONE);
+							}
+						}).start();
 			} else {
 				drawer.setVisibility(View.GONE);
 			}
@@ -985,9 +1000,26 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		return -1;
 	}
 
+	private float drawerDownX = 0f, drawerDownY = 0f;
+
 	@Override
 	public boolean dispatchTouchEvent(MotionEvent ev) {
-		if (tabHost == null || drawerOpen) {
+		if (tabHost == null) {
+			return super.dispatchTouchEvent(ev);
+		}
+		if (drawerOpen) {
+			int act = ev.getActionMasked();
+			if (act == MotionEvent.ACTION_DOWN) {
+				drawerDownX = ev.getX();
+				drawerDownY = ev.getY();
+			} else if (act == MotionEvent.ACTION_UP) {
+				float ddx = ev.getX() - drawerDownX;
+				float ddy = Math.abs(ev.getY() - drawerDownY);
+				if (ddx > Math.round(52 * getResources().getDisplayMetrics().density) && ddx > ddy * 1.4f) {
+					closeDrawer();
+					return true;
+				}
+			}
 			return super.dispatchTouchEvent(ev);
 		}
 		int barPos = barPosOfTag(tabHost.getCurrentTabTag());
@@ -1058,14 +1090,15 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 				float thresh = w * 0.16f;
 				boolean goNext = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeMinFlingDistPx)) && barPos < count - 1;
 				boolean goPrev = (swipeLastDx > thresh || (lastFlingVelX > swipeMinVelPx && swipeLastDx > swipeMinFlingDistPx)) && barPos > 0;
+				boolean goOpenMore = (swipeLastDx < -thresh || (lastFlingVelX < -swipeMinVelPx && swipeLastDx < -swipeMinFlingDistPx)) && barPos == count - 1;
 				if (goNext) {
 					int tgt = tabIndexForBarPos(barPos + 1);
-					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx);
+					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx, 1);
 				} else if (goPrev) {
 					int tgt = tabIndexForBarPos(barPos - 1);
-					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx);
+					if (tgt >= 0) switchTabWithPush(tgt, swipeLastDx, -1);
 				} else if (curV != null && Build.VERSION.SDK_INT >= 12) {
-					// Smooth elastic snap back if swipe wasn't far enough
+					// Smooth elastic snap back if swipe wasn't far enough (or opening More drawer)
 					curV.animate()
 							.translationX(0f)
 							.setDuration(200L)
@@ -1079,19 +1112,26 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 								.setInterpolator(new android.view.animation.DecelerateInterpolator(2.0f))
 								.start();
 					}
+					if (goOpenMore) {
+						openDrawer();
+					}
 				}
 				return true;
 			} else if (action == MotionEvent.ACTION_UP && Math.abs(lastFlingVelX) >= swipeMinVelPx && Math.abs(lastFlingDx) >= swipeMinFlingDistPx) {
 				// Fast short flick that finished before drag slop triggered!
 				boolean goNext = lastFlingVelX < -swipeMinVelPx && lastFlingDx < 0 && barPos < count - 1;
 				boolean goPrev = lastFlingVelX > swipeMinVelPx && lastFlingDx > 0 && barPos > 0;
+				boolean goOpenMore = lastFlingVelX < -swipeMinVelPx && lastFlingDx < 0 && barPos == count - 1;
 				if (goNext || goPrev) {
 					MotionEvent cancel = MotionEvent.obtain(ev);
 					cancel.setAction(MotionEvent.ACTION_CANCEL);
 					super.dispatchTouchEvent(cancel);
 					cancel.recycle();
 					int tgt = tabIndexForBarPos(goNext ? barPos + 1 : barPos - 1);
-					if (tgt >= 0) switchTabWithPush(tgt, 0f);
+					if (tgt >= 0) switchTabWithPush(tgt, 0f, goNext ? 1 : -1);
+					return true;
+				} else if (goOpenMore) {
+					openDrawer();
 					return true;
 				}
 			}
