@@ -47,8 +47,11 @@ import android.view.SurfaceHolder;
 public final class CamStreamer {
 	private static final String TAG = "FastrollerCam";
 	public static final int DEFAULT_PORT = 3147;
+	public static final int SNAP_DROP_PORT = 3149;
+	public static final int SNAP_LISTEN_PORT = 3151;
 	public static final int REQ_CAMERA = 4701;
 	private static final String PREF_CAM_PERM_ASKED = "cam_perm_asked";
+	private static final String PREF_LAST_PC_IP = "last_pc_snap_ip";
 
 	private static final CamStreamer INSTANCE = new CamStreamer();
 	public static CamStreamer get() { return INSTANCE; }
@@ -66,6 +69,10 @@ public final class CamStreamer {
 	private volatile int actualH = 0;
 	private volatile int jpegQuality = 72;
 	private volatile String clientIp = "";
+	private volatile String lastPcIp = "";
+	private volatile Context appCtxRef = null;
+	private ServerSocket snapServerSocket = null;
+	private volatile boolean snapServerRunning = false;
 	private volatile String statusText = "Camera off";
 	private volatile int fpsOut = 0;
 
@@ -413,24 +420,276 @@ public final class CamStreamer {
 	}
 
 	/**
-	 * One-tap photo snap even when Webcam is OFF:
-	 * - If already running, snaps immediately from live buffer (0-15 ms).
-	 * - If stopped, auto-opens camera, settles exposure (~3 frames), sends FSNP to PC, then auto-stops cleanly.
+	 * Lightweight socket-only snap listener on port 3151 (ZERO camera hardware open, ZERO privacy dot,
+	 * ZERO foreground service/notification!). Runs while Fastroller is open on ANY tab so PC can
+	 * trigger one-shot photo snaps without manually starting the webcam.
 	 */
-	public boolean startAndSnap(Context ctx) {
+	public void ensureSnapListener(Context ctx) {
+		if (ctx != null) {
+			appCtxRef = ctx.getApplicationContext();
+			if (lastPcIp.length() == 0) {
+				try {
+					lastPcIp = PreferenceManager.getDefaultSharedPreferences(appCtxRef)
+							.getString(PREF_LAST_PC_IP, "");
+				} catch (Throwable ignored) { }
+			}
+		}
+		if (snapServerRunning) return;
+		synchronized (lock) {
+			if (snapServerRunning) return;
+			snapServerRunning = true;
+		}
+		Thread st = new Thread(new Runnable() {
+			@Override
+			public void run() {
+				ServerSocket ss = null;
+				try {
+					ss = new ServerSocket();
+					ss.setReuseAddress(true);
+					ss.bind(new InetSocketAddress(SNAP_LISTEN_PORT));
+					snapServerSocket = ss;
+					while (snapServerRunning) {
+						Socket c;
+						try { c = ss.accept(); } catch (IOException e) { break; }
+						handleSnapClient(c);
+					}
+				} catch (Throwable t) {
+					Log.w(TAG, "Snap listener unavailable: " + t.getMessage());
+				} finally {
+					snapServerRunning = false;
+					snapServerSocket = null;
+					closeQuiet(ss);
+				}
+			}
+		}, "FastrollerSnapListen");
+		st.setDaemon(true);
+		st.start();
+	}
+
+	private void rememberPcIp(String ip) {
+		if (ip == null || ip.length() == 0) return;
+		if ("127.0.0.1".equals(ip) || "::1".equals(ip) || "localhost".equalsIgnoreCase(ip)) return;
+		lastPcIp = ip;
+		if (appCtxRef != null) {
+			try {
+				PreferenceManager.getDefaultSharedPreferences(appCtxRef).edit()
+						.putString(PREF_LAST_PC_IP, ip).commit();
+			} catch (Throwable ignored) { }
+		}
+	}
+
+	private void handleSnapClient(final Socket client) {
+		Thread t = new Thread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					client.setSoTimeout(3000);
+					client.setTcpNoDelay(true);
+					if (client.getInetAddress() != null) {
+						rememberPcIp(client.getInetAddress().getHostAddress());
+					}
+					BufferedReader br = new BufferedReader(new InputStreamReader(client.getInputStream(), "UTF-8"));
+					String line;
+					int w = reqW, h = reqH;
+					boolean front = useFront;
+					boolean doSnap = false;
+					while ((line = br.readLine()) != null) {
+						String cmd = line.trim();
+						if (cmd.length() == 0) continue;
+						String[] parts = cmd.split("\\s+");
+						if ("RES".equalsIgnoreCase(parts[0]) && parts.length >= 3) {
+							w = Integer.parseInt(parts[1]);
+							h = Integer.parseInt(parts[2]);
+						} else if ("CAM".equalsIgnoreCase(parts[0]) && parts.length >= 2) {
+							front = "front".equalsIgnoreCase(parts[1]);
+						} else if ("SNAP_ONCE".equalsIgnoreCase(parts[0]) || "SNAP".equalsIgnoreCase(parts[0])) {
+							doSnap = true;
+							break;
+						}
+					}
+					if (!doSnap) return;
+					byte[] jpg = null;
+					int rot = 0;
+					boolean isFront = useFront;
+					if (running && latestJpeg != null && latestJpeg.length > 0) {
+						jpg = latestJpeg;
+						rot = computePcAutoRotation();
+						isFront = useFront;
+					} else {
+						reqW = w;
+						reqH = h;
+						useFront = front;
+						isFront = front;
+						jpg = captureOneShotJpeg(w, h, front);
+						rot = computePcAutoRotation();
+					}
+					if (jpg != null && jpg.length > 0) {
+						DataOutputStream out = new DataOutputStream(client.getOutputStream());
+						writeFrotAndFsnp(out, rot, isFront, 1, jpg);
+						statusText = "Photo sent to PC (" + (jpg.length / 1024) + " KB)!";
+					}
+				} catch (Throwable e) {
+					Log.w(TAG, "Snap client error: " + e.getMessage());
+				} finally {
+					closeQuiet(client);
+				}
+			}
+		}, "FastrollerSnapCli");
+		t.setDaemon(true);
+		t.start();
+	}
+
+	private void writeFrotAndFsnp(DataOutputStream out, int rot, boolean isFront, int seq, byte[] jpg) throws IOException {
+		out.writeByte('F'); out.writeByte('R'); out.writeByte('O'); out.writeByte('T');
+		out.writeInt(rot);
+		out.writeInt(isFront ? 1 : 0);
+		out.writeByte('F'); out.writeByte('S'); out.writeByte('N'); out.writeByte('P');
+		out.writeInt(seq);
+		out.writeInt(jpg.length);
+		out.write(jpg, 0, jpg.length);
+		out.flush();
+	}
+
+	/** Briefly open camera off-screen (3 frames for exposure), return JPEG, and release camera immediately. */
+	private byte[] captureOneShotJpeg(int targetW, int targetH, boolean wantFront) {
+		if (appCtxRef != null && !hasPermission(appCtxRef)) {
+			statusText = "Camera permission required";
+			return null;
+		}
+		final Object done = new Object();
+		final byte[][] holder = new byte[1][];
+		final int[] count = new int[1];
+		final boolean[] finished = new boolean[1];
+		Camera tmpCam = null;
+		SurfaceTexture tmpTex = null;
+		synchronized (camLock) {
+			if (camera != null && latestJpeg != null) {
+				return latestJpeg;
+			}
+			try {
+				int cid = pickCameraId(wantFront);
+				if (cid < 0) return null;
+				activeCameraId = cid;
+				tmpCam = Camera.open(cid);
+				Camera.Parameters p = tmpCam.getParameters();
+				p.setPreviewFormat(ImageFormat.NV21);
+				Camera.Size chosen = pickBestSize(p.getSupportedPreviewSizes(), targetW, targetH);
+				final int w = chosen != null ? chosen.width : 640;
+				final int h = chosen != null ? chosen.height : 480;
+				if (chosen != null) p.setPreviewSize(w, h);
+				tmpCam.setParameters(p);
+				if (Build.VERSION.SDK_INT >= 11) {
+					tmpTex = new SurfaceTexture(10);
+					tmpCam.setPreviewTexture(tmpTex);
+				}
+				final Rect rect = new Rect(0, 0, w, h);
+				final Camera fCam = tmpCam;
+				fCam.setPreviewCallback(new Camera.PreviewCallback() {
+					@Override
+					public void onPreviewFrame(byte[] data, Camera c) {
+						if (finished[0] || data == null) return;
+						count[0]++;
+						if (count[0] < 3) return;
+						finished[0] = true;
+						try {
+							ByteArrayOutputStream bos = new ByteArrayOutputStream(64 * 1024);
+							new YuvImage(data, ImageFormat.NV21, w, h, null).compressToJpeg(rect, 80, bos);
+							holder[0] = bos.toByteArray();
+						} catch (Throwable ignored) { }
+						synchronized (done) { done.notifyAll(); }
+					}
+				});
+				tmpCam.startPreview();
+			} catch (Throwable t) {
+				Log.w(TAG, "One-shot camera open failed: " + t.getMessage());
+				if (tmpCam != null) try { tmpCam.release(); } catch (Throwable ignored) { }
+				if (tmpTex != null && Build.VERSION.SDK_INT >= 11) try { tmpTex.release(); } catch (Throwable ignored) { }
+				return null;
+			}
+			// Wait up to 2.5 s for frame #3
+			synchronized (done) {
+				long end = System.currentTimeMillis() + 2500;
+				while (!finished[0] && System.currentTimeMillis() < end) {
+					try { done.wait(250); } catch (InterruptedException ignored) { }
+				}
+			}
+			try { tmpCam.setPreviewCallback(null); } catch (Throwable ignored) { }
+			try { tmpCam.stopPreview(); } catch (Throwable ignored) { }
+			try { tmpCam.release(); } catch (Throwable ignored) { }
+			if (tmpTex != null && Build.VERSION.SDK_INT >= 11) try { tmpTex.release(); } catch (Throwable ignored) { }
+		}
+		return holder[0];
+	}
+
+	/** Push an instant one-shot snap directly to PC port 3149 (USB ADB reverse or last Wi-Fi PC IP). */
+	private boolean pushSnapToPc(byte[] jpg, int rot, boolean isFront) {
+		String[] targets = lastPcIp.length() > 0
+				? new String[] { "127.0.0.1", lastPcIp }
+				: new String[] { "127.0.0.1" };
+		for (String host : targets) {
+			Socket s = null;
+			try {
+				s = new Socket();
+				s.connect(new InetSocketAddress(host, SNAP_DROP_PORT), 1200);
+				s.setTcpNoDelay(true);
+				DataOutputStream out = new DataOutputStream(s.getOutputStream());
+				writeFrotAndFsnp(out, rot, isFront, ++encodeSeq, jpg);
+				return true;
+			} catch (Throwable ignored) {
+			} finally {
+				closeQuiet(s);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * One-tap photo snap even when Webcam is OFF:
+	 * - If webcam is already running, snaps immediately from live buffer (0-15 ms).
+	 * - If stopped, captures one shot off-screen and pushes straight to PC port 3149 (USB reverse or last Wi-Fi PC IP),
+	 *   then releases the camera immediately!
+	 */
+	public boolean startAndSnap(final Context ctx) {
+		if (ctx != null) appCtxRef = ctx.getApplicationContext();
 		if (running) {
 			autoStopAfterSnap = false;
-			return requestPhotoSnap();
+			if (activeClient != null) {
+				return requestPhotoSnap();
+			}
+			final byte[] jpg = latestJpeg;
+			if (jpg != null && jpg.length > 0) {
+				final int rot = computePcAutoRotation();
+				final boolean isF = useFront;
+				new Thread(new Runnable() {
+					@Override public void run() {
+						statusText = pushSnapToPc(jpg, rot, isF)
+								? "Photo sent to PC (" + (jpg.length / 1024) + " KB)!"
+								: "Open Fastroller PC to receive snap";
+					}
+				}, "FastrollerSnapPush").start();
+				return true;
+			}
 		}
 		if (!hasPermission(ctx)) {
 			statusText = "Camera permission required";
 			return false;
 		}
-		autoSnapPending = true;
-		autoStopAfterSnap = true;
-		framesSinceOpen = 0;
 		statusText = "Snapping photo...";
-		return start(ctx);
+		new Thread(new Runnable() {
+			@Override public void run() {
+				byte[] jpg = captureOneShotJpeg(reqW, reqH, useFront);
+				if (jpg == null || jpg.length == 0) {
+					statusText = "Could not capture photo";
+					return;
+				}
+				int rot = computePcAutoRotation();
+				boolean ok = pushSnapToPc(jpg, rot, useFront);
+				statusText = ok
+						? "Photo sent to PC (" + (jpg.length / 1024) + " KB)!"
+						: "Open Fastroller PC to receive snap";
+			}
+		}, "FastrollerQuickSnap").start();
+		return true;
 	}
 
 	public boolean start(Context ctx) {
@@ -851,6 +1110,7 @@ public final class CamStreamer {
 			DataOutputStream out = new DataOutputStream(client.getOutputStream());
 			String ip = client.getInetAddress() != null ? client.getInetAddress().getHostAddress() : "PC";
 			clientIp = ip;
+			rememberPcIp(ip);
 			statusText = "Streaming " + actualW + "x" + actualH + " to " + ip;
 
 			int lastSent = 0;

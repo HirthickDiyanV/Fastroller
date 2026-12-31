@@ -29,6 +29,8 @@ import fastroller_pc as fp
 
 CAM_REMOTE_PORT = 3147
 CAM_HTTP_PORT = 3148
+SNAP_DROP_PORT = 3149
+SNAP_REMOTE_PORT = 3151
 WEBCAM_NAME = "Fastroller Webcam"
 UNITY_CAPTURE_URL = "https://github.com/schellingb/UnityCapture"
 
@@ -677,6 +679,9 @@ class CamReceiver:
         self.last_photo_thumb_png: Optional[bytes] = None
         self.last_photo_seq: int = 0
         self._pending_snap_on_connect: bool = False
+        self._snap_srv: Optional[socket.socket] = None
+        self._snap_srv_thread: Optional[threading.Thread] = None
+        self._snap_srv_stop = threading.Event()
         self.uc_active: bool = False
         self.want_preview: bool = True
         self._last_pv_ms: float = 0.0
@@ -724,6 +729,123 @@ class CamReceiver:
 
     def request_snap_on_connect(self) -> None:
         self._pending_snap_on_connect = True
+
+    def start_snap_server(self) -> None:
+        """Listen on TCP 3149 for instant unsolicited phone->PC snaps (works even when Webcam is OFF)."""
+        if self._snap_srv is not None:
+            return
+        self._snap_srv_stop.clear()
+        try:
+            srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("0.0.0.0", SNAP_DROP_PORT))
+            srv.listen(4)
+            srv.settimeout(0.8)
+            self._snap_srv = srv
+        except OSError:
+            self._snap_srv = None
+            return
+
+        def _serve() -> None:
+            while not self._snap_srv_stop.is_set() and self._snap_srv is not None:
+                try:
+                    conn, _addr = self._snap_srv.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                threading.Thread(target=self._handle_incoming_snap_conn, args=(conn,), daemon=True, name="FastrollerSnapDrop").start()
+
+        t = threading.Thread(target=_serve, daemon=True, name="FastrollerSnapSrv")
+        self._snap_srv_thread = t
+        t.start()
+
+    def stop_snap_server(self) -> None:
+        self._snap_srv_stop.set()
+        s = self._snap_srv
+        self._snap_srv = None
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def _handle_incoming_snap_conn(self, conn: socket.socket) -> None:
+        try:
+            conn.settimeout(5.0)
+            while True:
+                hdr = self._recv_exact_sock(conn, 12)
+                if hdr is None:
+                    break
+                sig, a, b = struct.unpack(">4sII", hdr)
+                if sig == b"FROT":
+                    self.auto_rotate_deg = int(a) % 360
+                    self.phone_is_front = bool(b)
+                    continue
+                if sig == b"FSNP":
+                    if b == 0 or b > 32 * 1024 * 1024:
+                        break
+                    pjpg = self._recv_exact_sock(conn, b)
+                    if pjpg is None:
+                        break
+                    self._handle_photo_snap(pjpg)
+                    break
+                break
+        except OSError:
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+    @staticmethod
+    def _recv_exact_sock(sock: socket.socket, n: int) -> Optional[bytes]:
+        buf = bytearray()
+        while len(buf) < n:
+            chunk = sock.recv(n - len(buf))
+            if not chunk:
+                return None
+            buf.extend(chunk)
+        return bytes(buf) if len(buf) == n else None
+
+    def snap_once(self, host: str, adb_path: str = "", serial: str = "",
+                  resolution: Tuple[int, int] = (1280, 720), front: bool = True) -> None:
+        """One-shot PC->phone photo snap over port 3151 WITHOUT starting webcam streaming."""
+        def _worker() -> None:
+            if host in ("127.0.0.1", "localhost") and adb_path:
+                base = [adb_path] + (["-s", serial] if serial and serial != "auto" else [])
+                flags = 0x08000000 if sys.platform == "win32" else 0
+                for args in (
+                    base + ["forward", f"tcp:{SNAP_REMOTE_PORT}", f"tcp:{SNAP_REMOTE_PORT}"],
+                    base + ["reverse", f"tcp:{SNAP_DROP_PORT}", f"tcp:{SNAP_DROP_PORT}"],
+                ):
+                    try:
+                        subprocess.run(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, creationflags=flags)
+                    except Exception:
+                        pass
+            sock = None
+            try:
+                sock = socket.create_connection((host, SNAP_REMOTE_PORT), timeout=2.5)
+                sock.settimeout(8.0)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                cam_arg = "front" if front else "back"
+                sock.sendall(f"RES {int(resolution[0])} {int(resolution[1])}\nCAM {cam_arg}\nSNAP_ONCE\n".encode("utf-8"))
+                self._handle_incoming_snap_conn(sock)
+                sock = None
+            except OSError:
+                self.last_photo_status = "Open Fastroller on phone first (port 3151 unreachable)"
+                self.last_photo_path = ""
+                self.last_photo_thumb_png = None
+                self.last_photo_seq += 1
+            finally:
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+
+        threading.Thread(target=_worker, daemon=True, name="FastrollerSnapOnce").start()
 
     def _handle_photo_snap(self, jpg: bytes) -> None:
         want_save = bool(self.photo_save)
@@ -883,9 +1005,11 @@ class CamReceiver:
                     cmd = [adb_path]
                     if serial and serial != "auto":
                         cmd += ["-s", serial]
-                    cmd += ["forward", f"tcp:{port}", f"tcp:{CAM_REMOTE_PORT}"]
-                    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
-                                   creationflags=0x08000000 if sys.platform == "win32" else 0)
+                    flags = 0x08000000 if sys.platform == "win32" else 0
+                    subprocess.run(cmd + ["forward", f"tcp:{port}", f"tcp:{CAM_REMOTE_PORT}"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, creationflags=flags)
+                    subprocess.run(cmd + ["reverse", f"tcp:{SNAP_DROP_PORT}", f"tcp:{SNAP_DROP_PORT}"],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3, creationflags=flags)
                 except Exception:
                     pass
             sock = None

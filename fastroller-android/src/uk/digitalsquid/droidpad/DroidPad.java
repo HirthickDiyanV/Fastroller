@@ -1291,6 +1291,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			return;
 		}
 		rescanAndRefreshLists();
+		CamStreamer.get().ensureSnapListener(this);
 	}
 
 	private ModeListAdapter jsModes, mouseModes, slideModes;

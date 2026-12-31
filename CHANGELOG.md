@@ -59,6 +59,22 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2b. Release v5.1.5 — Off-Tab Snap Without Webcam, PC Scrollbars & Smooth Window Resizing (2026-12-31)
+
+- **Snap without Webcam (and off-tab inside Fastroller!) (`CamStreamer.java`, `DroidPad.java`, `fastroller_cam.py`, `fastroller_gui.py`):**
+  - Added socket-only snap listener on phone port **`3151`** (`ensureSnapListener()`, started in `DroidPad.onResume()`) — **zero camera hardware open, zero privacy dot, zero foreground service/notification, 0% battery** when idle.
+  - Added PC snap-drop server on port **`3149`** (`start_snap_server()` + automatic `adb reverse tcp:3149 tcp:3149`) and one-shot `snap_once()`.
+  - **PC → Phone:** Clicking **`Snap Photo (Space)`** while webcam is OFF sends `SNAP_ONCE` to port `3151`; phone briefly opens camera off-screen (3 frames for exposure), returns `FROT` + `FSNP`, and releases the camera immediately without toggling `Start Webcam`. Works from **any tab inside Fastroller**.
+  - **Phone → PC:** Tapping **`Snap Photo`** while webcam is OFF pushes `FROT` + `FSNP` straight to PC port `3149` (USB reverse or remembered Wi-Fi PC IP) and releases the camera immediately.
+- **PC scrollbars on `Camera & Photo` & `Mic` (`fastroller_gui.py`):** Wrapped both tabs in `_make_scrollable_col(parent, horiz=True)` so auto-hiding dark vertical and horizontal scrollbars keep every control accessible at any window size.
+- **Fixed laggy window resizing (`fastroller_gui.py`):** Debounced `_bind_autohide_scrollbar` (`after_idle` + state guard, breaks the synchronous `pack`/`pack_forget` feedback loop) and `_make_scrollable_col` (`after_idle` + unchanged-width guard), and skipped off-tab redraws for Custom Layout Maker and Community card previews (debounced to 16 ms when visible).
+- **Latency impact:** **0 ms** on controller (`3141`), mic (`3145`), and active camera stream (`3147`). **Improved** PC UI responsiveness when resizing.
+- **Version Bump (`v5.1.5`):** PC `5.1.5`, Setup `5.1.5`, Android `versionCode=308` / `5.1.5`.
+- **Release artifacts (`Fastroller/releases/v5.1.5/`):**
+  - `Fastroller-Setup.exe`: `22,467,692` bytes, SHA-256 `699F1C6ED915D5AAE1BD0694DCEE9E5991E1AE95A51E558A56F73E1DEEFB129D`
+  - `Fastroller.apk`: `1,046,181` bytes, SHA-256 `73A30793B6B7EAFB4768CCDE684442437217FC4A17C9AD39B79FA6FDBF589614`
+  - `Fastroller.exe`: `15,908,379` bytes, SHA-256 `C62515A1CEB92A7A2C9A7614F4D51AE04B5795D68A3D4ACF35C8F0B5E775641D`
+
 ## 2a. Release v5.1.4 — Larger PC Preview, 1-Tap Snap Without Webcam & Higher Camera FPS (2026-12-31)
 
 - **Larger centered PC preview (`fastroller_cam.py`, `fastroller_gui.py`):** Expanded PC preview cap from `352×198` → `560×380` (`560×315` landscape = **2.5× larger area**, `214×380` portrait = **nearly 2× taller**) centered cleanly above controls with zero black bars at any window width.

@@ -1680,6 +1680,7 @@ class FastrollerGUI(tk.Tk):
         self._mic_dev_map: Dict[str, int] = {}
         self._cam_rx = fcam.CamReceiver()
         self._cam_rx.want_preview = False
+        self._cam_rx.start_snap_server()
         self._cam_pv_seq = -1
         self._cam_photo: Optional[tk.PhotoImage] = None
         self._cam_poll_job: Optional[str] = None
@@ -1809,32 +1810,96 @@ class FastrollerGUI(tk.Tk):
         self._on_notebook_tab_changed()
 
     @staticmethod
-    def _bind_autohide_scrollbar(canvas: tk.Canvas, sb: ttk.Scrollbar) -> None:
-        def _yscroll(first: str, last: str) -> None:
-            sb.set(first, last)
+    def _bind_autohide_scrollbar(canvas: tk.Canvas, sb: ttk.Scrollbar, side: str = "right", fill: str = "y") -> None:
+        state = {"shown": False, "pending": False, "need": False}
+
+        def _apply() -> None:
+            state["pending"] = False
+            want = state["need"]
+            if want == state["shown"]:
+                return
+            state["shown"] = want
             try:
-                f, l = float(first), float(last)
-                if f <= 0.001 and l >= 0.999:
-                    if sb.winfo_ismapped():
-                        sb.pack_forget()
+                if want:
+                    sb.pack(side=side, fill=fill)
                 else:
-                    if not sb.winfo_ismapped():
-                        sb.pack(side="right", fill="y")
+                    sb.pack_forget()
             except Exception:
                 pass
 
-        canvas.configure(yscrollcommand=_yscroll)
+        def _scroll(first: str, last: str) -> None:
+            sb.set(first, last)
+            try:
+                f, l = float(first), float(last)
+                need = not (f <= 0.001 and l >= 0.999)
+                if need != state["need"]:
+                    state["need"] = need
+                    if not state["pending"]:
+                        state["pending"] = True
+                        canvas.after_idle(_apply)
+            except Exception:
+                pass
 
-    def _make_scrollable_col(self, parent: tk.Frame) -> Tuple[tk.Frame, tk.Frame]:
+        if fill == "y":
+            canvas.configure(yscrollcommand=_scroll)
+        else:
+            canvas.configure(xscrollcommand=_scroll)
+
+    def _make_scrollable_col(self, parent: tk.Frame, horiz: bool = False) -> Tuple[tk.Frame, tk.Frame]:
         outer = tk.Frame(parent, bg=BG)
         canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
         sb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        sb_x = ttk.Scrollbar(outer, orient="horizontal", command=canvas.xview) if horiz else None
         inner = tk.Frame(canvas, bg=BG)
         win_id = canvas.create_window((0, 0), window=inner, anchor="nw")
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win_id, width=e.width))
+        last_sz = {"w": -1, "sr_pending": False, "cw_pending": False, "cw": 0}
+
+        def _sync_sr() -> None:
+            last_sz["sr_pending"] = False
+            try:
+                bb = canvas.bbox("all")
+                if bb:
+                    canvas.configure(scrollregion=bb)
+            except Exception:
+                pass
+
+        def _sync_cw() -> None:
+            last_sz["cw_pending"] = False
+            w = last_sz["cw"]
+            if w <= 0:
+                return
+            try:
+                if horiz:
+                    req_w = inner.winfo_reqwidth()
+                    target_w = max(w, req_w)
+                else:
+                    target_w = w
+                if target_w != last_sz["w"]:
+                    last_sz["w"] = target_w
+                    canvas.itemconfigure(win_id, width=target_w)
+            except Exception:
+                pass
+
+        def _on_inner_cfg(_e) -> None:
+            if not last_sz["sr_pending"]:
+                last_sz["sr_pending"] = True
+                canvas.after_idle(_sync_sr)
+            if horiz and not last_sz["cw_pending"]:
+                last_sz["cw_pending"] = True
+                canvas.after_idle(_sync_cw)
+
+        def _on_canvas_cfg(e) -> None:
+            last_sz["cw"] = int(e.width)
+            if not last_sz["cw_pending"]:
+                last_sz["cw_pending"] = True
+                canvas.after_idle(_sync_cw)
+
+        inner.bind("<Configure>", _on_inner_cfg)
+        canvas.bind("<Configure>", _on_canvas_cfg)
+        if sb_x is not None:
+            self._bind_autohide_scrollbar(canvas, sb_x, side="bottom", fill="x")
+        self._bind_autohide_scrollbar(canvas, sb, side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
-        self._bind_autohide_scrollbar(canvas, sb)
 
         def _on_wheel(ev) -> None:
             try:
@@ -1843,9 +1908,18 @@ class FastrollerGUI(tk.Tk):
             except Exception:
                 pass
 
+        def _on_shift_wheel(ev) -> None:
+            if sb_x is None:
+                return
+            try:
+                if inner.winfo_reqwidth() > canvas.winfo_width():
+                    canvas.xview_scroll(int(-1 * (ev.delta / 120)), "units")
+            except Exception:
+                pass
+
         for w in (canvas, inner):
-            w.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", _on_wheel))
-            w.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
+            w.bind("<Enter>", lambda _e: (canvas.bind_all("<MouseWheel>", _on_wheel), canvas.bind_all("<Shift-MouseWheel>", _on_shift_wheel)))
+            w.bind("<Leave>", lambda _e: (canvas.unbind_all("<MouseWheel>"), canvas.unbind_all("<Shift-MouseWheel>")))
         return outer, inner
 
     def _build_player_bar(self, parent: tk.Frame, include_quick_btns: bool = False) -> tk.Frame:
@@ -2585,6 +2659,8 @@ class FastrollerGUI(tk.Tk):
         self._comm_render_cards()
 
     def _comm_draw_preview(self, canvas: tk.Canvas, payload: dict) -> None:
+        if getattr(self, "_active_page", None) is not getattr(self, "_tab_community", None):
+            return
         canvas.delete("all")
         cw = int(canvas.winfo_width())
         ch = int(canvas.winfo_height())
@@ -2730,7 +2806,13 @@ class FastrollerGUI(tk.Tk):
             payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
             pv = tk.Canvas(card, width=680, height=200, bg=_THEME["bar_bg"], highlightthickness=1, highlightbackground=BORDER)
             pv.pack(fill="x", pady=(8, 0))
-            pv.bind("<Configure>", lambda _e, c=pv, p=payload: self._comm_draw_preview(c, p))
+            def _on_pv_cfg(_e, c=pv, p=payload):
+                if getattr(self, "_active_page", None) is getattr(self, "_tab_community", None):
+                    sz = (int(c.winfo_width()), int(c.winfo_height()))
+                    if sz != getattr(c, "_last_pv_sz", None):
+                        c._last_pv_sz = sz
+                        self._comm_draw_preview(c, p)
+            pv.bind("<Configure>", _on_pv_cfg)
             self._comm_draw_preview(pv, payload)
             self._install_hover_polish(card)
 
@@ -2916,7 +2998,9 @@ class FastrollerGUI(tk.Tk):
         ])
 
     def _build_mic_tab(self, parent: tk.Frame) -> None:
-        wrap = tk.Frame(parent, bg=BG, padx=16, pady=14)
+        sc_outer, sc_inner = self._make_scrollable_col(parent, horiz=True)
+        sc_outer.pack(fill="both", expand=True)
+        wrap = tk.Frame(sc_inner, bg=BG, padx=16, pady=14)
         wrap.pack(fill="both", expand=True)
 
         card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=16)
@@ -3093,7 +3177,9 @@ class FastrollerGUI(tk.Tk):
     }
 
     def _build_webcam_tab(self, parent: tk.Frame) -> None:
-        wrap = tk.Frame(parent, bg=BG, padx=16, pady=14)
+        sc_outer, sc_inner = self._make_scrollable_col(parent, horiz=True)
+        sc_outer.pack(fill="both", expand=True)
+        wrap = tk.Frame(sc_inner, bg=BG, padx=16, pady=14)
         wrap.pack(fill="both", expand=True)
 
         card = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=14)
@@ -3387,15 +3473,10 @@ class FastrollerGUI(tk.Tk):
             if not host:
                 messagebox.showwarning("Camera & Photo", "Connect your phone via USB or enter its Wi-Fi IP in the Connection tab first.")
                 return
-            self._cam_rx.request_snap_on_connect()
             w, h = self._CAM_RES_MAP.get(self.var_cam_res.get(), (1280, 720))
             self._cam_rx.mirror = bool(self.var_cam_mirror.get())
-            self._cam_rx.want_preview = True
-            self._cam_pv_seq = -1
-            self._cam_rx.start(host, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
-            self.btn_cam_toggle.config(text="Stop Webcam", bg=RED, fg=FG)
-            self.lbl_cam_photo_status.config(text="Connecting & snapping photo...", fg=AMBER)
-            self._cam_start_poll()
+            self.lbl_cam_photo_status.config(text="Snapping photo from phone...", fg=AMBER)
+            self._cam_rx.snap_once(host, adb_path=adb_path, serial=serial, resolution=(w, h), front=bool(self.var_cam_front.get()))
             return
         self.lbl_cam_photo_status.config(text="Snapping photo...", fg=AMBER)
         self._cam_rx.snap_photo()
@@ -3638,7 +3719,21 @@ class FastrollerGUI(tk.Tk):
 
         self.lm_canvas = tk.Canvas(right_pane, bg="#06161d", highlightthickness=1, highlightbackground=BORDER)
         self.lm_canvas.pack(fill="both", expand=True)
-        self.lm_canvas.bind("<Configure>", lambda _e: self._draw_layout_canvas())
+        def _on_lm_cfg(e) -> None:
+            if getattr(self, "_active_page", None) is not getattr(self, "_tab_layout", None):
+                return
+            sz = (int(e.width), int(e.height))
+            if sz == getattr(self, "_lm_last_sz", None):
+                return
+            self._lm_last_sz = sz
+            job = getattr(self, "_lm_redraw_job", None)
+            if job is not None:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+            self._lm_redraw_job = self.after(16, self._draw_layout_canvas)
+        self.lm_canvas.bind("<Configure>", _on_lm_cfg)
         self.lm_canvas.bind("<Button-1>", self._lm_press)
         self.lm_canvas.bind("<B1-Motion>", self._lm_drag)
         self.lm_canvas.bind("<ButtonRelease-1>", self._lm_release)
@@ -6231,6 +6326,10 @@ class FastrollerGUI(tk.Tk):
         self._force_exit()
 
     def _force_exit(self) -> None:
+        try:
+            self._cam_rx.stop_snap_server()
+        except Exception:
+            pass
         self._save_settings()
         self._closing = True
         if hasattr(self, "_tray"):
