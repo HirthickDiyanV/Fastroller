@@ -159,18 +159,18 @@ public class App extends Application {
 			f1.add(new HudWidget(0.25f, 0.19f, 0.5f, 0.47f, true, "hud_f1"));
 			f1.add(new Slider(0.0f, 0.0167f, 0.24f, 0.9706f, true, Orientation.Y).setPedal(true).setTopHoldPct(0.04f).setLabel("BRAKE").setAxisTarget("lt"));
 			f1.add(new Slider(0.76f, 0.02f, 0.24f, 0.98f, true, Orientation.Y).setPedal(true).setTopHoldPct(0.11f).setLabel("GAS").setAxisTarget("rt"));
-			f1.add(new Button(0.25f, 0.01f, 0.095f, 0.17f, true, "Shift -", 12).setXboxTarget("LB"));
-			f1.add(new Button(0.35f, 0.01f, 0.095f, 0.17f, true, "DRS", 12).setXboxTarget("A"));
-			f1.add(new Button(0.45f, 0.01f, 0.095f, 0.17f, true, "Radio", 12).setXboxTarget("Y"));
-			f1.add(new Button(0.55f, 0.01f, 0.095f, 0.17f, true, "ERS", 12).setXboxTarget("B"));
-			f1.add(new Button(0.65f, 0.01f, 0.095f, 0.17f, true, "Shift +", 12).setXboxTarget("RB"));
+			f1.add(new Button(0.25f, 0.01f, 0.095f, 0.17f, true, "Shift -", 12).setXboxTarget("KEY_Q"));
+			f1.add(new Button(0.35f, 0.01f, 0.095f, 0.17f, true, "DRS", 12).setXboxTarget("KEY_D"));
+			f1.add(new Button(0.45f, 0.01f, 0.095f, 0.17f, true, "Radio", 12).setXboxTarget("KEY_R"));
+			f1.add(new Button(0.55f, 0.01f, 0.095f, 0.17f, true, "ERS", 12).setXboxTarget("KEY_E"));
+			f1.add(new Button(0.65f, 0.01f, 0.095f, 0.17f, true, "Shift +", 12).setXboxTarget("KEY_W"));
 			f1.add(new Button(0.25f, 0.67f, 0.12f, 0.15f, true, "BB -", 12).setXboxTarget("KEY_K"));
 			f1.add(new Button(0.375f, 0.67f, 0.12f, 0.15f, true, "BB +", 12).setXboxTarget("KEY_J"));
 			f1.add(new Button(0.5f, 0.67f, 0.12f, 0.15f, true, "DIFF -", 12).setXboxTarget("KEY_U"));
 			f1.add(new Button(0.625f, 0.67f, 0.12f, 0.15f, true, "DIFF +", 12).setXboxTarget("KEY_I"));
-			f1.add(new Button(0.25f, 0.83f, 0.16f, 0.16f, true, "PIT", 12).setXboxTarget("X"));
-			f1.add(new Button(0.42f, 0.83f, 0.16f, 0.16f, true, "MFD", 12).setXboxTarget("START"));
-			f1.add(new Button(0.59f, 0.83f, 0.16f, 0.16f, true, "BOX", 12).setXboxTarget("BACK"));
+			f1.add(new Button(0.25f, 0.83f, 0.16f, 0.16f, true, "PIT", 12).setXboxTarget("KEY_P"));
+			f1.add(new Button(0.42f, 0.83f, 0.16f, 0.16f, true, "MFD", 12).setXboxTarget("KEY_M"));
+			f1.add(new Button(0.59f, 0.83f, 0.16f, 0.16f, true, "BOX", 12).setXboxTarget("KEY_B"));
 			ret.add(f1);
 
 			// Built-in Fighting Pad (Street Fighter 3x3 arcade grid with Y+B & A+B combo buttons — matches Ref SS/Update 3)

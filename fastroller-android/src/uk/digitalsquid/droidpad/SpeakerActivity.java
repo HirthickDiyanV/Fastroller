@@ -31,6 +31,7 @@ public final class SpeakerActivity extends Activity {
         card.addView(help);
         speaker = new PcSpeaker(card,fg,AppTheme.accent(light),AppTheme.onAccent(light));
         setContentView(scroll);
+        EdgeToEdgeHelper.apply(this, AppTheme.bg(light), light);
         card.requestFocus();
     }
 

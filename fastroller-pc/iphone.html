@@ -196,7 +196,7 @@ const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,5
  item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
  item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
 const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
-const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 19, "w": 50, "h": 47, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 4, "x": 25, "y": 1, "w": 9.5, "h": 17, "label": "Shift -"}, {"id": 0, "x": 35, "y": 1, "w": 9.5, "h": 17, "label": "DRS"}, {"id": 3, "x": 45, "y": 1, "w": 9.5, "h": 17, "label": "Radio"}, {"id": 1, "x": 55, "y": 1, "w": 9.5, "h": 17, "label": "ERS"}, {"id": 5, "x": 65, "y": 1, "w": 9.5, "h": 17, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 67, "w": 12, "h": 15, "label": "BB -"}, {"id": 30, "x": 37.5, "y": 67, "w": 12, "h": 15, "label": "BB +"}, {"id": 41, "x": 50.0, "y": 67, "w": 12, "h": 15, "label": "DIFF -"}, {"id": 29, "x": 62.5, "y": 67, "w": 12, "h": 15, "label": "DIFF +"}, {"id": 2, "x": 25, "y": 83, "w": 16, "h": 16, "label": "PIT"}, {"id": 7, "x": 42, "y": 83, "w": 16, "h": 16, "label": "MFD"}, {"id": 6, "x": 59, "y": 83, "w": 16, "h": 16, "label": "BOX"}]]]);
+const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 19, "w": 50, "h": 47, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 37, "x": 25, "y": 1, "w": 9.5, "h": 17, "label": "Shift -"}, {"id": 24, "x": 35, "y": 1, "w": 9.5, "h": 17, "label": "DRS"}, {"id": 38, "x": 45, "y": 1, "w": 9.5, "h": 17, "label": "Radio"}, {"id": 25, "x": 55, "y": 1, "w": 9.5, "h": 17, "label": "ERS"}, {"id": 43, "x": 65, "y": 1, "w": 9.5, "h": 17, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 67, "w": 12, "h": 15, "label": "BB -"}, {"id": 30, "x": 37.5, "y": 67, "w": 12, "h": 15, "label": "BB +"}, {"id": 41, "x": 50.0, "y": 67, "w": 12, "h": 15, "label": "DIFF -"}, {"id": 29, "x": 62.5, "y": 67, "w": 12, "h": 15, "label": "DIFF +"}, {"id": 36, "x": 25, "y": 83, "w": 16, "h": 16, "label": "PIT"}, {"id": 33, "x": 42, "y": 83, "w": 16, "h": 16, "label": "MFD"}, {"id": 22, "x": 59, "y": 83, "w": 16, "h": 16, "label": "BOX"}]]]);
 let saved=JSON.parse(localStorage.getItem('custom')||'{}');
 for(const [name,list] of Object.entries(saved))layouts.set(name,list);
 let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
@@ -235,15 +235,15 @@ function pointer(node,down,move,up){
  node.onlostpointercapture=node.onpointerup=node.onpointercancel=e=>{if(id===e.pointerId){id=null;up(e)}};
 }
 function place(n,c){Object.assign(n.style,{left:c.x+'%',top:c.y+'%',width:c.w+'%',height:c.h+'%'})}
-const mfdCodes=[100,12,101,14,103,15,102,13,104];
+const mfdCodes=[100,114,101,116,103,117,102,115,104];
 let dash=null,dashTime=-3000;
 function subscribeDash(){if(ready)send('dashboard',{enabled:board.some(c=>c.id===20)&&tab==='game'})}
 function paintDash(){
  for(const canvas of el('board').querySelectorAll('canvas')){
   const ctx=canvas.getContext('2d'), f=performance.now()-dashTime<2000?dash:null;
   const opt=f?.style||{}, order=opt.order||'01234567';
-  if(canvas.idx>=order.length||(opt.timeout&&performance.now()-canvas.changed>1000*opt.timeout))canvas.idx=0;
-  const page=+order[canvas.idx],cells=f?.pages[page];
+  if(canvas.idx>=order.length||(opt.timeout&&performance.now()-canvas.changed>1000*opt.timeout)){canvas.idx=0;canvas.directMfd=false}
+  const page=canvas.directMfd?7:+order[canvas.idx],cells=f?.pages[page];
   const rgb=n=>'#'+n.toString(16).padStart(6,'0');
   const accent=rgb(opt.accent??0x68e5f5);
   const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
@@ -318,7 +318,7 @@ function draw(){
       }
       return;
      }
-     screen.idx=(screen.idx+(dx<0?1:-1)+count)%count;screen.changed=performance.now();paintDash();
+     screen.directMfd=false;screen.idx=(screen.idx+(dx<0?1:-1)+count)%count;screen.changed=performance.now();paintDash();
     });
     return;
    }
@@ -347,6 +347,15 @@ function draw(){
   pointer(b,e=>{
    if(editing){selected=i;const r=b.getBoundingClientRect();sx=e.clientX-r.left;sy=e.clientY-r.top;
     [...target.children].forEach(n=>n.style.outline='');b.style.outline='2px solid var(--accent)';return}
+   if(String(c.label).toUpperCase()==='MFD'){
+    const slot=(dash?.style?.order||'01234567').indexOf('7');
+    for(const screen of target.querySelectorAll('canvas')){
+     screen.directMfd=slot<0;
+     screen.idx=Math.max(0,slot);
+     screen.changed=performance.now();
+    }
+    paintDash();
+   }
    motion(e);
   },motion,()=>{
    if(editing)return;

@@ -99,6 +99,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		setContentView(R.layout.main2);
 		getWindow().getDecorView().setBackgroundColor(AppTheme.bg(appliedWhiteTheme));
 		EdgeToEdgeHelper.apply(this, AppTheme.bg(appliedWhiteTheme), appliedWhiteTheme);
+        findViewById(R.id.mainRootFrame).setBackgroundColor(AppTheme.bg(appliedWhiteTheme));
 		// tabHost = (TabHost) findViewById(android.R.id.tabhost);
 		tabHost = getTabHost();
 		
@@ -231,9 +232,14 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		View layoutMakerBtn = findViewById(R.id.openLayoutMakerBtn);
 		if (layoutMakerBtn != null) {
 			layoutMakerBtn.setOnClickListener(this);
-			layoutMakerBtn.setBackgroundColor(AppTheme.accent(appliedWhiteTheme));
+			if (Build.VERSION.SDK_INT>=21) {
+                layoutMakerBtn.setBackgroundTintList(null);
+                layoutMakerBtn.setStateListAnimator(null);
+                layoutMakerBtn.setElevation(0f);
+            }
+            layoutMakerBtn.setBackgroundColor(appliedWhiteTheme ? 0xff163250 : 0xff243955);
 			if (layoutMakerBtn instanceof TextView) {
-				((TextView) layoutMakerBtn).setTextColor(AppTheme.onAccent(appliedWhiteTheme));
+				((TextView) layoutMakerBtn).setTextColor(0xffffffff);
 			}
 			updateLayoutMakerBtnVisibility(tabHost != null ? tabHost.getCurrentTabTag() : "jsTab");
 		}
@@ -820,7 +826,9 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 			TextView settingsRow = new TextView(this);
 			settingsRow.setText("Settings & Themes");
-			settingsRow.setTextColor(fg);
+			settingsRow.setTextColor(appliedWhiteTheme ? 0xff101820 : 0xffffffff);
+            settingsRow.setBackgroundColor(appliedWhiteTheme ? 0xffd5e4f3 : 0xff253750);
+            settingsRow.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
 			settingsRow.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
 			settingsRow.setPadding(Math.round(18 * d), Math.round(12 * d), Math.round(18 * d), Math.round(12 * d));
 			settingsRow.setOnClickListener(new OnClickListener() {
@@ -1294,8 +1302,39 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 	}
 
 	@Override
-	protected void onResume() {
-		super.onResume();
+	protected void onPause() {
+        settleTabs();
+        super.onPause();
+    }
+
+    private void settleTabs() {
+        if (tabHost == null) return;
+        finishActiveTabAnim();
+        swipeDragging = swipeTracking = false;
+        swipeLastDx = lastFlingVelX = lastFlingDx = 0;
+        View active = tabHost.getCurrentView();
+        if (active != null && Build.VERSION.SDK_INT>=12) {
+            active.animate().setListener(null).cancel();
+            active.setTranslationX(0f);
+            active.setAlpha(1f);
+        }
+        lastTabIndex = tabHost.getCurrentTab();
+        lastBarPos = barPosOfTag(tabHost.getCurrentTabTag());
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && tabHost!=null && Build.VERSION.SDK_INT>=20) {
+            if (Build.VERSION.SDK_INT>=30 && getWindow().getInsetsController()!=null)
+                getWindow().getInsetsController().show(android.view.WindowInsets.Type.systemBars());
+            findViewById(android.R.id.content).requestApplyInsets();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        settleTabs();
 		if (!AppTheme.getThemeId(this).equals(appliedThemeId)) {
 			if (Build.VERSION.SDK_INT >= 11) {
 				recreate();

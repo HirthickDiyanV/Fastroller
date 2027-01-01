@@ -45,9 +45,18 @@ public final class Formula {
         }
     };
     private int page;
+    private boolean directMfd;
+
+    public void openMfd() {
+        int slot=order.indexOf('7');
+        directMfd=slot<0;
+        if(slot>=0) index=slot;
+        page=7;
+        changed=SystemClock.elapsedRealtime();
+    }
     private static final String[] shortcuts={"SETUP","UP","PIT SETUP","LEFT","ENGINE","RIGHT","DAMAGE","DOWN","TEMPS"};
     private static final String[] labels={"F1","▲","F2","◀","F4","▶","F3","▼","F5"};
-    private static final int[] codes={100,12,101,14,103,15,102,13,104};
+    private static final int[] codes={100,114,101,116,103,117,102,115,104};
     private volatile int pressed;
     private volatile long until;
     public int code(){
@@ -66,6 +75,7 @@ public final class Formula {
             }
             return;
         }
+        directMfd=false;
         index=(index+(dx<0?1:-1)+order.length())%order.length();
         changed=SystemClock.elapsedRealtime();
     }
@@ -86,8 +96,8 @@ public final class Formula {
         if(order.length()<1 || order.length()>8) order="01234567";
         sensitivity=opts.optDouble("swipe",.12);
         int timeout=opts.optInt("timeout",0);
-        if(index>=order.length() || (timeout>0 && now-changed>timeout*1000L)) index=0;
-        page=Math.max(0,Math.min(7,order.charAt(index)-48));
+        if(index>=order.length() || (timeout>0 && now-changed>timeout*1000L)) { index=0; directMfd=false; }
+        page=directMfd ? 7 : Math.max(0,Math.min(7,order.charAt(index)-48));
         JSONArray pages=f==null?null:f.optJSONArray("pages");
         JSONArray cells=pages==null?null:pages.optJSONArray(page);
         int accent=opts.optInt("accent",0xff68e5f5)|0xff000000;

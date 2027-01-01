@@ -91,6 +91,13 @@ public class HudWidget extends Item {
 
 	private transient volatile Formula formula;
 
+    public void openMfd() {
+        if (isFormula()) {
+            if (formula == null) formula = new Formula();
+            formula.openMfd();
+        }
+    }
+
     public boolean capture(float x, float y) {
         return formula != null && formula.area.contains(x,y);
     }

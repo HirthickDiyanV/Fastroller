@@ -67,6 +67,11 @@ public final class EdgeToEdgeHelper {
             final View content = act.findViewById(android.R.id.content);
             if (content == null || Build.VERSION.SDK_INT < 20) return;
 
+            if (act instanceof DroidPad) {
+                content.setBackgroundColor(bgColor);
+                if (Build.VERSION.SDK_INT >= 30) win.setDecorFitsSystemWindows(false);
+                if (Build.VERSION.SDK_INT >= 29) win.setNavigationBarContrastEnforced(false);
+            }
             final int baseL = content.getPaddingLeft();
             final int baseT = content.getPaddingTop();
             final int baseR = content.getPaddingRight();
@@ -83,6 +88,8 @@ public final class EdgeToEdgeHelper {
                         t = sys.top;
                         r = sys.right;
                         b = sys.bottom;
+                        if (act instanceof DroidPad)
+                            b = Math.max(b,insets.getInsets(WindowInsets.Type.ime()).bottom);
                     } else {
                         l = insets.getSystemWindowInsetLeft();
                         t = insets.getSystemWindowInsetTop();

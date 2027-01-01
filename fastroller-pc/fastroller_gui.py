@@ -474,18 +474,18 @@ def make_builtin_phone_layouts() -> List[Dict]:
             {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.19, 'width': 0.5, 'height': 0.47, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'BRAKE', 'topHoldPct': 4, 'orientation': 'y', 'x': 0.0, 'y': 0.0167, 'width': 0.24, 'height': 0.9706, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'GAS', 'topHoldPct': 11, 'orientation': 'y', 'x': 0.76, 'y': 0.02, 'width': 0.24, 'height': 0.98, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
-            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'LB', 'reset': False},
-            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.35, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'A', 'reset': False},
-            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.45, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'Y', 'reset': False},
-            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.55, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'B', 'reset': False},
-            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.65, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'RB', 'reset': False},
+            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_Q', 'reset': False},
+            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.35, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_D', 'reset': False},
+            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.45, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_R', 'reset': False},
+            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.55, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_E', 'reset': False},
+            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.65, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_W', 'reset': False},
             {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.25, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_K', 'reset': False},
             {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.375, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
             {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.5, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_U', 'reset': False},
             {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.625, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_I', 'reset': False},
-            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
-            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.42, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
-            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.59, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False}]},
+            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_P', 'reset': False},
+            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.42, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_M', 'reset': False},
+            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.59, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_B', 'reset': False}]},
         {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
@@ -4178,7 +4178,7 @@ class FastrollerGUI(tk.Tk):
         keyboard = tk.BooleanVar(value=style["keyboard"])
         tk.Checkbutton(win,text="Allow connected controllers to send keyboard keys to the focused window",
                        variable=keyboard,bg=PANEL,fg=FG,selectcolor=BG).grid(row=7,columnspan=2)
-        tk.Label(win,text="Formula Wheel     BB + / −   J / K      DIFF + / −   I / U      MFD shortcuts   F1–F5",
+        tk.Label(win,text="Shift −/+  Q/W    DRS D    Radio R    ERS E    PIT P    BOX B    MFD M\nBB +/−  J/K    DIFF +/−  I/U    MFD  Arrows and F1–F5",
                  bg=PANEL,fg=FG).grid(row=8,columnspan=2)
         def apply():
             try:
@@ -5984,8 +5984,8 @@ class FastrollerGUI(tk.Tk):
             gr = max(6, min(10, int(min(x1 - x0, y1 - y0) * 0.4)))
             gx_c = x0 + gr + 2
             gy_c = min(y0 + 14, cy) if t.startswith("hud_") else y0 + 14
-            c.create_oval(gx_c - gr, gy_c - gr, gx_c + gr, gy_c + gr, fill="#35475b", outline="")
-            c.create_text(gx_c, gy_c, text="⚙", fill="#edf5ff", font=("Segoe UI", 8, "bold"))
+            c.create_oval(gx_c - gr, gy_c - gr, gx_c + gr, gy_c + gr, fill="#ffd451", outline="")
+            c.create_text(gx_c, gy_c, text="⚙", fill="#111827", font=("Segoe UI", 8, "bold"))
 
     def _lm_press(self, event: tk.Event) -> None:
         w = max(1, self.lm_canvas.winfo_width())

@@ -180,7 +180,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		loadDefaultRacingTemplate();
 		String presetName = getIntent() != null ? getIntent().getStringExtra(EXTRA_PRESET_NAME) : null;
 		if (presetName != null) {
-			if (presetName.startsWith("Fighting Pad")) loadFightingPadTemplate();
+			if (presetName.startsWith("Formula Wheel")) loadFormulaTemplate();
+			else if (presetName.startsWith("Fighting Pad")) loadFightingPadTemplate();
 			else if (presetName.startsWith("Xbox Controller")) loadXboxTemplate();
 			else if (presetName.startsWith("PS5 DualSense")) loadPs5Template();
 		}
@@ -246,26 +247,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
                 new android.app.AlertDialog.Builder(LayoutEditorActivity.this).setMessage("Replace current controls with Formula Wheel?")
                     .setNegativeButton("Cancel", null).setPositiveButton("Replace", (dialog, which) -> {
                         closeSettingsPanel();
-                        items.clear();
-                        layoutName = "Formula Wheel Custom";
-                        gyroSteering = false;
-                        items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.19f, 0.5f, 0.47f, false, false));
-                        EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.0f, 0.0167f, 0.24f, 0.9706f, true, false);
-                        lt.axis = "lt"; lt.topHoldPct = 4f; items.add(lt);
-                        EditorItem rt = new EditorItem("slider", "y", "GAS", 0.76f, 0.02f, 0.24f, 0.98f, true, false);
-                        rt.axis = "rt"; rt.topHoldPct = 11f; items.add(rt);
-                        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.25f, 0.01f, 0.095f, 0.17f, false, false), "LB"));
-                        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.35f, 0.01f, 0.095f, 0.17f, false, false), "A"));
-                        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.45f, 0.01f, 0.095f, 0.17f, false, false), "Y"));
-                        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.55f, 0.01f, 0.095f, 0.17f, false, false), "B"));
-                        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.65f, 0.01f, 0.095f, 0.17f, false, false), "RB"));
-                        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.67f, 0.12f, 0.15f, false, false), "KEY_K"));
-                        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.375f, 0.67f, 0.12f, 0.15f, false, false), "KEY_J"));
-                        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.5f, 0.67f, 0.12f, 0.15f, false, false), "KEY_U"));
-                        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.625f, 0.67f, 0.12f, 0.15f, false, false), "KEY_I"));
-                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.25f, 0.83f, 0.16f, 0.16f, false, false), "X"));
-                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.42f, 0.83f, 0.16f, 0.16f, false, false), "START"));
-                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.59f, 0.83f, 0.16f, 0.16f, false, false), "BACK"));
+                        loadFormulaTemplate();
                         setDrawerOpen(false);
                         canvasView.invalidate();
                     }).show();
@@ -371,7 +353,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		menuDotBtn.setText("MENU  ●");
 		menuDotBtn.setTextColor(AppTheme.text(isWhite));
 		menuDotBtn.setTextSize(12);
-		menuDotBtn.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.borderSoft(isWhite), dp(10)));
+		styleControl(menuDotBtn);
 		menuDotBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
 		menuDotBtn.setOnClickListener(new View.OnClickListener() {
 			@Override public void onClick(View v) { setDrawerOpen(!drawerOpen); }
@@ -381,13 +363,31 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		root.addView(menuDotBtn, btnLp);
 
 		setContentView(root);
-		EdgeToEdgeHelper.apply(this, AppTheme.bg(isWhite), isWhite);
+		getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(AppTheme.bg(isWhite)));
+        getWindow().getDecorView().setBackgroundColor(AppTheme.bg(isWhite));
+        EdgeToEdgeHelper.applyImmersive(this);
 		if (hasEditFile) {
 			loadFile(new File(editPath));
 		}
 	}
 
-	private int dp(int v) {
+	@Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) EdgeToEdgeHelper.applyImmersive(this);
+    }
+
+    private int controlInk() { return isWhite ? 0xff101820 : 0xfff8fafc; }
+    private int controlFill() { return isWhite ? 0xffd5e4f3 : 0xff253750; }
+    private int controlEdge() { return isWhite ? 0xff48647f : 0xff95badf; }
+    private void styleControl(TextView v) {
+        if (android.os.Build.VERSION.SDK_INT >= 21) v.setBackgroundTintList(null);
+        v.setBackgroundDrawable(makeCardBg(controlFill(),controlEdge(),dp(8)));
+        v.setTextColor(controlInk());
+        v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        v.setAlpha(1f);
+    }
+
+    private int dp(int v) {
 		return Math.round(v * getResources().getDisplayMetrics().density);
 	}
 
@@ -399,7 +399,30 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		return gd;
 	}
 
-	private void loadDefaultRacingTemplate() {
+	    private void loadFormulaTemplate() {
+        items.clear();
+        layoutName = "Formula Wheel Custom";
+        gyroSteering = false;
+        items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.19f, 0.5f, 0.47f, false, false));
+        EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.0f, 0.0167f, 0.24f, 0.9706f, true, false);
+        lt.axis = "lt"; lt.topHoldPct = 4f; items.add(lt);
+        EditorItem rt = new EditorItem("slider", "y", "GAS", 0.76f, 0.02f, 0.24f, 0.98f, true, false);
+        rt.axis = "rt"; rt.topHoldPct = 11f; items.add(rt);
+        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.25f, 0.01f, 0.095f, 0.17f, false, false), "KEY_Q"));
+        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.35f, 0.01f, 0.095f, 0.17f, false, false), "KEY_D"));
+        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.45f, 0.01f, 0.095f, 0.17f, false, false), "KEY_R"));
+        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.55f, 0.01f, 0.095f, 0.17f, false, false), "KEY_E"));
+        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.65f, 0.01f, 0.095f, 0.17f, false, false), "KEY_W"));
+        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.67f, 0.12f, 0.15f, false, false), "KEY_K"));
+        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.375f, 0.67f, 0.12f, 0.15f, false, false), "KEY_J"));
+        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.5f, 0.67f, 0.12f, 0.15f, false, false), "KEY_U"));
+        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.625f, 0.67f, 0.12f, 0.15f, false, false), "KEY_I"));
+        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.25f, 0.83f, 0.16f, 0.16f, false, false), "KEY_P"));
+        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.42f, 0.83f, 0.16f, 0.16f, false, false), "KEY_M"));
+        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.59f, 0.83f, 0.16f, 0.16f, false, false), "KEY_B"));
+    }
+
+    private void loadDefaultRacingTemplate() {
 		items.clear();
 		// Verified zero-overlap Racing Wheel template (matching Ref SS)
 		EditorItem brake = new EditorItem("slider", "y", "BRAKE", 0.02f, 0.14f, 0.21f, 0.80f, true, false);
@@ -709,6 +732,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private void closeSettingsPanel() {
 		settingsHost.removeAllViews();
 		settingsHost.setVisibility(View.GONE);
+        menuDotBtn.setVisibility(View.VISIBLE);
 	}
 
 	// ---- Glassmorphic Left-Docked Settings Panel (Ref SS/update 2) ----
@@ -729,10 +753,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		TextView badge = new TextView(this);
 		badge.setText(it.type.equals("slider") ? "SL" : (it.type.equals("toggle") ? "TG" : "BT"));
-		badge.setTextColor(AppTheme.accent(isWhite));
+		badge.setTextColor(controlInk());
 		badge.setTextSize(12);
 		badge.setGravity(Gravity.CENTER);
-		badge.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.border(isWhite), dp(8)));
+		styleControl(badge);
 		header.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
 		LinearLayout titleBox = new LinearLayout(this);
@@ -801,7 +825,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		closeBtn.setText("X");
 		closeBtn.setTextColor(AppTheme.text(isWhite));
 		closeBtn.setTextSize(13);
-		closeBtn.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.borderSoft(isWhite), dp(8)));
+		styleControl(closeBtn);
 		closeBtn.setOnClickListener(new View.OnClickListener() {
 			@Override public void onClick(View v) { closeSettingsPanel(); }
 		});
@@ -908,7 +932,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		if (it.type.equals("button") || it.type.equals("toggle")) {
 			// Xbox 360 Input Mapping picker button + Multi-Input Combo button (e.g. Y+B, A+B)
 			LinearLayout mapCard = makeSectionCard();
-			mapCard.addView(makeSectionTitle("Xbox 360 Button / Combo"));
+			mapCard.addView(makeSectionTitle("Gamepad or keyboard"));
 			mapCard.addView(makeSubText("Tap to pick a single input or combine up to 4 buttons (e.g. Y+B)."));
 			String curLabel = (it.xbox == null || it.xbox.length() == 0) ? XBOX_BTN_LABELS[0] : findXboxLabel(it.xbox);
 			final Button xboxBtn = makePickerButton(curLabel + "   ▾");
@@ -919,7 +943,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 						if (XBOX_BTN_KEYS[i].equalsIgnoreCase(it.xbox)) cur = i;
 					}
 					new AlertDialog.Builder(LayoutEditorActivity.this)
-						.setTitle("Map to Xbox 360 Button")
+						.setTitle("Choose button or key")
 						.setSingleChoiceItems(XBOX_BTN_LABELS, cur, new DialogInterface.OnClickListener() {
 							@Override public void onClick(DialogInterface dialog, int which) {
 								it.xbox = XBOX_BTN_KEYS[which];
@@ -1084,6 +1108,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		settingsHost.addView(outer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 		settingsHost.setVisibility(View.VISIBLE);
+        menuDotBtn.setVisibility(View.GONE);
 	}
 
 	private interface FloatCallback {
@@ -1134,9 +1159,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		b.setText(txt);
 		b.setAllCaps(false);
 		b.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
-		b.setTextColor(AppTheme.accent(isWhite));
-		b.setTextSize(12);
-		b.setBackgroundDrawable(makeCardBg(AppTheme.inputBg(isWhite), AppTheme.border(isWhite), dp(8)));
+		b.setTextColor(controlInk());
+		b.setTextSize(14);
+		styleControl(b);
 		b.setPadding(dp(10), dp(8), dp(10), dp(8));
 		LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
 		lp.setMargins(0, dp(4), 0, dp(2));
@@ -1158,7 +1183,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private TextView makeSectionTitle(String txt) {
 		TextView tv = new TextView(this);
 		tv.setText(txt);
-		tv.setTextColor(AppTheme.accent(isWhite));
+		tv.setTextColor(controlInk());
 		tv.setTextSize(13);
 		tv.setPadding(0, 0, 0, dp(2));
 		return tv;
@@ -1176,7 +1201,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private CheckBox makeDarkCheck(String txt, boolean checked) {
 		CheckBox cb = new CheckBox(this);
 		cb.setText(txt);
-		cb.setTextColor(AppTheme.text(isWhite));
+		cb.setTextColor(controlInk());
+        if (android.os.Build.VERSION.SDK_INT >= 21)
+            cb.setButtonTintList(android.content.res.ColorStateList.valueOf(controlEdge()));
 		cb.setTextSize(11);
 		cb.setChecked(checked);
 		return cb;
@@ -1188,7 +1215,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		et.setTextColor(AppTheme.text(isWhite));
 		et.setTextSize(12);
 		et.setSingleLine(true);
-		et.setBackgroundDrawable(makeCardBg(AppTheme.inputBg(isWhite), AppTheme.borderSoft(isWhite), dp(6)));
+		styleControl(et);
 		et.setPadding(dp(8), dp(5), dp(8), dp(5));
 		return et;
 	}
@@ -1206,6 +1233,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		row.addView(valTv, new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
 
 		SeekBar sb = new SeekBar(this);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            sb.setThumbTintList(android.content.res.ColorStateList.valueOf(controlInk()));
+            sb.setProgressTintList(android.content.res.ColorStateList.valueOf(controlEdge()));
+        }
 		sb.setMax(100);
 		int initProg = Math.round(((initial - min) / Math.max(0.0001f, max - min)) * 100f);
 		sb.setProgress(Math.max(0, Math.min(100, initProg)));
@@ -1454,9 +1485,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			pGlow.setStyle(Style.FILL);
 			pText.setColor(AppTheme.text(isWhite));
 			pText.setTextAlign(Align.CENTER);
-			pGear.setColor(AppTheme.accent(isWhite));
+			pGear.setColor(isWhite ? 0xff08284a : 0xffffd451);
 			pGear.setStyle(Style.FILL);
-			pGearHole.setColor(AppTheme.onAccent(isWhite));
+			pGearHole.setColor(isWhite ? 0xffffffff : 0xff111827);
 			pGearHole.setStyle(Style.FILL);
 		}
 
@@ -1484,7 +1515,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			if (testMode) {
 				int oldCol = pText.getColor();
 				pText.setTextAlign(Align.LEFT);
-				pText.setColor(AppTheme.accent(isWhite));
+				pText.setColor(controlInk());
 				pText.setTextSize(13f);
 				c.drawText("TEST MODE  (tap MENU to exit)", 14f, h - 12f, pText);
 				pText.setTextAlign(Align.CENTER);
@@ -1529,7 +1560,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawCircle(cx + dx, cy + dy, rad * 0.34f, pGlow);
 				if (!testMode && ((it.axisX != null && it.axisX.length() > 0) || (it.axisY != null && it.axisY.length() > 0))) {
 					int oldCol = pText.getColor();
-					pText.setColor(AppTheme.accent(isWhite));
+					pText.setColor(controlInk());
 					pText.setTextSize(Math.max(10f, Math.min(14f, r.height() * 0.14f)));
 					String axTag = (it.axisX != null && it.axisX.length() > 0) ? it.axisX.toUpperCase(Locale.US) : "DEF";
 					String ayTag = (it.axisY != null && it.axisY.length() > 0) ? it.axisY.toUpperCase(Locale.US) : "DEF";
@@ -1553,7 +1584,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawCircle(tx, pill.centerY(), ph * 0.38f, pGearHole);
 				if (!testMode && it.xbox != null && it.xbox.length() > 0) {
 					int oldCol = pText.getColor();
-					pText.setColor(AppTheme.accent(isWhite));
+					pText.setColor(controlInk());
 					pText.setTextSize(Math.max(11f, Math.min(14f, r.height() * 0.17f)));
 					c.drawText(it.xbox.replace("KEY_", ""), cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
@@ -1584,7 +1615,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawText(it.reset ? (it.text + "*") : it.text, cx, cy - (pText.ascent()+pText.descent())/2f, pText);
 				if (!testMode && it.xbox != null && it.xbox.length() > 0) {
 					int oldCol = pText.getColor();
-					pText.setColor(AppTheme.accent(isWhite));
+					pText.setColor(controlInk());
 					pText.setTextSize(Math.max(11f, Math.min(15f, r.height() * 0.18f)));
 					c.drawText(it.xbox.replace("KEY_", ""), cx, r.bottom - 10f, pText);
 					pText.setColor(oldCol);

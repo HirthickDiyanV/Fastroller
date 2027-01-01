@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2k. Release v6.3.0 (2027-01-01) — Formula Wheel shortcuts and Android display fixes
+
+### Formula Wheel shortcuts and Android display fixes
+
+- Long-press Formula Wheel and choose Edit Copy to open the correct preset. The template picker and long-press editor now use the same layout.
+- Press MFD to jump directly to the MFD screen, including when it is hidden in your swipe order. This local shortcut works without keyboard output.
+- Enable keyboard output under Formula in Windows for game actions. Bind shift down/up to Q/W, DRS to D, Radio to R, ERS to E, PIT to P, BOX to B, MFD to M, brake bias +/− to J/K and differential +/− to I/U. The MFD uses arrow keys and F1–F5. Pedals remain analogue. Saved layouts are unchanged.
+- Increased element settings contrast, restored tab positions after controller exit and adjusted the Android window backgrounds and keyboard handling for the layout maker and PC Speaker.
+- Windows and Android 6.3.0 (317). Tested preset agreement, web MFD navigation, keyboard mappings and telemetry with simulated inputs. Live gameplay and latency remain unverified.
+
 ## 2j. Release v6.2.0 (2027-01-01) — Phone keyboard, speaker and webcam
 
 ### Phone keyboard, PC Speaker and camera compatibility

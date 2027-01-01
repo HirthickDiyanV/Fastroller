@@ -192,6 +192,15 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				float dy = event.getY(actionIndex) / scale;
 				capturedPedals[downPid] = null;
                 for (Item candidate : layout) {
+                    if (candidate instanceof uk.digitalsquid.droidpad.buttons.Button &&
+                        "MFD".equalsIgnoreCase(((uk.digitalsquid.droidpad.buttons.Button)candidate).text) &&
+                        candidate.pointIsInArea(tmpScreenInfo,dx,dy)) {
+                        for (Item target : layout)
+                            if (target instanceof HudWidget) ((HudWidget)target).openMfd();
+                        break;
+                    }
+                }
+                for (Item candidate : layout) {
                     if (candidate instanceof HudWidget && ((HudWidget)candidate).capture(dx,dy) && dashId < 0) {
                         dashboard = (HudWidget)candidate;
                         dashId = downPid;
