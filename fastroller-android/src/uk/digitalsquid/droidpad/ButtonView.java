@@ -35,7 +35,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	private final Paint pLed = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint pHudText = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private int dashId = -1;
-    private float dashX;
+    private float dashX, dashY;
     private HudWidget dashboard;
     private final android.graphics.RectF tmpRect = new android.graphics.RectF();
 	private float lastBgW = -1, lastBgH = -1;
@@ -196,6 +196,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
                         dashboard = (HudWidget)candidate;
                         dashId = downPid;
                         dashX = dx;
+                        dashY = dy;
                     }
                 }
 				for (Item item : layout) {
@@ -212,7 +213,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		if (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP) {
 			int upPid = event.getPointerId(actionIndex);
             if (upPid == dashId) {
-                dashboard.swipe(event.getX(actionIndex)/scale-dashX);
+                dashboard.swipe(dashX,dashY,event.getX(actionIndex)/scale-dashX,event.getY(actionIndex)/scale-dashY);
                 dashId = -1;
             }
 			if (upPid >= 0 && upPid < capturedPedals.length && capturedPedals[upPid] != null) {

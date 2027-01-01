@@ -23,6 +23,7 @@ class DashboardTest(unittest.TestCase):
         dash.feed(lap)
         damage = packet(10)
         struct.pack_into('<4f',damage,29+46*5,11,22,33,44)
+        damage[29+46*5+41] = 31
         dash.feed(damage)
         session = packet(1)
         session[682:684] = bytes([10,14])
@@ -33,7 +34,8 @@ class DashboardTest(unittest.TestCase):
         struct.pack_into('<4B4B',data,base+30,90,91,92,93,75,85,110,116)
         dash.feed(data)
         pages = dash.read()['pages']
-        self.assertEqual([len(row) for row in pages],[9]*6)
+        self.assertEqual([len(row) for row in pages],[9]*7+[0])
+        self.assertEqual(pages[6][4][1],'31%')
         self.assertEqual(pages[0][0][1],'302')
         self.assertEqual(pages[0][6][1],'56%')
         self.assertEqual(pages[1][0][1],'33%  0.0')

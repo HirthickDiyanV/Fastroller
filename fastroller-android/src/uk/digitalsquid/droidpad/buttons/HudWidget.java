@@ -63,7 +63,7 @@ public class HudWidget extends Item {
 
 	@Override
 	public boolean isSendable() {
-		return false;
+		return isFormula();
 	}
 
 	@Override
@@ -89,14 +89,14 @@ public class HudWidget extends Item {
 		// Custom per-HUD background inside drawInArea
 	}
 
-	private transient Formula formula;
+	private transient volatile Formula formula;
 
     public boolean capture(float x, float y) {
         return formula != null && formula.area.contains(x,y);
     }
 
-    public void swipe(float dx) {
-        if (formula != null) formula.swipe(dx);
+    public void swipe(float x,float y,float dx,float dy) {
+        if (formula != null) formula.swipe(x,y,dx,dy);
     }
 
     public void drawInArea(Canvas c, RectF r, PointF centre, boolean landscape) {
@@ -234,9 +234,9 @@ public class HudWidget extends Item {
 	}
 
 	@Override public String getOutputString() { return ""; }
-	@Override int getFlags() { return 0; }
-	@Override int getData1() { return 0; }
-	@Override int getData2() { return 0; }
+	@Override int getFlags() { return FLAG_BUTTON; }
+	@Override int getData1() { return formula!=null && formula.code()!=16 ? 1 : 0; }
+	@Override int getData2() { return formula==null ? 16 : formula.code(); }
 	@Override int getData3() { return 0; }
 	@Override public void resetStickyLock() {}
 	@Override public void finaliseState() {}

@@ -393,6 +393,7 @@ XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
     ("RT / R2 (Trigger Button)", "RT"),
     ("TP_CLICK (PS4/PS5 Touchpad Click)", "TP_CLICK"),
 ]
+XBOX_BTN_OPTIONS.extend(("Key " + name[4:], name) for name in fp.KEY_NAMES)
 XBOX_LABEL_BY_KEY = {k: lbl for lbl, k in XBOX_BTN_OPTIONS}
 XBOX_KEY_BY_LABEL = {lbl: k for lbl, k in XBOX_BTN_OPTIONS}
 
@@ -470,23 +471,23 @@ def make_builtin_phone_layouts() -> List[Dict]:
     ]
     return [
         {"name": "Formula Wheel", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
-            {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.23, 'y': 0.17, 'width': 0.54, 'height': 0.66, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
-            {'type': 'slider', 'text': 'BRAKE', 'orientation': 'y', 'x': 0.01, 'y': 0.18, 'width': 0.12, 'height': 0.8, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
-            {'type': 'slider', 'text': 'GAS', 'orientation': 'y', 'x': 0.87, 'y': 0.18, 'width': 0.12, 'height': 0.8, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
-            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.01, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'LB', 'reset': False},
-            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.15, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'A', 'reset': False},
-            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.29, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
-            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.43, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False},
-            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.57, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'Y', 'reset': False},
-            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.71, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'B', 'reset': False},
-            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.85, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'RB', 'reset': False},
-            {'type': 'button', 'text': 'N', 'orientation': 'both', 'x': 0.24, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'L3', 'reset': False},
-            {'type': 'button', 'text': 'R', 'orientation': 'both', 'x': 0.42, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'R3', 'reset': False},
-            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.6, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
-            {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.14, 'y': 0.2, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_UP', 'reset': False},
-            {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.14, 'y': 0.52, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_DOWN', 'reset': False},
-            {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.78, 'y': 0.2, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_RIGHT', 'reset': False},
-            {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.78, 'y': 0.52, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_LEFT', 'reset': False}]},
+            {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.19, 'width': 0.5, 'height': 0.47, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
+            {'type': 'slider', 'text': 'BRAKE', 'topHoldPct': 4, 'orientation': 'y', 'x': 0.0, 'y': 0.0167, 'width': 0.24, 'height': 0.9706, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
+            {'type': 'slider', 'text': 'GAS', 'topHoldPct': 11, 'orientation': 'y', 'x': 0.76, 'y': 0.02, 'width': 0.24, 'height': 0.98, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
+            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'LB', 'reset': False},
+            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.35, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'A', 'reset': False},
+            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.45, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'Y', 'reset': False},
+            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.55, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'B', 'reset': False},
+            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.65, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'RB', 'reset': False},
+            {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.25, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_K', 'reset': False},
+            {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.375, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
+            {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.5, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_U', 'reset': False},
+            {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.625, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_I', 'reset': False},
+            {'type': 'button', 'text': 'N', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'L3', 'reset': False},
+            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.35, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
+            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.45, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
+            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.55, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False},
+            {'type': 'button', 'text': 'R', 'orientation': 'both', 'x': 0.65, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'R3', 'reset': False}]},
         {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
@@ -4151,7 +4152,7 @@ class FastrollerGUI(tk.Tk):
             ("Return after seconds (0 off, max 120)",style["timeout"]),
             ("Brightness (20–100%)",round(style["brightness"]*100)),
             ("Accent + three LED colours", " ".join(f"{n:06X}" for n in [style["accent"],*style["lights"]]))]
-        tk.Label(win,text="0 Race    1 Tyres    2 Temperatures    3 Damage    4 Strategy    5 Timing",
+        tk.Label(win,text="0 Race    1 Tyres    2 Temperatures    3 Damage    4 Strategy    5 Timing    6 Engine    7 MFD",
                  bg=PANEL,fg=FG).grid(row=0,columnspan=2,padx=16,pady=14)
         for i,(title,value) in enumerate(fields,1):
             tk.Label(win,text=title,bg=PANEL,fg=FG).grid(row=i,column=0,sticky="w",padx=12)
@@ -4163,19 +4164,24 @@ class FastrollerGUI(tk.Tk):
         warnings = tk.BooleanVar(value=style["warnings"])
         for i,(title,var) in enumerate([("Fahrenheit",fahrenheit),("Show warnings",warnings)]):
             tk.Checkbutton(win,text=title,variable=var,bg=PANEL,fg=FG,selectcolor=BG).grid(row=6,column=i)
+        keyboard = tk.BooleanVar(value=style["keyboard"])
+        tk.Checkbutton(win,text="Allow connected controllers to send keyboard keys to the focused window",
+                       variable=keyboard,bg=PANEL,fg=FG,selectcolor=BG).grid(row=7,columnspan=2)
+        tk.Label(win,text="Formula Wheel     BB + / −   J / K      DIFF + / −   I / U      MFD shortcuts   F1–F5",
+                 bg=PANEL,fg=FG).grid(row=8,columnspan=2)
         def apply():
             try:
                 order,swipe,timeout,level,colors = [field.get().strip() for field in entries]
                 palette = [int(c.strip("#"),16) for c in colors.split()]
                 fp.Dashboard.configure(dict(order=order,swipe=int(swipe)/100,timeout=int(timeout),
                     brightness=int(level)/100,accent=palette[0],lights=palette[1:],
-                    fahrenheit=fahrenheit.get(),warnings=warnings.get()))
+                    fahrenheit=fahrenheit.get(),warnings=warnings.get(),keyboard=keyboard.get()))
             except (IndexError,ValueError) as exc:
                 messagebox.showerror("Check dashboard settings",str(exc),parent=win)
                 return
             self._save_settings()
             win.destroy()
-        tk.Button(win,text="Apply",command=apply).grid(row=7,columnspan=2,pady=12)
+        tk.Button(win,text="Apply",command=apply).grid(row=9,columnspan=2,pady=12)
 
     def _test_telemetry(self) -> None:
         fp.Dashboard.preview = time.monotonic()+15

@@ -156,12 +156,14 @@ function switchTab(next){
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 const names=['A','B','X','Y','LB','RB','Back','Start','L3','R3','Guide','Up','Down','Left','Right','L stick','R stick','LT','RT','Wheel','Formula Dashboard'];
+const keyTargets=["KEY_A", "KEY_B", "KEY_C", "KEY_D", "KEY_E", "KEY_F", "KEY_G", "KEY_H", "KEY_I", "KEY_J", "KEY_K", "KEY_L", "KEY_M", "KEY_N", "KEY_O", "KEY_P", "KEY_Q", "KEY_R", "KEY_S", "KEY_T", "KEY_U", "KEY_V", "KEY_W", "KEY_X", "KEY_Y", "KEY_Z", "KEY_0", "KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9", "KEY_F1", "KEY_F2", "KEY_F3", "KEY_F4", "KEY_F5", "KEY_F6", "KEY_F7", "KEY_F8", "KEY_F9", "KEY_F10", "KEY_F11", "KEY_F12", "KEY_SPACE", "KEY_ENTER", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"];
+names.push(...keyTargets.map(k=>'Key '+k.slice(4)));
 const item=(id,x,y,w,h=w)=>({id,x,y,w,h});
 const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,51,2,10,11),item(18,63,2,17,11),item(5,82,2,16,11),
  item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
  item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
 const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
-const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 23, "y": 17, "w": 54, "h": 66, "label": "Formula"}, {"id": 17, "x": 1, "y": 18, "w": 12, "h": 80, "label": "BRAKE"}, {"id": 18, "x": 87, "y": 18, "w": 12, "h": 80, "label": "GAS"}, {"id": 4, "x": 1, "y": 1, "w": 13, "h": 14, "label": "Shift -"}, {"id": 0, "x": 15, "y": 1, "w": 13, "h": 14, "label": "DRS"}, {"id": 2, "x": 29, "y": 1, "w": 13, "h": 14, "label": "PIT"}, {"id": 6, "x": 43, "y": 1, "w": 13, "h": 14, "label": "BOX"}, {"id": 3, "x": 57, "y": 1, "w": 13, "h": 14, "label": "Radio"}, {"id": 1, "x": 71, "y": 1, "w": 13, "h": 14, "label": "ERS"}, {"id": 5, "x": 85, "y": 1, "w": 13, "h": 14, "label": "Shift +"}, {"id": 8, "x": 24, "y": 85, "w": 16, "h": 14, "label": "N"}, {"id": 9, "x": 42, "y": 85, "w": 16, "h": 14, "label": "R"}, {"id": 7, "x": 60, "y": 85, "w": 16, "h": 14, "label": "MFD"}, {"id": 11, "x": 14, "y": 20, "w": 8, "h": 29, "label": "BB +"}, {"id": 12, "x": 14, "y": 52, "w": 8, "h": 29, "label": "BB -"}, {"id": 14, "x": 78, "y": 20, "w": 8, "h": 29, "label": "DIFF +"}, {"id": 13, "x": 78, "y": 52, "w": 8, "h": 29, "label": "DIFF -"}]]]);
+const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 19, "w": 50, "h": 47, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 4, "x": 25, "y": 1, "w": 9.5, "h": 17, "label": "Shift -"}, {"id": 0, "x": 35, "y": 1, "w": 9.5, "h": 17, "label": "DRS"}, {"id": 3, "x": 45, "y": 1, "w": 9.5, "h": 17, "label": "Radio"}, {"id": 1, "x": 55, "y": 1, "w": 9.5, "h": 17, "label": "ERS"}, {"id": 5, "x": 65, "y": 1, "w": 9.5, "h": 17, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 67, "w": 12, "h": 15, "label": "BB -"}, {"id": 30, "x": 37.5, "y": 67, "w": 12, "h": 15, "label": "BB +"}, {"id": 41, "x": 50.0, "y": 67, "w": 12, "h": 15, "label": "DIFF -"}, {"id": 29, "x": 62.5, "y": 67, "w": 12, "h": 15, "label": "DIFF +"}, {"id": 8, "x": 25, "y": 83, "w": 9.5, "h": 16, "label": "N"}, {"id": 2, "x": 35, "y": 83, "w": 9.5, "h": 16, "label": "PIT"}, {"id": 7, "x": 45, "y": 83, "w": 9.5, "h": 16, "label": "MFD"}, {"id": 6, "x": 55, "y": 83, "w": 9.5, "h": 16, "label": "BOX"}, {"id": 9, "x": 65, "y": 83, "w": 9.5, "h": 16, "label": "R"}]]]);
 let saved=JSON.parse(localStorage.getItem('custom')||'{}');
 for(const [name,list] of Object.entries(saved))layouts.set(name,list);
 let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
@@ -170,7 +172,18 @@ options(el('layouts'),layouts.keys());options(el('binding'),names);
 function chooseModel(){el('ds4').hidden=el('model').value!=='DS4';model='';reset();send('model',{ds4:el('model').value==='DS4'});draw()}
 el('model').onchange=chooseModel;
 let fingers=[],tpClick=false;
-function pad(){if(model&&!editing)send('pad',{bits,axes,fingers,tpClick})}
+const heldKeys=new Set();
+let pulse=0,pulseTimer;
+function pad(){
+ if(!model||editing)return;
+ const keys=[...heldKeys];
+ if(pulse>=64)keys.push(pulse);
+ send('pad',{bits:bits|(pulse>0&&pulse<16?1<<(pulse-1):0),axes,fingers,tpClick,keys});
+}
+function mfdTap(code){
+ clearTimeout(pulseTimer);pulse=code;pad();paintDash();
+ pulseTimer=setTimeout(()=>{pulse=0;pad();paintDash()},110);
+}
 function touchpad(e){
  e.preventDefault();
  const r=el('psTouch').getBoundingClientRect();
@@ -189,12 +202,13 @@ function pointer(node,down,move,up){
  node.onlostpointercapture=node.onpointerup=node.onpointercancel=e=>{if(id===e.pointerId){id=null;up(e)}};
 }
 function place(n,c){Object.assign(n.style,{left:c.x+'%',top:c.y+'%',width:c.w+'%',height:c.h+'%'})}
+const mfdCodes=[100,12,101,14,103,15,102,13,104];
 let dash=null,dashTime=-3000;
 function subscribeDash(){if(ready)send('dashboard',{enabled:board.some(c=>c.id===20)&&tab==='game'})}
 function paintDash(){
  for(const canvas of el('board').querySelectorAll('canvas')){
   const ctx=canvas.getContext('2d'), f=performance.now()-dashTime<2000?dash:null;
-  const opt=f?.style||{}, order=opt.order||'012345';
+  const opt=f?.style||{}, order=opt.order||'01234567';
   if(canvas.idx>=order.length||(opt.timeout&&performance.now()-canvas.changed>1000*opt.timeout))canvas.idx=0;
   const page=+order[canvas.idx],cells=f?.pages[page];
   const rgb=n=>'#'+n.toString(16).padStart(6,'0');
@@ -209,8 +223,17 @@ function paintDash(){
    ctx.fillStyle=(f?.leds&(1<<i))?rgb((opt.lights||[0x60ef85,0xff495c,0xa592ff])[Math.floor(i/5)]):'#273142';
    ctx.beginPath();ctx.arc(34+i*38,19,10,0,Math.PI*2);ctx.fill();
   }
-  text('‹  '+['RACE','TYRES','TEMPERATURES','DAMAGE','STRATEGY','TIMING'][page]+'  ›',300,52,20,230,accent);
-  if(cells){
+  text('‹  '+['RACE','TYRES','TEMPERATURES','DAMAGE','STRATEGY','TIMING','ENGINE','MFD'][page]+'  ›',300,52,20,230,accent);
+  canvas.page=page;
+  if(page===7){
+   ['SETUP','UP','PIT SETUP','LEFT','ENGINE','RIGHT','DAMAGE','DOWN','TEMPS'].forEach((title,i)=>{
+    const x=100+(i%3)*200,y=70+Math.floor(i/3)*84;
+    rect(x-96,y,192,78,pulse===mfdCodes[i]?'#315778':'#152437');
+    text(title,x,y+18,18,180,accent);
+    text(['F1','▲','F2','◀','F4','▶','F3','▼','F5'][i],x,y+53,34,175);
+   });
+   text('D-PAD   /   F1 – F5',300,339,18,550,accent);
+  }else if(cells){
    text(f.rpm+' RPM',95,52,19,170);text(f.alert,500,52,19,171,'#ffae50');
    cells.forEach(([label,value,tint],i)=>{
     const wheels=page===1||page===2;
@@ -250,11 +273,18 @@ function draw(){
    screen.style.cssText='width:100%;height:100%;display:block;pointer-events:none';
    b.style.padding='0';b.style.borderRadius='8px';b.replaceChildren(screen);paintDash();
    if(!editing){
-    let start;
-    pointer(b,e=>start=e.clientX,()=>{},e=>{
+    let start,topY;
+    pointer(b,e=>{start=e.clientX;topY=e.clientY},()=>{},e=>{
      if(e.type!=='pointerup')return;
-     const dx=e.clientX-start,opt=dash?.style||{},count=(opt.order||'012345').length;
-     if(Math.abs(dx)<b.clientWidth*(opt.swipe||.12))return;
+     const dx=e.clientX-start,opt=dash?.style||{},count=(opt.order||'01234567').length;
+     if(Math.abs(dx)<b.clientWidth*(opt.swipe||.12)){
+      const r=b.getBoundingClientRect(),col=Math.floor(3*(start-r.left)/r.width);
+      const row=Math.floor((360*(topY-r.top)/r.height-70)/84);
+      if(screen.page===7&&row>=0&&row<3&&col>=0&&col<3&&Math.abs(topY-e.clientY)<r.height*.1){
+       screen.changed=performance.now();mfdTap(mfdCodes[row*3+col]);
+      }
+      return;
+     }
      screen.idx=(screen.idx+(dx<0?1:-1)+count)%count;screen.changed=performance.now();paintDash();
     });
     return;
@@ -275,8 +305,9 @@ function draw(){
    if(stick){
     const base=id===15?0:2;axes[base]=2*x-1;axes[base+1]=2*y-1;
     b.firstChild.style.transform='translate('+((x-.5)*100)+'%,'+((y-.5)*100)+'%)';
-   }else if(id===19)axes[0]=2*x-1;
-   else if(id>=17)axes[id-13]=c.h>c.w?1-y:1;
+   }else if(id>=21)heldKeys.add(64+id-21);
+   else if(id===19)axes[0]=2*x-1;
+   else if(id>=17)axes[id-13]=c.h>c.w?clamp((1-y)/(1-clamp(Number(c.topHoldPct)||0,0,45)/100)):1;
    else bits|=1<<id;
    b.classList.add('lit');pad();
   }
@@ -287,6 +318,7 @@ function draw(){
   },motion,()=>{
    if(editing)return;
    if(stick){axes[id===15?0:2]=axes[id===15?1:3]=0;b.firstChild.style.transform=''}
+   else if(id>=21)heldKeys.delete(64+id-21);
    else if(id===19)axes[0]=0;
    else if(id>=17)axes[id-13]=0;
    else bits&=~(1<<id);
@@ -318,9 +350,10 @@ function loadLibrary(rows){
    if(c.type==='slider')id=({lt:17,rt:18,lx:19})[axis]??-1;
    if(['panel','stick','joystick','analogue','analog'].includes(c.type))id=axis==='rx'?16:15;
    if(c.type==='hud_f1')id=20;
+   if(keyTargets.includes(key))id=21+keyTargets.indexOf(key);
    if(id<0)continue;
    const w=clamp(100*c.width,6,100),h=clamp(100*c.height,6,100);
-   list.push({...item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h),label:c.text});
+   list.push({...item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h),label:c.text,topHoldPct:c.topHoldPct});
   }
   if(list.length){const name='Import · '+row.name;layouts.set(name,list);first=first||name}
  }
@@ -465,7 +498,7 @@ el('file').onchange=()=>{
  const img=new Image();img.onload=()=>{picture(img,true);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file);el('file').value='';
 };
 function reset(){
- motionOff();fingers=[];tpClick=false;bits=buttons=0;axes.fill(0);send('reset');
+ heldKeys.clear();clearTimeout(pulseTimer);pulse=0;motionOff();fingers=[];tpClick=false;bits=buttons=0;axes.fill(0);send('reset');
  document.querySelectorAll('#board .lit').forEach(n=>n.classList.remove('lit'));
  document.querySelectorAll('.knob').forEach(n=>n.style.transform='');
  el('dot').hidden=true;

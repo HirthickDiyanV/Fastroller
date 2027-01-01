@@ -8,14 +8,14 @@ import uk.digitalsquid.droidpad.BGService;
 public final class Formula {
     private static volatile JSONObject data;
     private static volatile long received;
-    private static final String[] titles={"RACE","TYRES","TEMPERATURES","DAMAGE","STRATEGY","TIMING"};
+    private static final String[] titles={"RACE","TYRES","TEMPERATURES","DAMAGE","STRATEGY","TIMING","ENGINE","MFD"};
     private static final int[] lights={0xff60ef85,0xffff495c,0xffa592ff};
     private static final int WHITE=0xfff4f8ff;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     public final RectF area=new RectF();
     private int index;
     private long changed;
-    private String order="012345";
+    private String order="01234567";
     private double sensitivity=.12;
 
     public static void receive(String raw) {
@@ -44,8 +44,28 @@ public final class Formula {
             }
         }
     };
-    public void swipe(float dx){
-        if(Math.abs(dx)<area.width()*sensitivity) return;
+    private int page;
+    private static final String[] shortcuts={"SETUP","UP","PIT SETUP","LEFT","ENGINE","RIGHT","DAMAGE","DOWN","TEMPS"};
+    private static final String[] labels={"F1","▲","F2","◀","F4","▶","F3","▼","F5"};
+    private static final int[] codes={100,12,101,14,103,15,102,13,104};
+    private volatile int pressed;
+    private volatile long until;
+    public int code(){
+        return SystemClock.elapsedRealtime()<until ? codes[pressed] : 16;
+    }
+    public void swipe(float x,float y,float dx,float dy){
+        if(Math.abs(dx)<area.width()*sensitivity) {
+            float row=((y-area.top)*360/area.height()-70)/84;
+            int col=(int)((x-area.left)*3/area.width());
+            if(page==7 && row>=0 && row<3 && col>=0 && col<3 && Math.abs(dy)<area.height()*.1f){
+                pressed=(int)row*3+col;
+                changed=SystemClock.elapsedRealtime();
+                until=changed+110;
+                android.view.View v=BGService.TELEMETRY.view;
+                if(v!=null) v.postInvalidateDelayed(120);
+            }
+            return;
+        }
         index=(index+(dx<0?1:-1)+order.length())%order.length();
         changed=SystemClock.elapsedRealtime();
     }
@@ -62,12 +82,12 @@ public final class Formula {
         JSONObject f=now-received<2000?data:null;
         JSONObject opts=f==null?null:f.optJSONObject("style");
         if(opts==null) opts=EMPTY;
-        order=opts.optString("order","012345");
-        if(order.length()<1 || order.length()>6) order="012345";
+        order=opts.optString("order","01234567");
+        if(order.length()<1 || order.length()>8) order="01234567";
         sensitivity=opts.optDouble("swipe",.12);
         int timeout=opts.optInt("timeout",0);
         if(index>=order.length() || (timeout>0 && now-changed>timeout*1000L)) index=0;
-        int page=Math.max(0,Math.min(5,order.charAt(index)-48));
+        page=Math.max(0,Math.min(7,order.charAt(index)-48));
         JSONArray pages=f==null?null:f.optJSONArray("pages");
         JSONArray cells=pages==null?null:pages.optJSONArray(page);
         int accent=opts.optInt("accent",0xff68e5f5)|0xff000000;
@@ -86,7 +106,16 @@ public final class Formula {
             c.drawCircle(34+i*38,19,10,paint);
         }
         text(c,"<  "+titles[page]+"  >",300,52,20,235,accent);
-        if(cells==null){
+        if(page==7){
+            for(int i=0;i<9;i++){
+                float x=100+200*(i%3), y=70+84*(i/3);
+                paint.setColor(code()==codes[i]?0xff315778:0xff152437);
+                c.drawRect(x-96,y,x+96,y+78,paint);
+                text(c,shortcuts[i],x,y+18,18,180,accent);
+                text(c,labels[i],x,y+53,34,175,WHITE);
+            }
+            text(c,"D-PAD   /   F1 – F5",300,339,18,550,accent);
+        } else if(cells==null){
             text(c,"Waiting for F1 25",300,165,34,530,WHITE);
             text(c,"Enable UDP 2025  /  Swipe for pages",300,220,22,550,accent);
         } else {

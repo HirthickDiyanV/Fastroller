@@ -17,8 +17,8 @@ def heat(n):
     return 'blue' if n < 80 else 'green' if n <= 105 else 'orange' if n <= 115 else 'red'
 
 
-DEFAULTS = dict(order="012345", swipe=.12, timeout=0, brightness=1, accent=0x68e5f5,
-                lights=[0x60ef85,0xff495c,0xa592ff], fahrenheit=False, warnings=True)
+DEFAULTS = dict(order="01234567", swipe=.12, timeout=0, brightness=1, accent=0x68e5f5,
+                lights=[0x60ef85,0xff495c,0xa592ff], fahrenheit=False, warnings=True, keyboard=False)
 
 
 class Dashboard:
@@ -31,8 +31,10 @@ class Dashboard:
             return
         s = {**DEFAULTS, **settings}
         order = s['order']
-        if (not isinstance(order,str) or not order or len(order)>6 or len(set(order))!=len(order)
-                or any(c not in '012345' for c in order)):
+        if 'keyboard' not in settings and order == '012345':
+            s['order'] = order = '01234567'
+        if (not isinstance(order,str) or not order or len(order)>8 or len(set(order))!=len(order)
+                or any(c not in '01234567' for c in order)):
             raise ValueError('Use each page number at most once.')
         if not (.05<=s['swipe']<=.5 and 0<=s['timeout']<=120 and .2<=s['brightness']<=1):
             raise ValueError('Check brightness, swipe and return time.')
@@ -167,7 +169,12 @@ class Dashboard:
         timing = [('CURRENT',clock(lap(4,'I'))),('LAST',clock(last)),('BEST',clock(best)),
                   ('S1',clock(split(8))),('S2',clock(split(11))),('LAST S3',clock(third)),
                   ('AHEAD',clock(split(14)) if pos!=1 else NA),('LEADER',clock(split(17))),('BEHIND',clock(behind))]
-        pages = [main,tyres,temps,damage,strategy,timing]
+        engine = [(label,val(get(10,i,'B',46),'%')) for i,label in enumerate(
+            ('DAMAGE','MGU-H WEAR','ES WEAR','CE WEAR','ICE WEAR','MGU-K WEAR','TURBO WEAR'),37)]
+        engine.extend([('ENGINE TEMP',str(tel(38,'H'))+'°'),
+                       ('STATE',NA if 10 not in packets else 'BLOWN' if get(10,44,'B',46)
+                        else 'SEIZED' if get(10,45,'B',46) else 'OK')])
+        pages = [main,tyres,temps,damage,strategy,timing,engine,[]]
         style = self.style
         if style['fahrenheit']:
             import re

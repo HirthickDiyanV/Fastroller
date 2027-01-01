@@ -156,6 +156,7 @@ class Session:
         self.ws.send(json.dumps(data))
 
     def reset(self):
+        self.mouse.controller_keys(())
         self.mouse.send_mouse(0,0,False,False,False,0)
         self.slot.live_cfg.laser_active = False
         if self.pad:
@@ -251,6 +252,9 @@ class Session:
             if len(fingers) > 1:
                 frame.tp_f2 = fingers[1]
             frame.tp_click = bool(m.get("tpClick"))
+            keys = m.get("keys",[])
+            if isinstance(keys,list) and len(keys)<=12:
+                self.mouse.controller_keys(k for k in keys if type(k) is int)
             self.pad.send(frame)
             self.slot.last_btns = frame.buttons
             self.slot.last_axes = axes[:4]+[2*x-1 for x in axes[4:]]

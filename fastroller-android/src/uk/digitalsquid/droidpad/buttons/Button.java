@@ -95,7 +95,11 @@ public class Button extends Item {
 		if (token == null) return 0;
 		String t = token.trim().toUpperCase(java.util.Locale.US);
 		if (t.length() == 0) return 0;
-		if (t.equals("A") || t.equals("CROSS")) return 1;
+		if (t.startsWith("KEY_")) {
+            int key = java.util.Arrays.asList(WINDOWS_KEYS).indexOf(t);
+            return key < 0 ? 16 : 64 + key;
+        }
+        if (t.equals("A") || t.equals("CROSS")) return 1;
 		if (t.equals("B") || t.equals("CIRCLE")) return 2;
 		if (t.equals("X") || t.equals("SQUARE")) return 3;
 		if (t.equals("Y") || t.equals("TRIANGLE")) return 4;
@@ -117,6 +121,8 @@ public class Button extends Item {
 		if (t.equals("TP_CLICK") || t.equals("TOUCHPAD_CLICK") || t.equals("TOUCHPAD")) return 20;
 		return 0;
 	}
+
+	private static final String[] WINDOWS_KEYS = {"KEY_A", "KEY_B", "KEY_C", "KEY_D", "KEY_E", "KEY_F", "KEY_G", "KEY_H", "KEY_I", "KEY_J", "KEY_K", "KEY_L", "KEY_M", "KEY_N", "KEY_O", "KEY_P", "KEY_Q", "KEY_R", "KEY_S", "KEY_T", "KEY_U", "KEY_V", "KEY_W", "KEY_X", "KEY_Y", "KEY_Z", "KEY_0", "KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9", "KEY_F1", "KEY_F2", "KEY_F3", "KEY_F4", "KEY_F5", "KEY_F6", "KEY_F7", "KEY_F8", "KEY_F9", "KEY_F10", "KEY_F11", "KEY_F12", "KEY_SPACE", "KEY_ENTER", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"};
 
 	public static int[] xboxTargetToCodes(String target) {
 		if (target == null || target.trim().length() == 0) return new int[] { 0 };

@@ -93,11 +93,13 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		"STEER (Enable/Disable Steering)",
 		"LT / L2 (Left Trigger Button)",
 		"RT / R2 (Right Trigger Button)",
-		"TP_CLICK (PS4/PS5 Touchpad Click)"
+		"TP_CLICK (PS4/PS5 Touchpad Click)",
+        "Key A", "Key B", "Key C", "Key D", "Key E", "Key F", "Key G", "Key H", "Key I", "Key J", "Key K", "Key L", "Key M", "Key N", "Key O", "Key P", "Key Q", "Key R", "Key S", "Key T", "Key U", "Key V", "Key W", "Key X", "Key Y", "Key Z", "Key 0", "Key 1", "Key 2", "Key 3", "Key 4", "Key 5", "Key 6", "Key 7", "Key 8", "Key 9", "Key F1", "Key F2", "Key F3", "Key F4", "Key F5", "Key F6", "Key F7", "Key F8", "Key F9", "Key F10", "Key F11", "Key F12", "Key SPACE", "Key ENTER", "Key UP", "Key DOWN", "Key LEFT", "Key RIGHT"
 	};
 	private static final String[] XBOX_BTN_KEYS = {
 		"", "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "L3", "R3", "GUIDE",
-		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER", "LT", "RT", "TP_CLICK"
+		"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "NONE", "STEER", "LT", "RT", "TP_CLICK",
+        "KEY_A", "KEY_B", "KEY_C", "KEY_D", "KEY_E", "KEY_F", "KEY_G", "KEY_H", "KEY_I", "KEY_J", "KEY_K", "KEY_L", "KEY_M", "KEY_N", "KEY_O", "KEY_P", "KEY_Q", "KEY_R", "KEY_S", "KEY_T", "KEY_U", "KEY_V", "KEY_W", "KEY_X", "KEY_Y", "KEY_Z", "KEY_0", "KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9", "KEY_F1", "KEY_F2", "KEY_F3", "KEY_F4", "KEY_F5", "KEY_F6", "KEY_F7", "KEY_F8", "KEY_F9", "KEY_F10", "KEY_F11", "KEY_F12", "KEY_SPACE", "KEY_ENTER", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"
 	};
 
 	private static class EditorItem {
@@ -245,25 +247,25 @@ public class LayoutEditorActivity extends Activity implements LogTag {
                         items.clear();
                         layoutName = "Formula Wheel Custom";
                         gyroSteering = false;
-                        items.add(new EditorItem("hud_f1", "both", "Formula", 0.23f, 0.17f, 0.54f, 0.66f, false, false));
-                        EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.01f, 0.18f, 0.12f, 0.8f, true, false);
-                        lt.axis = "lt"; items.add(lt);
-                        EditorItem rt = new EditorItem("slider", "y", "GAS", 0.87f, 0.18f, 0.12f, 0.8f, true, false);
-                        rt.axis = "rt"; items.add(rt);
-                        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.01f, 0.01f, 0.13f, 0.14f, false, false), "LB"));
-                        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.15f, 0.01f, 0.13f, 0.14f, false, false), "A"));
-                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.29f, 0.01f, 0.13f, 0.14f, false, false), "X"));
-                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.43f, 0.01f, 0.13f, 0.14f, false, false), "BACK"));
-                        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.57f, 0.01f, 0.13f, 0.14f, false, false), "Y"));
-                        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.71f, 0.01f, 0.13f, 0.14f, false, false), "B"));
-                        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.85f, 0.01f, 0.13f, 0.14f, false, false), "RB"));
-                        items.add(withXbox(new EditorItem("button", "both", "N", 0.24f, 0.85f, 0.16f, 0.14f, false, false), "L3"));
-                        items.add(withXbox(new EditorItem("button", "both", "R", 0.42f, 0.85f, 0.16f, 0.14f, false, false), "R3"));
-                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.6f, 0.85f, 0.16f, 0.14f, false, false), "START"));
-                        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.14f, 0.2f, 0.08f, 0.29f, false, false), "DPAD_UP"));
-                        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.14f, 0.52f, 0.08f, 0.29f, false, false), "DPAD_DOWN"));
-                        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.78f, 0.2f, 0.08f, 0.29f, false, false), "DPAD_RIGHT"));
-                        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.78f, 0.52f, 0.08f, 0.29f, false, false), "DPAD_LEFT"));
+                        items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.19f, 0.5f, 0.47f, false, false));
+                        EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.0f, 0.0167f, 0.24f, 0.9706f, true, false);
+                        lt.axis = "lt"; lt.topHoldPct = 4f; items.add(lt);
+                        EditorItem rt = new EditorItem("slider", "y", "GAS", 0.76f, 0.02f, 0.24f, 0.98f, true, false);
+                        rt.axis = "rt"; rt.topHoldPct = 11f; items.add(rt);
+                        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.25f, 0.01f, 0.095f, 0.17f, false, false), "LB"));
+                        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.35f, 0.01f, 0.095f, 0.17f, false, false), "A"));
+                        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.45f, 0.01f, 0.095f, 0.17f, false, false), "Y"));
+                        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.55f, 0.01f, 0.095f, 0.17f, false, false), "B"));
+                        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.65f, 0.01f, 0.095f, 0.17f, false, false), "RB"));
+                        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.67f, 0.12f, 0.15f, false, false), "KEY_K"));
+                        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.375f, 0.67f, 0.12f, 0.15f, false, false), "KEY_J"));
+                        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.5f, 0.67f, 0.12f, 0.15f, false, false), "KEY_U"));
+                        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.625f, 0.67f, 0.12f, 0.15f, false, false), "KEY_I"));
+                        items.add(withXbox(new EditorItem("button", "both", "N", 0.25f, 0.83f, 0.095f, 0.16f, false, false), "L3"));
+                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.35f, 0.83f, 0.095f, 0.16f, false, false), "X"));
+                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.45f, 0.83f, 0.095f, 0.16f, false, false), "START"));
+                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.55f, 0.83f, 0.095f, 0.16f, false, false), "BACK"));
+                        items.add(withXbox(new EditorItem("button", "both", "R", 0.65f, 0.83f, 0.095f, 0.16f, false, false), "R3"));
                         setDrawerOpen(false);
                         canvasView.invalidate();
                     }).show();

@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2i. Release v6.1.0 (2027-01-01) — Formula controls and keyboard bindings
+
+### Formula Wheel and Windows key bindings
+
+- The Formula Wheel now gives each pedal 24% of the width and almost full height. Shift buttons sit inside the centre area. Brake and throttle reach maximum with 4% and 11% top space respectively.
+- Swipe to page 6 for engine damage, temperature, state and component wear. Page 7 is a tappable D-pad with F1 setup, F2 pit setup, F3 damage, F4 engine and F5 temperatures. The D-pad works without telemetry.
+- In Windows, open Formula under telemetry, enable keyboard output and click Apply. Keys go to the focused app. Use only with trusted controllers and layouts. In F1 25 assign brake bias increase/decrease to J/K and differential increase/decrease to I/U. Keep your directional controls mapped to the D-pad. N and R are optional neutral and reverse bindings (L3/R3).
+- Android, Windows and iPhone web layout editors offer 54 Windows key targets including letters, digits, arrows, Enter, Space and F1–F12. Game support for simultaneous keyboard and controller input varies.
+- Windows 6.1.0 and Android 6.1.0 (315). Verified with simulated input and telemetry. Live gameplay and physical iPhone behaviour remain unverified.
+
 ## 2h. Release v6.0.0 (2027-01-01) — Formula Wheel
 
 ### Formula Wheel

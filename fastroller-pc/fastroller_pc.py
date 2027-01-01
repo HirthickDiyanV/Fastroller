@@ -34,7 +34,10 @@ from typing import List, Optional, Tuple
 import json
 from fastroller_f1 import Dashboard
 
-APP_VERSION = "6.0.0"
+APP_VERSION = "6.1.0"
+# Shared button IDs 64+ with Android and the web layout editor.
+KEY_CODES = dict(enumerate([65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 32, 13, 38, 40, 37, 39],64))
+KEY_NAMES = ['KEY_A', 'KEY_B', 'KEY_C', 'KEY_D', 'KEY_E', 'KEY_F', 'KEY_G', 'KEY_H', 'KEY_I', 'KEY_J', 'KEY_K', 'KEY_L', 'KEY_M', 'KEY_N', 'KEY_O', 'KEY_P', 'KEY_Q', 'KEY_R', 'KEY_S', 'KEY_T', 'KEY_U', 'KEY_V', 'KEY_W', 'KEY_X', 'KEY_Y', 'KEY_Z', 'KEY_0', 'KEY_1', 'KEY_2', 'KEY_3', 'KEY_4', 'KEY_5', 'KEY_6', 'KEY_7', 'KEY_8', 'KEY_9', 'KEY_F1', 'KEY_F2', 'KEY_F3', 'KEY_F4', 'KEY_F5', 'KEY_F6', 'KEY_F7', 'KEY_F8', 'KEY_F9', 'KEY_F10', 'KEY_F11', 'KEY_F12', 'KEY_SPACE', 'KEY_ENTER', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT']
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -270,14 +273,20 @@ class WinMouseKeyboard:
             self.prev_abs = pos
         self._send_events(events)
 
+    def controller_keys(self, codes):
+        wanted = {KEY_CODES[c] for c in codes if c in KEY_CODES} if Dashboard.style.get("keyboard") else set()
+        held = {vk for vk,pressed in self.key_states.items() if pressed}
+        if held != wanted:
+            self.send_keys([(vk,False) for vk in held-wanted] + [(vk,True) for vk in wanted-held])
+
     def send_keys(self, key_map: List[Tuple[int, bool]]) -> None:
         events: List[INPUT] = []
         for vk, down in key_map:
             if self.key_states.get(vk, False) == down:
                 continue
             self.key_states[vk] = down
-            flags = 0 if down else KEYEVENTF_KEYUP
-            events.append(INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(vk, 0, flags, 0, 0))))
+            flags = (0 if down else KEYEVENTF_KEYUP) | (1 if 37 <= vk <= 40 else 0)
+            events.append(INPUT(type=INPUT_KEYBOARD, u=_INPUT_UNION(ki=KEYBDINPUT(vk, ctypes.windll.user32.MapVirtualKeyW(vk, 0), flags, 0, 0))))
         self._send_events(events)
 
 
@@ -870,7 +879,7 @@ def decode_binary_packet(
             if e_flags & ITEM_FLAG_BUTTON:
                 pressed = bool(d1)
                 frame.buttons.append(pressed)
-                code = d2 if 0 <= d2 <= 20 else 0
+                code = d2 if 0 <= d2 <= 20 or d2 in KEY_CODES else 0
                 combo_codes = [code]
                 if d3 != 0:
                     for shift in (0, 8, 16):
@@ -1971,8 +1980,9 @@ def run_session(
                 for _ in range(3):
                     us.sendto(b"HI", (host, port))
                     try:
-                        ack, _ = us.recvfrom(16)
-                        if ack.startswith(b"OK"):
+                        ack, peer = us.recvfrom(16)
+                        if peer == sock.getpeername() and ack.startswith(b"OK"):
+                            us.connect(peer)
                             got_ok = True
                             break
                     except socket.timeout:
@@ -2308,6 +2318,8 @@ def run_session(
                         pad_holder["ds4"] = ds4
                     ds4.register_rumble(lambda l, s: send_rumble_packet(l, s))
                     mode_label = "PS4 / PS5 DualSense (DS4)"
+                if winio.key_states or any(code >= 64 for code in frame.button_targets):
+                    winio.controller_keys(code for code,pressed in zip(frame.button_targets,frame.buttons) if pressed)
                 lx, ly, rem_sliders, gyro_js_zero, tilt_js_zero = apply_steering_override(frame, cfg, gyro_js_zero, tilt_js_zero)
                 mapped = FrameData(
                     axes=[lx, ly] + rem_sliders,
@@ -2599,6 +2611,7 @@ def run_session(
                 if args.stats:
                     print(f"\r[Stats] {current_hz:6.1f} Hz ({1000.0 / current_hz:5.2f} ms/pkt)   ", end="", flush=True)
     finally:
+        winio.controller_keys(())
         cfg.laser_active = False
         cfg.active_transport = "--"
         cfg.jitter_ms = 0.0
