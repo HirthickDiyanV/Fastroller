@@ -114,7 +114,7 @@ class WebApp:
                     secrets.compare_digest(token, self.tokens[sid]) or
                     secrets.compare_digest(token, self.codes[sid])):
                 self.failures[ip] = failures + [now]
-                ws.send('{"error":"Scan the current iPhone QR on the PC."}')
+                ws.send('{"error":"Scan the current phone web QR on the PC."}')
                 return
             if sid in self.pending or sid in self.sessions or self.app.players[sid].is_running():
                 ws.send('{"error":"Player busy. Disconnect it on the PC first."}')
@@ -124,7 +124,7 @@ class WebApp:
         try:
             code = str(secrets.randbelow(900000)+100000)
             ws.send(json.dumps({"code":code}))
-            ok = messagebox.askyesno("Fastroller · iPhone", f"Player {sid} • {ws.remote_address[0]}\n\nDoes your phone show {code}?\nAllow controller, pointer, slides, layouts and media for this session?",
+            ok = messagebox.askyesno("Fastroller · Phone web", f"Player {sid} • {ws.remote_address[0]}\n\nDoes your phone show {code}?\nAllow controller, pointer, slides, layouts and media for this session?",
                                      default="no", parent=self.app)
             if not ok or token != self.tokens.get(sid) or self.app.players[sid].is_running():
                 return
@@ -147,6 +147,7 @@ class Session:
         self.sid = sid
         self.ws = ws
         self.done = threading.Event()
+        self.typing = False
         self.mouse = fp.WinMouseKeyboard()
         self.pad = self.output = self.video = None
         self.speaker = None
@@ -269,6 +270,23 @@ class Session:
             finally:
                 if zoom:
                     self.mouse.send_keys([(17,False)])
+        elif op == "keyboard":
+            if m.get("on") is not True:
+                self.typing = False
+            elif not self.typing:
+                self.typing = messagebox.askyesno("Phone keyboard",
+                    f"Allow paired phone P{self.sid} to type into the focused Windows app until disconnected?",
+                    parent=self.app,default="no") and not self.done.is_set()
+            self.send(typing=self.typing)
+        elif op == "type" and self.typing and not self.done.is_set():
+            special = {"Backspace":8,"Tab":9,"Enter":13,"Esc":27,"Left":37,
+                       "Up":38,"Right":39,"Down":40,"Delete":46}
+            key = special.get(m.get("key"))
+            text = m.get("text")
+            if key:
+                self.mouse.send_keys([(key,True),(key,False)])
+            elif isinstance(text,str) and 0<len(text)<=1024 and all(ord(c)>=32 for c in text):
+                self.mouse.type_text(text)
         elif op == "slide":
             key = KEYS[m["key"]]
             self.mouse.send_keys([(key,True),(key,False)])
@@ -284,7 +302,7 @@ class Session:
             power = self.app.power_controls
             if not power.enabled:
                 self.send(error="Enable PC power controls on Windows first.")
-            elif messagebox.askyesno("PC power", f"Allow iPhone P{self.sid} to request {action}?",parent=self.app,default="no"):
+            elif messagebox.askyesno("PC power", f"Allow phone P{self.sid} to request {action}?",parent=self.app,default="no"):
                 if not self.done.is_set():
                     self.app.after(0, self.power, action)
             else:

@@ -38,12 +38,15 @@ video{width:100%;max-height:38dvh;background:black;border-radius:12px}
  nav{padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom))}nav button{min-height:32px}
  #game .row{margin:3px 0}#game .row>*{min-height:35px;padding:5px}
 }
+#typingText{width:100%;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+nav{overflow-x:auto;justify-content:flex-start}nav button{flex:1 0 auto}
+#board button{text-align:center;line-height:1.05}
 </style></head>
 <body><main>
 <header><strong>FASTROLLER</strong><small id="state">Offline</small></header>
 <section id="connect">
 <h1>Connect to PC</h1>
-<article><h2 id="welcome">Local Wi-Fi</h2><p id="help">Scan the iPhone QR in Fastroller on Windows.</p>
+<article><h2 id="welcome">Local Wi-Fi</h2><p id="help">Scan the Phone web / Keyboard QR in Fastroller on Windows.</p>
 <div id="match"></div><input type="text" id="pin" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Or enter the 8-digit PC PIN" style="width:100%"><div class="row"><button id="connectBtn" class="primary">Connect</button><button id="forget">Forget PC</button></div></article>
 <article><h2>Appearance</h2><div class="row"><select id="theme"><option>Mint</option><option>Blue</option><option>Amber</option><option>Rose</option><option>Light</option></select><button id="awake">Keep awake</button></div>
 <p>In Safari, tap Share → Add to Home Screen. Start PC sharing again and scan a fresh QR after restarting Fastroller.</p></article>
@@ -60,6 +63,13 @@ video{width:100%;max-height:38dvh;background:black;border-radius:12px}
 <div class="row"><select id="layouts"></select><button id="library">PC layouts</button><button id="feed">Community</button></div>
 <small>Turn sideways for more room. Tilt steering uses the accelerometer. Use the left stick for touch steering.</small>
 </section>
+<section id="typing" hidden><h1>Phone keyboard</h1>
+<article><p>Approve on Windows, then focus the app you want to type in. Use trusted Wi-Fi. Avoid passwords on HTTP.</p>
+<button class="primary" id="allowTyping">Enable keyboard</button></article>
+<article id="typingArea" hidden>
+<input id="typingText" type="text" maxlength="1024" placeholder="Tap to type" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+<div class="row"><button id="typeSend">Send text</button><label><input type="checkbox" id="typeLive"> Live typing</label></div>
+<div class="row" id="typeKeys"></div></article></section>
 <section id="mouse" hidden><h1>Trackpad</h1>
 <div id="track" class="surface">Tap to click<br>Two fingers to scroll or right-click<br>Pinch to zoom</div>
 <div class="row"><button id="left">Left</button><button id="right">Right</button></div>
@@ -78,7 +88,7 @@ video{width:100%;max-height:38dvh;background:black;border-radius:12px}
 <small>Photos use the clipboard and save settings on your PC.</small></article>
 <p id="secure"></p><button id="stopMedia">Stop mic and camera</button></section>
 <div id="message" hidden></div>
-</main><nav><button data-tab="connect" class="active">Connect</button><button data-tab="game">Gamepad</button><button data-tab="mouse">Mouse</button><button data-tab="slides">Slides</button><button data-tab="media">Media</button></nav>
+</main><nav><button data-tab="connect" class="active">Connect</button><button data-tab="game">Gamepad</button><button data-tab="mouse">Mouse</button><button data-tab="typing">Keyboard</button><button data-tab="slides">Slides</button><button data-tab="media">Media</button></nav>
 <script>
 'use strict';
 const el=id=>document.getElementById(id), clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -97,7 +107,7 @@ function pair(){
   if(!/^[1-4][0-9]{7}$/.test(pin))return note('Enter the eight digits under the PC QR.');
   token=pin[0]+'.'+pin;
  }
- if(!token)return note('Scan the iPhone QR from your PC.');
+ if(!token)return note('Scan the Phone web / Keyboard QR from your PC.');
  const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
  ws.binaryType='arraybuffer';el('connectBtn').textContent='Cancel';
  ws.onopen=()=>ws.send(token);
@@ -105,6 +115,7 @@ function pair(){
   if(ws!==socket)return;
   if(typeof e.data!=='string')return audioBlock(e.data);
   const m=JSON.parse(e.data);
+  if(typeof m.typing==='boolean')typingState(m.typing);
   if(m.audioOff)stopAudio();
   if(m.mediaOff)stopMedia();
   if(m.code){el('match').textContent=m.code;el('help').textContent='Check this code and approve on the PC.'}
@@ -123,12 +134,34 @@ function pair(){
  };
  ws.onclose=()=>{
   if(socket!==ws)return;
-  el('pin').hidden=false;ready=false;model='';stopMedia();stopAudio();switchTab('connect');
+  el('pin').hidden=false;ready=false;typingState(false);model='';stopMedia();stopAudio();switchTab('connect');
   el('state').textContent='Offline';el('welcome').textContent='Disconnected';el('match').textContent='';
   el('help').textContent='Reconnect or scan the current PC QR.';el('connectBtn').textContent='Connect';
  };
 }
 el('connectBtn').onclick=pair;
+function typingState(on){
+ el('typingArea').hidden=!on;el('allowTyping').textContent=on?'Disable keyboard':'Enable keyboard';
+ if(!on){el('typingText').value='';el('typeLive').checked=false}
+}
+el('allowTyping').onclick=()=>{send('keyboard',{on:el('typingArea').hidden});if(el('typingArea').hidden)note('Approve keyboard on the PC.')};
+const field=el('typingText');
+function typeBuffer(){
+ if(!ready||el('typingArea').hidden)return;
+ if(field.value)send('type',{text:field.value});field.value='';
+}
+el('typeSend').onclick=()=>{typeBuffer();field.focus()};
+field.oninput=e=>{if(el('typeLive').checked&&!e.isComposing)typeBuffer()};
+field.oncompositionend=()=>{if(el('typeLive').checked)typeBuffer()};
+field.onkeydown=e=>{
+ if(e.key==='Enter'&&!e.isComposing){e.preventDefault();typeBuffer();if(el('typeLive').checked)send('type',{key:'Enter'})}
+ else if(e.key==='Backspace'&&!field.value&&el('typeLive').checked){e.preventDefault();send('type',{key:'Backspace'})}
+};
+for(const key of ['Backspace','Enter','Tab','Esc','Delete','Left','Up','Down','Right']){
+ const button=document.createElement('button');button.textContent=key;
+ button.onpointerdown=e=>e.preventDefault();
+ button.onclick=()=>{typeBuffer();send('type',{key})};el('typeKeys').append(button);
+}
 el('forget').onclick=()=>{socket?.close();localStorage.removeItem('pc');token='';note('Scan a QR to connect again.')};
 el('request').onclick=()=>{if(!ready)return note('Connect first.');if(confirm('Request '+el('power').selectedOptions[0].text+' on Windows?'))send('power',{action:el('power').value})};
 function theme(){
@@ -157,18 +190,18 @@ function switchTab(next){
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 const names=['A','B','X','Y','LB','RB','Back','Start','L3','R3','Guide','Up','Down','Left','Right','L stick','R stick','LT','RT','Wheel','Formula Dashboard'];
 const keyTargets=["KEY_A", "KEY_B", "KEY_C", "KEY_D", "KEY_E", "KEY_F", "KEY_G", "KEY_H", "KEY_I", "KEY_J", "KEY_K", "KEY_L", "KEY_M", "KEY_N", "KEY_O", "KEY_P", "KEY_Q", "KEY_R", "KEY_S", "KEY_T", "KEY_U", "KEY_V", "KEY_W", "KEY_X", "KEY_Y", "KEY_Z", "KEY_0", "KEY_1", "KEY_2", "KEY_3", "KEY_4", "KEY_5", "KEY_6", "KEY_7", "KEY_8", "KEY_9", "KEY_F1", "KEY_F2", "KEY_F3", "KEY_F4", "KEY_F5", "KEY_F6", "KEY_F7", "KEY_F8", "KEY_F9", "KEY_F10", "KEY_F11", "KEY_F12", "KEY_SPACE", "KEY_ENTER", "KEY_UP", "KEY_DOWN", "KEY_LEFT", "KEY_RIGHT"];
-names.push(...keyTargets.map(k=>'Key '+k.slice(4)));
+names.push(...keyTargets.map(k=>k.slice(4)));
 const item=(id,x,y,w,h=w)=>({id,x,y,w,h});
 const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,51,2,10,11),item(18,63,2,17,11),item(5,82,2,16,11),
  item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
  item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
 const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
-const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 19, "w": 50, "h": 47, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 4, "x": 25, "y": 1, "w": 9.5, "h": 17, "label": "Shift -"}, {"id": 0, "x": 35, "y": 1, "w": 9.5, "h": 17, "label": "DRS"}, {"id": 3, "x": 45, "y": 1, "w": 9.5, "h": 17, "label": "Radio"}, {"id": 1, "x": 55, "y": 1, "w": 9.5, "h": 17, "label": "ERS"}, {"id": 5, "x": 65, "y": 1, "w": 9.5, "h": 17, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 67, "w": 12, "h": 15, "label": "BB -"}, {"id": 30, "x": 37.5, "y": 67, "w": 12, "h": 15, "label": "BB +"}, {"id": 41, "x": 50.0, "y": 67, "w": 12, "h": 15, "label": "DIFF -"}, {"id": 29, "x": 62.5, "y": 67, "w": 12, "h": 15, "label": "DIFF +"}, {"id": 8, "x": 25, "y": 83, "w": 9.5, "h": 16, "label": "N"}, {"id": 2, "x": 35, "y": 83, "w": 9.5, "h": 16, "label": "PIT"}, {"id": 7, "x": 45, "y": 83, "w": 9.5, "h": 16, "label": "MFD"}, {"id": 6, "x": 55, "y": 83, "w": 9.5, "h": 16, "label": "BOX"}, {"id": 9, "x": 65, "y": 83, "w": 9.5, "h": 16, "label": "R"}]]]);
+const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 19, "w": 50, "h": 47, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 4, "x": 25, "y": 1, "w": 9.5, "h": 17, "label": "Shift -"}, {"id": 0, "x": 35, "y": 1, "w": 9.5, "h": 17, "label": "DRS"}, {"id": 3, "x": 45, "y": 1, "w": 9.5, "h": 17, "label": "Radio"}, {"id": 1, "x": 55, "y": 1, "w": 9.5, "h": 17, "label": "ERS"}, {"id": 5, "x": 65, "y": 1, "w": 9.5, "h": 17, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 67, "w": 12, "h": 15, "label": "BB -"}, {"id": 30, "x": 37.5, "y": 67, "w": 12, "h": 15, "label": "BB +"}, {"id": 41, "x": 50.0, "y": 67, "w": 12, "h": 15, "label": "DIFF -"}, {"id": 29, "x": 62.5, "y": 67, "w": 12, "h": 15, "label": "DIFF +"}, {"id": 2, "x": 25, "y": 83, "w": 16, "h": 16, "label": "PIT"}, {"id": 7, "x": 42, "y": 83, "w": 16, "h": 16, "label": "MFD"}, {"id": 6, "x": 59, "y": 83, "w": 16, "h": 16, "label": "BOX"}]]]);
 let saved=JSON.parse(localStorage.getItem('custom')||'{}');
 for(const [name,list] of Object.entries(saved))layouts.set(name,list);
 let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
 function options(select,values){select.replaceChildren(...Array.from(values,v=>new Option(v,v)))}
-options(el('layouts'),layouts.keys());options(el('binding'),names);
+options(el('layouts'),layouts.keys());options(el('binding'),names);const group=document.createElement('optgroup');group.label='Keyboard';group.append(...Array.from(el('binding').options).slice(21));el('binding').append(group);
 function chooseModel(){el('ds4').hidden=el('model').value!=='DS4';model='';reset();send('model',{ds4:el('model').value==='DS4'});draw()}
 el('model').onchange=chooseModel;
 let fingers=[],tpClick=false;

@@ -22,6 +22,14 @@ final class PcSpeaker {
         address = new EditText(card.getContext());
         address.setHint("Paste PC Speaker link");
         address.setSingleLine();
+        address.setFocusable(false);
+        address.setOnClickListener(v -> {
+            address.setFocusableInTouchMode(true);
+            address.requestFocus();
+            ((android.view.inputmethod.InputMethodManager)v.getContext().getSystemService("input_method"))
+                .showSoftInput(address,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        address.setOnFocusChangeListener((v,focused) -> { if(!focused) v.setFocusable(false); });
         address.setTextColor(fg);
         address.setHintTextColor(fg);
         address.setSaveEnabled(false);

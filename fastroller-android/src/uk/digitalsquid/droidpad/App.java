@@ -168,11 +168,9 @@ public class App extends Application {
 			f1.add(new Button(0.375f, 0.67f, 0.12f, 0.15f, true, "BB +", 12).setXboxTarget("KEY_J"));
 			f1.add(new Button(0.5f, 0.67f, 0.12f, 0.15f, true, "DIFF -", 12).setXboxTarget("KEY_U"));
 			f1.add(new Button(0.625f, 0.67f, 0.12f, 0.15f, true, "DIFF +", 12).setXboxTarget("KEY_I"));
-			f1.add(new Button(0.25f, 0.83f, 0.095f, 0.16f, true, "N", 12).setXboxTarget("L3"));
-			f1.add(new Button(0.35f, 0.83f, 0.095f, 0.16f, true, "PIT", 12).setXboxTarget("X"));
-			f1.add(new Button(0.45f, 0.83f, 0.095f, 0.16f, true, "MFD", 12).setXboxTarget("START"));
-			f1.add(new Button(0.55f, 0.83f, 0.095f, 0.16f, true, "BOX", 12).setXboxTarget("BACK"));
-			f1.add(new Button(0.65f, 0.83f, 0.095f, 0.16f, true, "R", 12).setXboxTarget("R3"));
+			f1.add(new Button(0.25f, 0.83f, 0.16f, 0.16f, true, "PIT", 12).setXboxTarget("X"));
+			f1.add(new Button(0.42f, 0.83f, 0.16f, 0.16f, true, "MFD", 12).setXboxTarget("START"));
+			f1.add(new Button(0.59f, 0.83f, 0.16f, 0.16f, true, "BOX", 12).setXboxTarget("BACK"));
 			ret.add(f1);
 
 			// Built-in Fighting Pad (Street Fighter 3x3 arcade grid with Y+B & A+B combo buttons — matches Ref SS/Update 3)

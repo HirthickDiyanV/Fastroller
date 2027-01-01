@@ -63,14 +63,20 @@ public class Button extends Item {
 	@Override
 	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
 		float sz = Math.max(10f, Math.min(textSize, Math.min(area.width(), area.height()) * 0.42f));
-		pTextS.setTextSize(sz);
+		android.graphics.Paint label = isSelected() ? pTextS : pText;
+        label.setTextAlign(android.graphics.Paint.Align.CENTER);
+        label.setTextSize(sz);
+        float limit = (landscape ? area.height() : area.width()) * .92f;
+        float measured = label.measureText(text);
+        if(measured>limit) sz *= limit/measured;
+        pTextS.setTextSize(sz);
 		pText.setTextSize(sz);
 		if(landscape) {
 			c.rotate(90, centre.x, centre.y);
-			c.drawText(text, centre.x, centre.y + (sz / 3f), isSelected() ? pTextS : pText);
+			c.drawText(text, centre.x, centre.y - (label.ascent()+label.descent())/2f, label);
 			c.rotate(-90, centre.x, centre.y);
 		} else {
-			c.drawText(text, centre.x, centre.y + (sz / 3f), isSelected() ? pTextS : pText);
+			c.drawText(text, centre.x, centre.y - (label.ascent()+label.descent())/2f, label);
 		}
 	}
 

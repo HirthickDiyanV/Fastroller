@@ -215,14 +215,16 @@ class Speaker:
             self.stream = None
         self.label.set("PC Speaker")
 
-    def show(self):
+    def show(self, parent=None):
         if self.dialog and self.dialog.winfo_exists():
-            self.dialog.lift()
+            self.app._select_page(self.app._tab_speaker)
             return
         bg, fg, panel, muted, accent = self.app._power_colors()
-        win = self.dialog = tk.Toplevel(self.app, bg=bg)
-        win.title("PC Speaker")
-        win.resizable(False, False)
+        if parent is None:
+            self.app._select_page(self.app._tab_speaker)
+            return
+        win = self.dialog = tk.Frame(parent,bg=bg)
+        win.pack(fill="both",expand=True)
         def label(text, color=fg):
             item = tk.Label(win, text=text, bg=bg, fg=color, wraplength=385, justify="center")
             item.pack(padx=18,pady=6)

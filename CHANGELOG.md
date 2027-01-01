@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2j. Release v6.2.0 (2027-01-01) — Phone keyboard, speaker and webcam
+
+### Phone keyboard, PC Speaker and camera compatibility
+
+- On Windows select Phone web / Keyboard in Connection, scan the QR with Android or iPhone and pair. Open Keyboard and choose Enable keyboard. After approving on Windows, focus the target app. Send composed text or turn on Live typing. Backspace, Enter, Tab, Escape, Delete and navigation keys are available. Use trusted Wi-Fi and avoid sensitive text over HTTP.
+- PC Speaker has its own Windows page and Android Media tab. Tap the address field to bring up the keyboard.
+- Fixed editor preview colours and improved settings contrast, centred button labels and shortened keyboard labels. Removed N and R from the built-in Formula Wheel and widened PIT, MFD and BOX. Saved layouts are unchanged. The Android power icon is white.
+- Fixed Fastroller Webcam's default Unity Capture channel. Start the webcam before selecting Fastroller Webcam in Meet. If WhatsApp doesn't list it, enable Also send to OBS Virtual Camera under Camera & Photo, then choose OBS Virtual Camera in WhatsApp. Requires OBS Studio in the default Windows location with OBS output stopped. Restart the calling app to refresh its list.
+- Windows 6.2.0 and Android 6.2.0 (316). Both DirectShow devices passed synthetic video capture. App-specific camera selection and live call behaviour remain unverified.
+
 ## 2i. Release v6.1.0 (2027-01-01) — Formula controls and keyboard bindings
 
 ### Formula Wheel and Windows key bindings

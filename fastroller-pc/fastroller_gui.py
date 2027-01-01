@@ -393,7 +393,7 @@ XBOX_BTN_OPTIONS: List[Tuple[str, str]] = [
     ("RT / R2 (Trigger Button)", "RT"),
     ("TP_CLICK (PS4/PS5 Touchpad Click)", "TP_CLICK"),
 ]
-XBOX_BTN_OPTIONS.extend(("Key " + name[4:], name) for name in fp.KEY_NAMES)
+XBOX_BTN_OPTIONS.extend((name[4:], name) for name in fp.KEY_NAMES)
 XBOX_LABEL_BY_KEY = {k: lbl for lbl, k in XBOX_BTN_OPTIONS}
 XBOX_KEY_BY_LABEL = {lbl: k for lbl, k in XBOX_BTN_OPTIONS}
 
@@ -483,11 +483,9 @@ def make_builtin_phone_layouts() -> List[Dict]:
             {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.375, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
             {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.5, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_U', 'reset': False},
             {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.625, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_I', 'reset': False},
-            {'type': 'button', 'text': 'N', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'L3', 'reset': False},
-            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.35, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
-            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.45, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
-            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.55, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False},
-            {'type': 'button', 'text': 'R', 'orientation': 'both', 'x': 0.65, 'y': 0.83, 'width': 0.095, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'R3', 'reset': False}]},
+            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
+            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.42, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
+            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.59, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False}]},
         {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
@@ -1711,6 +1709,7 @@ class FastrollerGUI(tk.Tk):
         tab_connection = tk.Frame(self._content_host, bg=BG)
         tab_ctrl = tk.Frame(self._content_host, bg=BG)
         tab_slide = tk.Frame(self._content_host, bg=BG)
+        self._tab_speaker = tk.Frame(self._content_host, bg=BG)
         tab_mic = tk.Frame(self._content_host, bg=BG)
         tab_cam = tk.Frame(self._content_host, bg=BG)
         tab_layout = tk.Frame(self._content_host, bg=BG)
@@ -1722,7 +1721,7 @@ class FastrollerGUI(tk.Tk):
         self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._nav_pages: List[tk.Frame] = [
-            tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help
+            tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help, self._tab_speaker
         ]
         self._active_page: tk.Frame = tab_connection
         self._sidebar_rows: Dict[tk.Frame, Tuple[tk.Frame, tk.Frame, tk.Label]] = {}
@@ -1805,6 +1804,7 @@ class FastrollerGUI(tk.Tk):
             ("MEDIA", [
                 ("Microphone", tab_mic),
                 ("Camera & Photo", tab_cam),
+                ("PC Speaker", self._tab_speaker),
             ]),
             ("MORE", [
                 ("Help & Guides", tab_help),
@@ -1831,6 +1831,7 @@ class FastrollerGUI(tk.Tk):
         self._build_connection_tab(tab_connection)
         self._build_controller_tab(tab_ctrl)
         self._build_slideshow_tab(tab_slide)
+        self.speaker.show(self._tab_speaker)
         self._build_mic_tab(tab_mic)
         self._build_webcam_tab(tab_cam)
         self._build_layout_tab(tab_layout)
@@ -2042,8 +2043,6 @@ class FastrollerGUI(tk.Tk):
         add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
         rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_wifi.pack(side="left")
-        tk.Button(conn_card, textvariable=self.speaker.label, command=self.speaker.show,
-                  bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         tk.Button(conn_card, textvariable=self.power_controls.label, command=self.power_controls.show,
                   bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
@@ -2145,7 +2144,7 @@ class FastrollerGUI(tk.Tk):
         tk.Radiobutton(qrow, text="Android Wi-Fi", variable=self.var_qr_mode, value="lan", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left", padx=(0, 10))
         tk.Radiobutton(qrow, text="Get APK", variable=self.var_qr_mode, value="github", command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9)).pack(side="left")
 
-        tk.Radiobutton(qrow, text="iPhone", variable=self.var_qr_mode, value="iphone",
+        tk.Radiobutton(qrow, text="Phone web / Keyboard", variable=self.var_qr_mode, value="iphone",
                        command=self._render_qr_card, bg=PANEL, fg=FG, selectcolor=BG,
                        activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9, "bold")).pack(side="left", padx=5)
         self.qr_canvas = tk.Canvas(qr_card, width=230, height=230, bg="#ffffff", highlightthickness=1, highlightbackground=BORDER)
@@ -2160,7 +2159,7 @@ class FastrollerGUI(tk.Tk):
         qr_btns.pack()
         tk.Button(qr_btns, text="Copy Link", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._copy_qr_url).pack(side="left", padx=4)
         tk.Button(qr_btns, text="Refresh IP", bg=BORDER, fg=FG, relief="flat", font=("Segoe UI", 8, "bold"), padx=10, pady=3, cursor="hand2", command=self._refresh_qr_card).pack(side="left", padx=4)
-        self.iphone_stop = tk.Button(qr_card, text="Stop iPhone sharing", bg=BORDER, fg=FG,
+        self.iphone_stop = tk.Button(qr_card, text="Stop phone sharing", bg=BORDER, fg=FG,
                                      command=self._stop_iphone, relief="flat", pady=5)
         self._render_qr_card()
 
@@ -2195,7 +2194,7 @@ class FastrollerGUI(tk.Tk):
                 self.qr_canvas.delete("all")
                 self.lbl_qr_url.config(text="")
                 self._current_qr_url = ""
-                self.lbl_qr_subnet.config(text=f"Cannot start iPhone sharing: {exc}", fg=AMBER)
+                self.lbl_qr_subnet.config(text=f"Cannot start phone sharing: {exc}", fg=AMBER)
                 return
             sub_txt = f"P{slot} · Pairing PIN {self.iphone.codes[slot]} · Scan and approve on PC. "
             sub_txt += "HTTPS" if url.startswith("https:") else "Use trusted Wi-Fi. HTTP is unencrypted."
@@ -3418,6 +3417,18 @@ class FastrollerGUI(tk.Tk):
         obs_bar = tk.Frame(wrap, bg=PANEL, highlightbackground=BORDER, highlightthickness=1, padx=18, pady=12)
         obs_bar.pack(fill="x", pady=(12, 0))
         tk.Label(obs_bar, text="OBS / Browser Source URL (no virtual camera driver needed)", bg=PANEL, fg=FG, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(0, 4))
+        bridge = self._cam_rx.obs
+        self.obs_enable = tk.BooleanVar(value=False)
+        tk.Checkbutton(obs_bar,text="Also send to OBS Virtual Camera (for apps missing Fastroller)",
+            variable=self.obs_enable,command=lambda: setattr(bridge,"enabled",self.obs_enable.get()),
+            bg=PANEL,fg=FG,selectcolor=BG,activebackground=PANEL,activeforeground=FG).pack(anchor="w")
+        report = tk.Label(obs_bar,bg=PANEL,fg=MUTED)
+        report.pack(anchor="w")
+        def update_bridge():
+            report.configure(text=bridge.status if bridge.enabled and self._cam_rx.running else
+                "Install OBS Studio and leave its virtual camera stopped. Choose OBS Virtual Camera in your call.")
+            report.after(750,update_bridge)
+        update_bridge()
         obs_row = tk.Frame(obs_bar, bg=PANEL)
         obs_row.pack(fill="x")
         obs_url = f"http://127.0.0.1:{fcam.CAM_HTTP_PORT}/cam"
@@ -4156,7 +4167,7 @@ class FastrollerGUI(tk.Tk):
                  bg=PANEL,fg=FG).grid(row=0,columnspan=2,padx=16,pady=14)
         for i,(title,value) in enumerate(fields,1):
             tk.Label(win,text=title,bg=PANEL,fg=FG).grid(row=i,column=0,sticky="w",padx=12)
-            field = tk.Entry(win,width=32)
+            field = tk.Entry(win,width=32,bg=BG,fg=FG,insertbackground=FG,relief="flat")
             field.insert(0,str(value))
             field.grid(row=i,column=1,padx=12,pady=4)
             entries.append(field)
@@ -4181,7 +4192,7 @@ class FastrollerGUI(tk.Tk):
                 return
             self._save_settings()
             win.destroy()
-        tk.Button(win,text="Apply",command=apply).grid(row=9,columnspan=2,pady=12)
+        tk.Button(win,text="Apply",command=apply,bg=CARD,fg=FG,relief="flat",padx=16,pady=6).grid(row=9,columnspan=2,pady=12)
 
     def _test_telemetry(self) -> None:
         fp.Dashboard.preview = time.monotonic()+15
@@ -4950,7 +4961,7 @@ class FastrollerGUI(tk.Tk):
         if st == "CONNECTED":
             tr = str(sl.live_cfg.active_transport or "")
             if tr == "iPhone":
-                pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · iPhone", "#38bdf8"
+                pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · Phone web", "#38bdf8"
             elif tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
                 pill_txt = f"P{sl.slot_id}: CONNECTED · USB (ADB)"
                 pill_col = "#34d399"
@@ -5951,8 +5962,8 @@ class FastrollerGUI(tk.Tk):
                 ph = min((y1 - y0) * 0.34, 20)
                 c.create_rectangle(cx - pw / 2, cy + 2 - ph / 2, cx + pw / 2, cy + 2 + ph / 2, fill="#06b6d4", outline="")
                 c.create_oval(cx + pw / 2 - ph + 2, cy + 2 - ph / 2 + 2, cx + pw / 2 - 2, cy + 2 + ph / 2 - 2, fill="#05111a", outline="")
-                if it.get("xbox"):
-                    c.create_text(cx, y1 - 10, text=f"-> {it['xbox']}", fill="#d4d4d8", font=("Consolas", 8, "bold"))
+                if it.get("xbox") and y1-y0>48:
+                    c.create_text(cx, y1 - 10, text=it["xbox"].removeprefix("KEY_"), fill="#d4d4d8", font=("Consolas", 8, "bold"))
             elif t == "panel":
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#141418", outline="#3f3f46", width=2)
                 for gi in range(1, 10):
@@ -5965,16 +5976,16 @@ class FastrollerGUI(tk.Tk):
             else:
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#141418", outline="#3f3f46", width=2)
                 lbl = f"{it['text']}*" if (t == "button" and it.get("reset")) else it["text"]
-                c.create_text(cx, cy - (5 if it.get("xbox") else 0), text=lbl, fill="#e2e8f0", font=("Segoe UI", 10, "bold"))
+                c.create_text(cx, cy, text=lbl, fill="#e2e8f0", font=("Segoe UI", 10, "bold"))
                 if it.get("xbox"):
                     c.create_text(cx, y1 - 10, text=f"-> {it['xbox']}", fill="#d4d4d8", font=("Consolas", 8, "bold"))
             # Dashed white bounding box + gear badge (Ref SS style)
-            c.create_rectangle(x0, y0, x1, y1, outline="#d4d4d8" if t.startswith("hud_") else "#e4e4e7", dash=(5, 4), width=1.5)
+            c.create_rectangle(x0, y0, x1, y1, outline="#527086", dash=(5, 4), width=1.5)
             gr = max(6, min(10, int(min(x1 - x0, y1 - y0) * 0.4)))
             gx_c = x0 + gr + 2
             gy_c = min(y0 + 14, cy) if t.startswith("hud_") else y0 + 14
-            c.create_oval(gx_c - gr, gy_c - gr, gx_c + gr, gy_c + gr, fill="#e4e4e7", outline="")
-            c.create_text(gx_c, gy_c, text="⚙", fill="#141418", font=("Segoe UI", 8, "bold"))
+            c.create_oval(gx_c - gr, gy_c - gr, gx_c + gr, gy_c + gr, fill="#35475b", outline="")
+            c.create_text(gx_c, gy_c, text="⚙", fill="#edf5ff", font=("Segoe UI", 8, "bold"))
 
     def _lm_press(self, event: tk.Event) -> None:
         w = max(1, self.lm_canvas.winfo_width())
@@ -6058,14 +6069,14 @@ class FastrollerGUI(tk.Tk):
         tk.Entry(dlg, textvariable=v_txt, bg=BG, fg=FG, insertbackground=FG, width=26).grid(row=r, column=1, padx=12, pady=6, sticky="we")
         r += 1
         tk.Label(dlg, text="Width (%):", bg=PANEL, fg=FG).grid(row=r, column=0, padx=12, pady=6, sticky="w")
-        tk.Spinbox(dlg, from_=5, to=100, textvariable=v_w, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
+        tk.Spinbox(dlg, from_=5, to=100, textvariable=v_w, bg=BG, fg=FG, buttonbackground=CARD, insertbackground=FG, relief="flat", highlightthickness=0, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
         r += 1
         tk.Label(dlg, text="Height (%):", bg=PANEL, fg=FG).grid(row=r, column=0, padx=12, pady=6, sticky="w")
-        tk.Spinbox(dlg, from_=2 if it["type"].startswith("hud_") else 6, to=90, textvariable=v_h, bg=BG, fg=FG, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
+        tk.Spinbox(dlg, from_=2 if it["type"].startswith("hud_") else 6, to=90, textvariable=v_h, bg=BG, fg=FG, buttonbackground=CARD, insertbackground=FG, relief="flat", highlightthickness=0, width=8).grid(row=r, column=1, padx=12, pady=6, sticky="w")
         r += 1
 
         if it["type"].startswith("hud_"):
-            tk.Label(dlg, text="HUD Type:", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+            tk.Label(dlg, text="HUD Type:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
             ttk.Combobox(dlg, textvariable=v_hud_lbl, values=[lbl for lbl, _k in HUD_TYPE_OPTIONS], state="readonly", style="Dark.TCombobox", width=26).grid(row=r, column=1, padx=12, pady=6, sticky="we")
             r += 1
             tk.Checkbutton(dlg, text="Always show (even when F1 25 is offline)", variable=v_always, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).grid(row=r, column=0, columnspan=2, padx=12, pady=4, sticky="w")
@@ -6073,15 +6084,15 @@ class FastrollerGUI(tk.Tk):
 
         if it["type"] == "slider":
             if it.get("orientation") == "both":
-                tk.Label(dlg, text="Axis X (Left/Right):", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+                tk.Label(dlg, text="Axis X (Left/Right):", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
                 ax_x_cb = ttk.Combobox(dlg, textvariable=v_ax_x_lbl, values=[lbl for lbl, _k in AXIS_OPTIONS], state="readonly", style="Dark.TCombobox", width=26)
                 ax_x_cb.grid(row=r, column=1, padx=12, pady=6, sticky="we")
                 r += 1
-                tk.Label(dlg, text="Axis Y (Up/Down):", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+                tk.Label(dlg, text="Axis Y (Up/Down):", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
                 ax_y_cb = ttk.Combobox(dlg, textvariable=v_ax_y_lbl, values=[lbl for lbl, _k in AXIS_OPTIONS], state="readonly", style="Dark.TCombobox", width=26)
                 ax_y_cb.grid(row=r, column=1, padx=12, pady=6, sticky="we")
                 r += 1
-                ax_prev = tk.Label(dlg, text=f"Selected: {cur_ax_x.upper() or 'DEF'} / {cur_ax_y.upper() or 'DEF'}", bg=PANEL, fg="#34d399", font=("Consolas", 9, "bold"))
+                ax_prev = tk.Label(dlg, text=f"Selected: {cur_ax_x.upper() or 'DEF'} / {cur_ax_y.upper() or 'DEF'}", bg=PANEL, fg=FG, font=("Consolas", 9, "bold"))
                 ax_prev.grid(row=r, column=0, columnspan=2, padx=12, pady=(0, 4), sticky="w")
                 r += 1
 
@@ -6096,7 +6107,7 @@ class FastrollerGUI(tk.Tk):
                 ax_x_cb.bind("<<ComboboxSelected>>", on_ax_xy)
                 ax_y_cb.bind("<<ComboboxSelected>>", on_ax_xy)
             else:
-                tk.Label(dlg, text="Axis Target:", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+                tk.Label(dlg, text="Axis Target:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
                 axis_cb = ttk.Combobox(dlg, textvariable=v_axis_lbl, values=[lbl for lbl, _k in AXIS_OPTIONS], state="readonly", style="Dark.TCombobox", width=26)
                 axis_cb.grid(row=r, column=1, padx=12, pady=6, sticky="we")
                 r += 1
@@ -6107,7 +6118,7 @@ class FastrollerGUI(tk.Tk):
                 r += 1
 
         if it["type"] in ("button", "toggle"):
-            tk.Label(dlg, text="Xbox 360 Button / Combo:", bg=PANEL, fg="#d4d4d8", font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
+            tk.Label(dlg, text="Gamepad / Keyboard:", bg=PANEL, fg=FG, font=("Segoe UI", 9, "bold")).grid(row=r, column=0, padx=12, pady=6, sticky="w")
             x_row = tk.Frame(dlg, bg=PANEL)
             x_row.grid(row=r, column=1, padx=12, pady=6, sticky="we")
             is_combo = ("+" in cur_xbox_key) or ("," in cur_xbox_key)
@@ -6116,7 +6127,7 @@ class FastrollerGUI(tk.Tk):
             xbox_cb.pack(side="left", fill="x", expand=True)
             r += 1
 
-            lbl_preview = tk.Label(dlg, text=f"Selected: {cur_xbox_key or 'Default (by order)'}", bg=PANEL, fg="#34d399", font=("Consolas", 9, "bold"))
+            lbl_preview = tk.Label(dlg, text=f"Selected: {cur_xbox_key.removeprefix('KEY_') or 'Default (by order)'}", bg=PANEL, fg=FG, font=("Consolas", 9, "bold"))
             lbl_preview.grid(row=r, column=0, columnspan=2, padx=12, pady=(0, 4), sticky="w")
             r += 1
 
@@ -6124,7 +6135,7 @@ class FastrollerGUI(tk.Tk):
                 chosen = XBOX_KEY_BY_LABEL.get(v_xbox_lbl.get(), "")
                 combo_state["val"] = chosen
                 it["xbox"] = chosen
-                lbl_preview.config(text=f"Selected: {chosen or 'Default (by order)'}")
+                lbl_preview.config(text=f"Selected: {chosen.removeprefix('KEY_') or 'Default (by order)'}")
                 self._draw_layout_canvas()
 
             def open_combo_picker() -> None:
@@ -6160,7 +6171,7 @@ class FastrollerGUI(tk.Tk):
 
                 tk.Button(cdlg, text="Apply Combo", bg=GREEN, fg=FG, relief="flat", padx=14, pady=4, command=apply_combo).pack(pady=(8, 12))
 
-            tk.Button(x_row, text="Combo...", bg=CARD, fg="#d4d4d8", relief="flat", padx=8, pady=2, command=open_combo_picker).pack(side="left", padx=(4, 0))
+            tk.Button(x_row, text="Combo...", bg=CARD, fg=FG, relief="flat", padx=8, pady=2, command=open_combo_picker).pack(side="left", padx=(4, 0))
             xbox_cb.bind("<<ComboboxSelected>>", on_xbox_pick)
             if is_combo:
                 lbl_preview.config(text=f"Selected Combo: {cur_xbox_key}")

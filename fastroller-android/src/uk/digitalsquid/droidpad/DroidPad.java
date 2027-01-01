@@ -166,10 +166,15 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		spec.setContent(new Intent(this, CommunityActivity.class));
 		tabHost.addTab(spec);
 
-		tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
+		spec = tabHost.newTabSpec("speakerTab");
+        spec.setIndicator("Speaker", getResources().getDrawable(R.drawable.ic_tab_js));
+        spec.setContent(new Intent(this, SpeakerActivity.class));
+        tabHost.addTab(spec);
+
+        tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
 			@Override
 			public void onTabChanged(String tabId) {
-				if (!"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"camTab".equals(tabId) && !"connectTab".equals(tabId)) {
+				if (!"speakerTab".equals(tabId) && !"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"camTab".equals(tabId) && !"connectTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
 				updateBottomAndDrawerSelection(tabId);
@@ -585,6 +590,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if ("mouseTab".equals(tag)) return "Mouse";
 		if ("slideTab".equals(tag)) return "Slide";
 		if ("micTab".equals(tag)) return "Mic";
+		if ("speakerTab".equals(tag)) return "Speaker";
 		if ("camTab".equals(tag)) return "Cam";
 		if ("communityTab".equals(tag)) return "Hub";
 		return tag;
@@ -592,7 +598,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 	private static boolean isValidNavTag(String tag) {
 		return "jsTab".equals(tag) || "mouseTab".equals(tag) || "slideTab".equals(tag)
-				|| "micTab".equals(tag) || "camTab".equals(tag) || "communityTab".equals(tag);
+				|| "speakerTab".equals(tag) || "micTab".equals(tag) || "camTab".equals(tag) || "communityTab".equals(tag);
 	}
 
 	private void loadBarState() {
@@ -800,6 +806,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			addDrawerSection(dc, "MEDIA", new String[][] {
 				{ "micTab", "Microphone" },
 				{ "camTab", "Camera & Photo" },
+				{ "speakerTab", "PC Speaker" },
 			}, d, muted, fg);
 
 			// App settings link
@@ -997,6 +1004,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if ("micTab".equals(tag)) return 4;
 		if ("camTab".equals(tag)) return 5;
 		if ("communityTab".equals(tag)) return 6;
+		if ("speakerTab".equals(tag)) return 7;
 		return -1;
 	}
 

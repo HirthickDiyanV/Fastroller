@@ -26,6 +26,17 @@ import android.widget.Toast;
 @SuppressWarnings("deprecation")
 public class SettingsMenu extends PreferenceActivity {
 
+    private void contrast(android.view.View v, boolean light) {
+        if(v instanceof TextView) {
+            TextView t=(TextView)v;
+            int color=v.getId()==android.R.id.summary ? (light?0xff32425a:0xffdae5f3) : AppTheme.text(light);
+            if(t.getCurrentTextColor()!=color) t.setTextColor(color);
+        } else if(v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group=(android.view.ViewGroup)v;
+            for(int i=0;i<group.getChildCount();i++) contrast(group.getChildAt(i),light);
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         boolean white = AppTheme.isWhite(this);
@@ -40,6 +51,8 @@ public class SettingsMenu extends PreferenceActivity {
         if (getListView() != null) {
             getListView().setBackgroundColor(bgColor);
             getListView().setCacheColorHint(bgColor);
+            getListView().getViewTreeObserver().addOnGlobalLayoutListener(() ->
+                contrast(getListView(),white));
         }
 
         final Preference themePref = findPreference("pref_theme_toggle");

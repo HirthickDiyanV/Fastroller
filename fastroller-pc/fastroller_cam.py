@@ -483,6 +483,9 @@ class _GdiPlusDecoder:
             self._ok = False
 
 
+from fastroller_obs import ObsBridge
+
+
 class _UnityCaptureSender:
     """Direct pure-ctypes client for schellingb/UnityCapture shared-memory webcam device #0."""
 
@@ -516,12 +519,14 @@ class _UnityCaptureSender:
             return True
         if self._k32 is None:
             return False
-        ch = chr(ord("0") + self._cap_num).encode("ascii")
+        # UnityCapture omits the suffix for the first device.
+        ch = bytes([48+self._cap_num]) if self._cap_num else b""
         if not self._h_mutex:
-            self._h_mutex = self._k32.OpenMutexA(_SYNCHRONIZE, False, b"UnityCapture_Mutx" + ch)
+            self._h_mutex = self._k32.OpenMutexA(_SYNCHRONIZE | 1, False, b"UnityCapture_Mutx" + ch)
             if not self._h_mutex:
                 return False
-        self._k32.WaitForSingleObject(self._h_mutex, 500)
+        if self._k32.WaitForSingleObject(self._h_mutex, 500) not in (0,128):
+            return False
         try:
             if not self._h_want:
                 self._h_want = self._k32.CreateEventA(None, False, False, b"UnityCapture_Want" + ch)
@@ -560,7 +565,8 @@ class _UnityCaptureSender:
             _UC_MIRROR_HORIZONTAL if mirror else _UC_MIRROR_DISABLED,
             2000,
         )
-        self._k32.WaitForSingleObject(self._h_mutex, 200)
+        if self._k32.WaitForSingleObject(self._h_mutex, 200) not in (0,128):
+            return False
         try:
             ctypes.memmove(self._ptr, hdr, _UC_HDR_SIZE)
             ctypes.memmove(self._ptr + _UC_HDR_SIZE, rgba, data_sz)
@@ -687,6 +693,7 @@ class CamReceiver:
         self._last_pv_ms: float = 0.0
         self._decoder = _GdiPlusDecoder()
         self._uc = _UnityCaptureSender(0)
+        self.obs = ObsBridge()
 
     def start(self, host: str, adb_path: str = "", serial: str = "", port: int = CAM_REMOTE_PORT,
               resolution: Tuple[int, int] = (1280, 720), front: bool = True) -> None:
@@ -1062,17 +1069,21 @@ class CamReceiver:
                     now = time.perf_counter()
                     want_uc = self._uc.is_consumer_active()
                     want_pv = self.want_preview and (now - self._last_pv_ms >= 0.033)
-                    if want_uc or want_pv:
+                    if not self.obs.enabled and self.obs.queue is not None:
+                        self.obs.close()
+                    if want_uc or want_pv or self.obs.enabled:
                         # Always mirror front camera when mirror=True so user always faces themselves!
                         eff_rot = (self.auto_rotate_deg + self.rotate_deg) % 360
                         eff_mirror = bool(self.mirror) if self.phone_is_front else False
                         w, h, rgba, pv_png = self._decoder.decode_rgba_and_preview(
-                            jpg, want_uc, want_pv,
+                            jpg, want_uc or self.obs.enabled, want_pv,
                             mirror=eff_mirror,
                             rotate_deg=eff_rot,
                         )
                         if w > 0 and h > 0:
                             self.width, self.height = w, h
+                        if self.obs.enabled and rgba is not None:
+                            self.obs.send(w,h,rgba)
                         if want_uc and rgba is not None:
                             # Already horizontally mirrored inside GDI+ above; keep UC mirror flag off to avoid double-flip
                             self.uc_active = self._uc.send_rgba(w, h, rgba, mirror=False)
@@ -1096,6 +1107,7 @@ class CamReceiver:
                     self.uc_active = False
                     self._stop_ev.wait(1.0)
             finally:
+                self.obs.close()
                 with self._sock_lock:
                     if self._sock is sock:
                         self._sock = None

@@ -94,7 +94,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		"LT / L2 (Left Trigger Button)",
 		"RT / R2 (Right Trigger Button)",
 		"TP_CLICK (PS4/PS5 Touchpad Click)",
-        "Key A", "Key B", "Key C", "Key D", "Key E", "Key F", "Key G", "Key H", "Key I", "Key J", "Key K", "Key L", "Key M", "Key N", "Key O", "Key P", "Key Q", "Key R", "Key S", "Key T", "Key U", "Key V", "Key W", "Key X", "Key Y", "Key Z", "Key 0", "Key 1", "Key 2", "Key 3", "Key 4", "Key 5", "Key 6", "Key 7", "Key 8", "Key 9", "Key F1", "Key F2", "Key F3", "Key F4", "Key F5", "Key F6", "Key F7", "Key F8", "Key F9", "Key F10", "Key F11", "Key F12", "Key SPACE", "Key ENTER", "Key UP", "Key DOWN", "Key LEFT", "Key RIGHT"
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "SPACE", "ENTER", "UP", "DOWN", "LEFT", "RIGHT"
 	};
 	private static final String[] XBOX_BTN_KEYS = {
 		"", "A", "B", "X", "Y", "LB", "RB", "BACK", "START", "L3", "R3", "GUIDE",
@@ -169,7 +169,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
-		super.onCreate(savedInstanceState);
+		if(android.os.Build.VERSION.SDK_INT>=21) setTheme(AppTheme.isWhite(this)?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
+        super.onCreate(savedInstanceState);
 		requestWindowFeature(Window.FEATURE_NO_TITLE);
 		getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
 		setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -188,6 +189,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		boolean hasEditFile = editPath != null && new File(editPath).isFile();
 
 		FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(AppTheme.bg(isWhite));
 
 		canvasView = new EditorCanvas(this);
 		root.addView(canvasView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -202,7 +204,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		// Right slide-out drawer (Ref SS)
 		drawerPanel = new LinearLayout(this);
 		drawerPanel.setOrientation(LinearLayout.VERTICAL);
-		drawerPanel.setBackgroundColor(AppTheme.cardTranslucent(isWhite));
+		drawerPanel.setBackgroundColor(AppTheme.card(isWhite));
 		drawerPanel.setPadding(dp(14), dp(12), dp(14), dp(12));
 
 		ScrollView drawerScroll = new ScrollView(this);
@@ -261,11 +263,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
                         items.add(withXbox(new EditorItem("button", "both", "BB +", 0.375f, 0.67f, 0.12f, 0.15f, false, false), "KEY_J"));
                         items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.5f, 0.67f, 0.12f, 0.15f, false, false), "KEY_U"));
                         items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.625f, 0.67f, 0.12f, 0.15f, false, false), "KEY_I"));
-                        items.add(withXbox(new EditorItem("button", "both", "N", 0.25f, 0.83f, 0.095f, 0.16f, false, false), "L3"));
-                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.35f, 0.83f, 0.095f, 0.16f, false, false), "X"));
-                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.45f, 0.83f, 0.095f, 0.16f, false, false), "START"));
-                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.55f, 0.83f, 0.095f, 0.16f, false, false), "BACK"));
-                        items.add(withXbox(new EditorItem("button", "both", "R", 0.65f, 0.83f, 0.095f, 0.16f, false, false), "R3"));
+                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.25f, 0.83f, 0.16f, 0.16f, false, false), "X"));
+                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.42f, 0.83f, 0.16f, 0.16f, false, false), "START"));
+                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.59f, 0.83f, 0.16f, 0.16f, false, false), "BACK"));
                         setDrawerOpen(false);
                         canvasView.invalidate();
                     }).show();
@@ -371,7 +371,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		menuDotBtn.setText("MENU  ●");
 		menuDotBtn.setTextColor(AppTheme.text(isWhite));
 		menuDotBtn.setTextSize(12);
-		menuDotBtn.setBackgroundDrawable(makeCardBg(AppTheme.cardTranslucent(isWhite), AppTheme.borderSoft(isWhite), dp(10)));
+		menuDotBtn.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.borderSoft(isWhite), dp(10)));
 		menuDotBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
 		menuDotBtn.setOnClickListener(new View.OnClickListener() {
 			@Override public void onClick(View v) { setDrawerOpen(!drawerOpen); }
@@ -718,7 +718,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 
 		LinearLayout outer = new LinearLayout(this);
 		outer.setOrientation(LinearLayout.VERTICAL);
-		outer.setBackgroundDrawable(makeCardBg(AppTheme.cardTranslucent(isWhite), AppTheme.border(isWhite), dp(16)));
+		outer.setBackgroundDrawable(makeCardBg(AppTheme.card(isWhite), AppTheme.border(isWhite), dp(16)));
 		outer.setPadding(dp(10), dp(10), dp(10), dp(10));
 
 		// Header row: Title + Close X button
@@ -744,7 +744,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		titleTv.setTextSize(15);
 		TextView subTv = new TextView(this);
 		subTv.setText((it.type.equals("slider") ? "Axis" : it.text) + "  •  Drag bar to move");
-		subTv.setTextColor(AppTheme.textMuted(isWhite));
+		subTv.setTextColor(AppTheme.text(isWhite));
 		subTv.setTextSize(10);
 		titleBox.addView(titleTv);
 		titleBox.addView(subTv);
@@ -1167,7 +1167,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private TextView makeSubText(String txt) {
 		TextView tv = new TextView(this);
 		tv.setText(txt);
-		tv.setTextColor(AppTheme.textMuted(isWhite));
+		tv.setTextColor(AppTheme.text(isWhite));
 		tv.setTextSize(10);
 		tv.setPadding(0, 0, 0, dp(4));
 		return tv;
@@ -1538,7 +1538,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				}
 			} else if (it.type.startsWith("hud_")) {
 				// Live realistic preview in the editor so user can see exact F1 25 HUD proportions!
-				HudWidget.drawHudContent(c, r, it.type, true, 294, 7, 86, 0x1FFF, 74, 3, 0x01 | 0x02 | 0x40, pCard, pBorder, pGlow, pText, new RectF());
+				HudWidget.drawHudContent(c, r, it.type, true, 294, 7, 86, 0x1FFF, 74, 3, 0x01 | 0x02 | 0x40, new Paint(pCard), new Paint(pBorder), new Paint(pGlow), new Paint(pText), new RectF());
 			} else if (it.type.equals("toggle")) {
 				float rad = Math.min(24f, Math.min(r.width(), r.height()) * 0.35f);
 				c.drawRoundRect(r, rad, rad, pCard);
@@ -1555,7 +1555,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					int oldCol = pText.getColor();
 					pText.setColor(AppTheme.accent(isWhite));
 					pText.setTextSize(Math.max(11f, Math.min(14f, r.height() * 0.17f)));
-					c.drawText("-> " + it.xbox, cx, r.bottom - 8f, pText);
+					c.drawText(it.xbox.replace("KEY_", ""), cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
 				}
 			} else if (it.type.equals("panel")) {
@@ -1581,12 +1581,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				c.drawRoundRect(r, rad, rad, (testMode && it.testOn) ? pGlow : pCard);
 				c.drawRoundRect(r, rad, rad, pBorder);
 				pText.setTextSize(Math.max(15f, Math.min(26f, Math.min(r.width(), r.height()) * 0.28f)));
-				c.drawText(it.reset ? (it.text + "*") : it.text, cx, cy + (pText.getTextSize() * 0.15f), pText);
+				c.drawText(it.reset ? (it.text + "*") : it.text, cx, cy - (pText.ascent()+pText.descent())/2f, pText);
 				if (!testMode && it.xbox != null && it.xbox.length() > 0) {
 					int oldCol = pText.getColor();
 					pText.setColor(AppTheme.accent(isWhite));
 					pText.setTextSize(Math.max(11f, Math.min(15f, r.height() * 0.18f)));
-					c.drawText("-> " + it.xbox, cx, r.bottom - 10f, pText);
+					c.drawText(it.xbox.replace("KEY_", ""), cx, r.bottom - 10f, pText);
 					pText.setColor(oldCol);
 				}
 			}
