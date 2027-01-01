@@ -469,6 +469,24 @@ def make_builtin_phone_layouts() -> List[Dict]:
         _classic_grid(0, 0, 1, 1, "toggle", "7"), _classic_grid(3, 0, 1, 1, "toggle", "8"),
     ]
     return [
+        {"name": "Formula Wheel", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
+            {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.23, 'y': 0.17, 'width': 0.54, 'height': 0.66, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
+            {'type': 'slider', 'text': 'BRAKE', 'orientation': 'y', 'x': 0.01, 'y': 0.18, 'width': 0.12, 'height': 0.8, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
+            {'type': 'slider', 'text': 'GAS', 'orientation': 'y', 'x': 0.87, 'y': 0.18, 'width': 0.12, 'height': 0.8, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
+            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.01, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'LB', 'reset': False},
+            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.15, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'A', 'reset': False},
+            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.29, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'X', 'reset': False},
+            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.43, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'BACK', 'reset': False},
+            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.57, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'Y', 'reset': False},
+            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.71, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'B', 'reset': False},
+            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.85, 'y': 0.01, 'width': 0.13, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'RB', 'reset': False},
+            {'type': 'button', 'text': 'N', 'orientation': 'both', 'x': 0.24, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'L3', 'reset': False},
+            {'type': 'button', 'text': 'R', 'orientation': 'both', 'x': 0.42, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'R3', 'reset': False},
+            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.6, 'y': 0.85, 'width': 0.16, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'START', 'reset': False},
+            {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.14, 'y': 0.2, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_UP', 'reset': False},
+            {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.14, 'y': 0.52, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_DOWN', 'reset': False},
+            {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.78, 'y': 0.2, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_RIGHT', 'reset': False},
+            {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.78, 'y': 0.52, 'width': 0.08, 'height': 0.29, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'DPAD_LEFT', 'reset': False}]},
         {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
@@ -734,6 +752,7 @@ HUD_TYPE_OPTIONS: List[Tuple[str, str]] = [
     ("Full Pod (Gear/Speed/DRS/ERS)", "hud_pod"),
     ("Gear Display", "hud_gear"),
     ("Speed + DRS", "hud_speed"),
+    ("Formula Dashboard", "hud_f1"),
     ("ERS Battery Bar", "hud_ers"),
 ]
 HUD_LABEL_BY_KEY = {k: lbl for lbl, k in HUD_TYPE_OPTIONS}
@@ -1324,6 +1343,10 @@ class FastrollerGUI(tk.Tk):
 
         self.adb_path = fp.find_adb(None)
         self._saved = self._load_settings()
+        try:
+            fp.Dashboard.configure(self._saved.get("dashboard"))
+        except (TypeError,ValueError):
+            pass
         self.players: Dict[int, PlayerSlot] = build_player_slots_from_settings(self._saved)
         self.active_slot_id: int = 1
         self.live_cfg = self.players[1].live_cfg
@@ -2363,6 +2386,7 @@ class FastrollerGUI(tk.Tk):
         tk.Button(tel_top, text="Setup Guide", bg=BORDER, fg="#e2e8f0", relief="flat", font=("Segoe UI", 9), padx=8, pady=2, cursor="hand2", command=self._show_tel_setup_guide).pack(side="right", padx=(6, 0))
         tk.Button(tel_top, text="Test HUD", bg=PURPLE, fg=FG, relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=2, cursor="hand2", command=self._test_telemetry).pack(side="right")
 
+        tk.Button(tel_top, text="Formula", bg=BORDER, fg=FG, relief="flat", command=self._dashboard_preferences).pack(side="right",padx=4)
         self.tel_canvas = tk.Canvas(log_card, bg="#101013", highlightthickness=0, height=12)
         self.tel_canvas.pack(fill="x", pady=(6, 4))
         self.lbl_tel_status = tk.Label(log_card, text=f"UDP: Waiting on port {self.live_cfg.telemetry_port} (enable F1 25 UDP Telemetry -> format 2025)", bg=PANEL, fg=MUTED, font=("Consolas", 9), anchor="w")
@@ -3783,6 +3807,7 @@ class FastrollerGUI(tk.Tk):
             ("RPM LEDs", "hud_rpm:x:0"),
             ("HUD Pod", "hud_pod:both:0"),
             ("Gear", "hud_gear:both:0"),
+            ("Formula", "hud_f1:both:0"),
             ("Speed", "hud_speed:both:0"),
             ("ERS Bar", "hud_ers:x:0"),
         ]:
@@ -4014,6 +4039,7 @@ class FastrollerGUI(tk.Tk):
             "rumble_enabled": bool(p1.live_cfg.rumble_enabled),
             "rumble_strength": round(p1.live_cfg.rumble_strength, 3),
             "telemetry_enabled": bool(self.telemetry_listener.port and p1.live_cfg.telemetry_enabled),
+            "dashboard": fp.Dashboard.style,
             "telemetry_port": int(self.telemetry_listener.port),
             "telemetry_haptics": bool(p1.live_cfg.telemetry_haptics),
             "minimize_to_tray": bool(self.var_min_to_tray.get()) if hasattr(self, "var_min_to_tray") else True,
@@ -4112,7 +4138,47 @@ class FastrollerGUI(tk.Tk):
             self.telemetry_listener.stop()
         self._schedule_save()
 
+    def _dashboard_preferences(self):
+        from tkinter import messagebox
+        style = fp.Dashboard.style
+        win = tk.Toplevel(self)
+        win.title("Formula dashboard")
+        win.configure(bg=PANEL)
+        entries = []
+        fields = [
+            ("Pages in order", style["order"]),
+            ("Swipe distance (5–50%)", round(style["swipe"]*100)),
+            ("Return after seconds (0 off, max 120)",style["timeout"]),
+            ("Brightness (20–100%)",round(style["brightness"]*100)),
+            ("Accent + three LED colours", " ".join(f"{n:06X}" for n in [style["accent"],*style["lights"]]))]
+        tk.Label(win,text="0 Race    1 Tyres    2 Temperatures    3 Damage    4 Strategy    5 Timing",
+                 bg=PANEL,fg=FG).grid(row=0,columnspan=2,padx=16,pady=14)
+        for i,(title,value) in enumerate(fields,1):
+            tk.Label(win,text=title,bg=PANEL,fg=FG).grid(row=i,column=0,sticky="w",padx=12)
+            field = tk.Entry(win,width=32)
+            field.insert(0,str(value))
+            field.grid(row=i,column=1,padx=12,pady=4)
+            entries.append(field)
+        fahrenheit = tk.BooleanVar(value=style["fahrenheit"])
+        warnings = tk.BooleanVar(value=style["warnings"])
+        for i,(title,var) in enumerate([("Fahrenheit",fahrenheit),("Show warnings",warnings)]):
+            tk.Checkbutton(win,text=title,variable=var,bg=PANEL,fg=FG,selectcolor=BG).grid(row=6,column=i)
+        def apply():
+            try:
+                order,swipe,timeout,level,colors = [field.get().strip() for field in entries]
+                palette = [int(c.strip("#"),16) for c in colors.split()]
+                fp.Dashboard.configure(dict(order=order,swipe=int(swipe)/100,timeout=int(timeout),
+                    brightness=int(level)/100,accent=palette[0],lights=palette[1:],
+                    fahrenheit=fahrenheit.get(),warnings=warnings.get()))
+            except (IndexError,ValueError) as exc:
+                messagebox.showerror("Check dashboard settings",str(exc),parent=win)
+                return
+            self._save_settings()
+            win.destroy()
+        tk.Button(win,text="Apply",command=apply).grid(row=7,columnspan=2,pady=12)
+
     def _test_telemetry(self) -> None:
+        fp.Dashboard.preview = time.monotonic()+15
         self.live_cfg.test_telemetry_start = time.perf_counter()
 
     def _test_rumble(self) -> None:
@@ -5825,6 +5891,8 @@ class FastrollerGUI(tk.Tk):
             it = {"type": "hud_pod", "orientation": "both", "text": "HUD", "x": 0.405, "y": 0.286, "width": 0.19, "height": 0.068, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
         elif t_type == "hud_gear":
             it = {"type": "hud_gear", "orientation": "both", "text": "GEAR", "x": 0.45, "y": 0.28, "width": 0.10, "height": 0.12, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
+        elif t_type == "hud_f1":
+            it = {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.23, 'y': 0.17, 'width': 0.54, 'height': 0.66, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False}
         elif t_type == "hud_speed":
             it = {"type": "hud_speed", "orientation": "both", "text": "SPEED", "x": 0.42, "y": 0.28, "width": 0.16, "height": 0.08, "pedal": False, "autoReset": False, "autoResetPos": 0.0, "axis": "", "axisX": "", "axisY": "", "reset": False, "alwaysShow": False, "xbox": ""}
         elif t_type == "hud_ers":

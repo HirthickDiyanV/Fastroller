@@ -34,7 +34,10 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	private final Paint pHudBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint pLed = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint pHudText = new Paint(Paint.ANTI_ALIAS_FLAG);
-	private final android.graphics.RectF tmpRect = new android.graphics.RectF();
+	private int dashId = -1;
+    private float dashX;
+    private HudWidget dashboard;
+    private final android.graphics.RectF tmpRect = new android.graphics.RectF();
 	private float lastBgW = -1, lastBgH = -1;
 	private ScreenInfo tmpScreenInfo = new ScreenInfo();
 	/** Captured pedals (and joysticks when drag-lock is ON) indexed by pointerId so sliding outside keeps tracking until release! */
@@ -168,6 +171,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		
 		int actionCode = event.getActionMasked();
 		int actionIndex = event.getActionIndex();
+        if (actionCode == MotionEvent.ACTION_DOWN) dashId = -1;
 
 		// Always rebuild active item states from currently-down pointers.
 		// This guarantees pedals/sliders ALWAYS snap back to 0 on release,
@@ -187,6 +191,13 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				float dx = event.getX(actionIndex) / scale;
 				float dy = event.getY(actionIndex) / scale;
 				capturedPedals[downPid] = null;
+                for (Item candidate : layout) {
+                    if (candidate instanceof HudWidget && ((HudWidget)candidate).capture(dx,dy) && dashId < 0) {
+                        dashboard = (HudWidget)candidate;
+                        dashId = downPid;
+                        dashX = dx;
+                    }
+                }
 				for (Item item : layout) {
 					if (item instanceof Slider
 							&& (((Slider) item).isPedal() || joystickDragLock)
@@ -200,6 +211,10 @@ public class ButtonView extends View implements LogTag, UICallbacks
 
 		if (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP) {
 			int upPid = event.getPointerId(actionIndex);
+            if (upPid == dashId) {
+                dashboard.swipe(event.getX(actionIndex)/scale-dashX);
+                dashId = -1;
+            }
 			if (upPid >= 0 && upPid < capturedPedals.length && capturedPedals[upPid] != null) {
 				capturedPedals[upPid].onMouseOff();
 				capturedPedals[upPid].resetStickyLock();
@@ -213,10 +228,12 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		}
 
 		resetItemSticky();
+		if (actionCode == MotionEvent.ACTION_CANCEL) dashId = -1;
 		if (actionCode != MotionEvent.ACTION_CANCEL) {
 			for (int i = 0; i < event.getPointerCount(); i++) {
 				if (i == skipIdx) continue;
 				int pid = event.getPointerId(i);
+                if (pid == dashId) continue;
 				Item cap = (pid >= 0 && pid < capturedPedals.length) ? capturedPedals[pid] : null;
 				if (cap != null) {
 					cap.onMouseOn(tmpScreenInfo, event.getX(i) / scale, event.getY(i) / scale);

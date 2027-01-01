@@ -237,6 +237,41 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		LinearLayout.LayoutParams divHudLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
 		divHudLp.setMargins(0, dp(6), 0, dp(4));
 		drawerList.addView(divHud, divHudLp);
+        drawerList.addView(makeDrawerItem("Formula Wheel template", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                new android.app.AlertDialog.Builder(LayoutEditorActivity.this).setMessage("Replace current controls with Formula Wheel?")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Replace", (dialog, which) -> {
+                        closeSettingsPanel();
+                        items.clear();
+                        layoutName = "Formula Wheel Custom";
+                        gyroSteering = false;
+                        items.add(new EditorItem("hud_f1", "both", "Formula", 0.23f, 0.17f, 0.54f, 0.66f, false, false));
+                        EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.01f, 0.18f, 0.12f, 0.8f, true, false);
+                        lt.axis = "lt"; items.add(lt);
+                        EditorItem rt = new EditorItem("slider", "y", "GAS", 0.87f, 0.18f, 0.12f, 0.8f, true, false);
+                        rt.axis = "rt"; items.add(rt);
+                        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.01f, 0.01f, 0.13f, 0.14f, false, false), "LB"));
+                        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.15f, 0.01f, 0.13f, 0.14f, false, false), "A"));
+                        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.29f, 0.01f, 0.13f, 0.14f, false, false), "X"));
+                        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.43f, 0.01f, 0.13f, 0.14f, false, false), "BACK"));
+                        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.57f, 0.01f, 0.13f, 0.14f, false, false), "Y"));
+                        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.71f, 0.01f, 0.13f, 0.14f, false, false), "B"));
+                        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.85f, 0.01f, 0.13f, 0.14f, false, false), "RB"));
+                        items.add(withXbox(new EditorItem("button", "both", "N", 0.24f, 0.85f, 0.16f, 0.14f, false, false), "L3"));
+                        items.add(withXbox(new EditorItem("button", "both", "R", 0.42f, 0.85f, 0.16f, 0.14f, false, false), "R3"));
+                        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.6f, 0.85f, 0.16f, 0.14f, false, false), "START"));
+                        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.14f, 0.2f, 0.08f, 0.29f, false, false), "DPAD_UP"));
+                        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.14f, 0.52f, 0.08f, 0.29f, false, false), "DPAD_DOWN"));
+                        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.78f, 0.2f, 0.08f, 0.29f, false, false), "DPAD_RIGHT"));
+                        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.78f, 0.52f, 0.08f, 0.29f, false, false), "DPAD_LEFT"));
+                        setDrawerOpen(false);
+                        canvasView.invalidate();
+                    }).show();
+            }
+        }));
+        drawerList.addView(makeDrawerItem("Add Formula Dashboard", new View.OnClickListener() {
+            @Override public void onClick(View v) { addWidget("hud_f1","both","Formula",.23f,.17f,.54f,.66f,false,""); }
+        }));
 
 		drawerList.addView(makeDrawerItem("== Add RPM Lights HUD", new View.OnClickListener() {
 			@Override public void onClick(View v) { addWidget("hud_rpm", "x", "RPM", 0.25f, 0.01f, 0.50f, 0.03f, false, ""); }
@@ -973,8 +1008,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			LinearLayout hCard = makeSectionCard();
 			hCard.addView(makeSectionTitle("F1 25 Telemetry HUD"));
 			hCard.addView(makeSubText("Local-only display element (never sent to PC controller)."));
-			final String[] hudLabels = { "RPM Shift Lights (15 LEDs)", "Full Pod (Gear/Speed/DRS/ERS)", "Gear Display", "Speed + DRS", "ERS Battery Bar" };
-			final String[] hudKeys = { "hud_rpm", "hud_pod", "hud_gear", "hud_speed", "hud_ers" };
+			final String[] hudLabels = { "RPM Shift Lights (15 LEDs)", "Full Pod (Gear/Speed/DRS/ERS)", "Gear Display", "Speed + DRS", "ERS Battery Bar", "Formula Dashboard" };
+			final String[] hudKeys = { "hud_rpm", "hud_pod", "hud_gear", "hud_speed", "hud_ers", "hud_f1" };
 			int hsel = 1;
 			for (int i = 0; i < hudKeys.length; i++) {
 				if (hudKeys[i].equals(it.type)) hsel = i;

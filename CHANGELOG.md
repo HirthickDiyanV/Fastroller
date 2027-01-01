@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2h. Release v6.0.0 (2027-01-01) — Formula Wheel
+
+### Formula Wheel
+
+- Choose Formula Wheel on Android or the iPhone web controller. Enable F1 25 UDP output in 2025 format to the Windows receiver on port 20777 (or your configured port). Enable F1 telemetry on Windows. Test HUD sends a labelled 15-second preview.
+- Swipe the centre display for Race, Tyres, Temperatures, Damage, Strategy and Timing. The delta compares the last lap to your best. Missing telemetry shows dashes. The phone shows telemetry alongside the game's own MFD.
+- The Formula button on Windows controls page order, swipe distance, automatic return, colours, brightness, temperature units and warnings. Add the dashboard to custom layouts in each editor. iPhone tilt needs trusted HTTPS and motion permission.
+- Bind the inputs in the game's control settings. BB +/− uses D-pad Up/Down, DIFF +/− Right/Left, shifts LB/RB, DRS A, ERS B, PIT X, Radio Y, BOX Back, MFD Start, N L3 and R R3. Some games reserve buttons or lack direct bindings, including neutral, reverse and pit requests. Radio sends one button press.
+- Windows 6.0.0 and Android 6.0.0 (314). Tested with synthetic telemetry and a simulated browser client. Live race behaviour, physical iPhone operation and latency remain unmeasured.
+
 ## 2g. Release v5.4.0 (2027-01-01) — iPhone web app
 
 - Open Windows Connection → iPhone and scan the QR with Safari on the same trusted Wi-Fi. Match the code and approve on the PC. Use Share → Add to Home Screen for a shortcut.

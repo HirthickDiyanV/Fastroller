@@ -108,9 +108,10 @@ function pair(){
   if(m.audioOff)stopAudio();
   if(m.mediaOff)stopMedia();
   if(m.code){el('match').textContent=m.code;el('help').textContent='Check this code and approve on the PC.'}
+  if(m.dash){dash=m.dash;dashTime=performance.now();paintDash();return}
   if(m.ready){
    el('pin').value='';el('pin').hidden=true;
-   ready=true;localStorage.setItem('pc',token);el('match').textContent='';
+   ready=true;subscribeDash();localStorage.setItem('pc',token);el('match').textContent='';
    el('welcome').textContent='Player '+m.ready+' connected';el('state').textContent='P'+m.ready+' · Wi-Fi';
    el('help').textContent='Choose a mode below.';el('connectBtn').textContent='Disconnect';
   }
@@ -149,17 +150,18 @@ function switchTab(next){
  reset();tab=next;
  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==next);
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===next));
+ subscribeDash();
  if(next==='game'&&model!==el('model').value)chooseModel();
  window.scrollTo(0,0);
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
-const names=['A','B','X','Y','LB','RB','Back','Start','L3','R3','Guide','Up','Down','Left','Right','L stick','R stick','LT','RT','Wheel'];
+const names=['A','B','X','Y','LB','RB','Back','Start','L3','R3','Guide','Up','Down','Left','Right','L stick','R stick','LT','RT','Wheel','Formula Dashboard'];
 const item=(id,x,y,w,h=w)=>({id,x,y,w,h});
 const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,51,2,10,11),item(18,63,2,17,11),item(5,82,2,16,11),
  item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
  item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
 const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
-const layouts=new Map([['Classic',standard],['Racing',race]]);
+const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 23, "y": 17, "w": 54, "h": 66, "label": "Formula"}, {"id": 17, "x": 1, "y": 18, "w": 12, "h": 80, "label": "BRAKE"}, {"id": 18, "x": 87, "y": 18, "w": 12, "h": 80, "label": "GAS"}, {"id": 4, "x": 1, "y": 1, "w": 13, "h": 14, "label": "Shift -"}, {"id": 0, "x": 15, "y": 1, "w": 13, "h": 14, "label": "DRS"}, {"id": 2, "x": 29, "y": 1, "w": 13, "h": 14, "label": "PIT"}, {"id": 6, "x": 43, "y": 1, "w": 13, "h": 14, "label": "BOX"}, {"id": 3, "x": 57, "y": 1, "w": 13, "h": 14, "label": "Radio"}, {"id": 1, "x": 71, "y": 1, "w": 13, "h": 14, "label": "ERS"}, {"id": 5, "x": 85, "y": 1, "w": 13, "h": 14, "label": "Shift +"}, {"id": 8, "x": 24, "y": 85, "w": 16, "h": 14, "label": "N"}, {"id": 9, "x": 42, "y": 85, "w": 16, "h": 14, "label": "R"}, {"id": 7, "x": 60, "y": 85, "w": 16, "h": 14, "label": "MFD"}, {"id": 11, "x": 14, "y": 20, "w": 8, "h": 29, "label": "BB +"}, {"id": 12, "x": 14, "y": 52, "w": 8, "h": 29, "label": "BB -"}, {"id": 14, "x": 78, "y": 20, "w": 8, "h": 29, "label": "DIFF +"}, {"id": 13, "x": 78, "y": 52, "w": 8, "h": 29, "label": "DIFF -"}]]]);
 let saved=JSON.parse(localStorage.getItem('custom')||'{}');
 for(const [name,list] of Object.entries(saved))layouts.set(name,list);
 let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
@@ -187,12 +189,77 @@ function pointer(node,down,move,up){
  node.onlostpointercapture=node.onpointerup=node.onpointercancel=e=>{if(id===e.pointerId){id=null;up(e)}};
 }
 function place(n,c){Object.assign(n.style,{left:c.x+'%',top:c.y+'%',width:c.w+'%',height:c.h+'%'})}
+let dash=null,dashTime=-3000;
+function subscribeDash(){if(ready)send('dashboard',{enabled:board.some(c=>c.id===20)&&tab==='game'})}
+function paintDash(){
+ for(const canvas of el('board').querySelectorAll('canvas')){
+  const ctx=canvas.getContext('2d'), f=performance.now()-dashTime<2000?dash:null;
+  const opt=f?.style||{}, order=opt.order||'012345';
+  if(canvas.idx>=order.length||(opt.timeout&&performance.now()-canvas.changed>1000*opt.timeout))canvas.idx=0;
+  const page=+order[canvas.idx],cells=f?.pages[page];
+  const rgb=n=>'#'+n.toString(16).padStart(6,'0');
+  const accent=rgb(opt.accent??0x68e5f5);
+  const rect=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h)};
+  function text(s,x,y,size,w,color='#f4f8ff'){
+   ctx.fillStyle=color;ctx.font='bold '+size+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x,y,w);
+  }
+  ctx.setTransform(2,0,0,2,0,0);
+  rect(0,0,600,360,'#080e18');
+  for(let i=0;i<15;i++){
+   ctx.fillStyle=(f?.leds&(1<<i))?rgb((opt.lights||[0x60ef85,0xff495c,0xa592ff])[Math.floor(i/5)]):'#273142';
+   ctx.beginPath();ctx.arc(34+i*38,19,10,0,Math.PI*2);ctx.fill();
+  }
+  text('‹  '+['RACE','TYRES','TEMPERATURES','DAMAGE','STRATEGY','TIMING'][page]+'  ›',300,52,20,230,accent);
+  if(cells){
+   text(f.rpm+' RPM',95,52,19,170);text(f.alert,500,52,19,171,'#ffae50');
+   cells.forEach(([label,value,tint],i)=>{
+    const wheels=page===1||page===2;
+    const x=wheels?[130,470,300,130,470,130,470,130,470][i]:100+(i%3)*200;
+    const y=wheels?[70,70,154,130,130,195,195,255,255][i]:70+Math.floor(i/3)*84,gear=page===0&&i===4;
+    if(wheels){
+     const mid=i===2;
+     const cx=mid?300:(x===130?114:486),width=mid?132:215;
+     rect(cx-width/2,y,width,58,'#101a27');
+     text(label,cx,y+13,16,width-8,accent);
+     text(value,cx,y+39,30,width-8,({green:'#60ef85',red:'#ff495c',blue:'#72baff',orange:'#ffae50'})[tint]);
+     return;
+    }
+    rect(x-97,y,194,80,i===4?'#1a2939':'#101a27');
+    if(!gear)text(label,x,y+18,17,183,accent);
+    text(value,x,y+(gear?40:53),gear?79:36,182,({green:'#60ef85',red:'#ff495c',blue:'#72baff',orange:'#ffae50'})[tint]);
+   });
+   rect(9,329,(f.ers||0)*4.4,22,'#f6ce45');text('ERS '+(f.ers==null?'--':f.ers+'%'),522,340,20,140);
+  }else{
+   text('Waiting for F1 25',300,165,34,530);text('Enable UDP 2025  /  Swipe for pages',300,220,22,550,accent);
+  }
+  canvas.style.filter='brightness('+(opt.brightness||1)+')';
+ }
+}
+setInterval(()=>{if(dash&&performance.now()-dashTime>=2000){dash=null;paintDash()}},250);
 function draw(){
+ subscribeDash();
  const target=el('board');target.replaceChildren();
  board.forEach((c,i)=>{
   const b=document.createElement('button');target.append(b);place(b,c);
   const id=c.id,stick=id===15||id===16;
   b.textContent=el('model').value==='DS4'&&id<4?['✕','○','□','△'][id]:names[id];
+  if(c.label)b.textContent=c.label;
+  if(id===20){
+   const screen=document.createElement('canvas');
+   screen.width=1200;screen.height=720;screen.idx=0;
+   screen.style.cssText='width:100%;height:100%;display:block;pointer-events:none';
+   b.style.padding='0';b.style.borderRadius='8px';b.replaceChildren(screen);paintDash();
+   if(!editing){
+    let start;
+    pointer(b,e=>start=e.clientX,()=>{},e=>{
+     if(e.type!=='pointerup')return;
+     const dx=e.clientX-start,opt=dash?.style||{},count=(opt.order||'012345').length;
+     if(Math.abs(dx)<b.clientWidth*(opt.swipe||.12))return;
+     screen.idx=(screen.idx+(dx<0?1:-1)+count)%count;screen.changed=performance.now();paintDash();
+    });
+    return;
+   }
+  }
   if(id<4)b.className='face';
   if(stick){b.className='stick';const knob=document.createElement('span');knob.className='knob';knob.textContent=id===15?'L':'R';b.replaceChildren(knob)}
   if(editing&&i===selected)b.style.outline='2px solid var(--accent)';
@@ -230,7 +297,7 @@ function draw(){
 function layout(){reset();board=layouts.get(el('layouts').value).map(c=>({...c}));selected=-1;draw()}
 el('layouts').onchange=layout;
 el('edit').onclick=()=>{reset();editing=!editing;el('edit').textContent=editing?'Done':'Edit';el('editor').hidden=!editing;draw()};
-el('add').onclick=()=>{board.push(item(el('binding').selectedIndex,42,42,16));selected=board.length-1;draw()};
+el('add').onclick=()=>{board.push(el('binding').selectedIndex===20?item(20,23,17,54,66):item(el('binding').selectedIndex,42,42,16));selected=board.length-1;draw()};
 el('remove').onclick=()=>{if(selected>=0)board.splice(selected,1);selected=-1;draw()};
 function resize(scale){const c=board[selected];if(!c)return;c.w=clamp(c.w*scale,6,100-c.x);c.h=clamp(c.h*scale,6,100-c.y);draw()}
 el('smaller').onclick=()=>resize(.85);el('larger').onclick=()=>resize(1.15);
@@ -250,9 +317,10 @@ function loadLibrary(rows){
    let id=names.findIndex(n=>n.toUpperCase()===key);
    if(c.type==='slider')id=({lt:17,rt:18,lx:19})[axis]??-1;
    if(['panel','stick','joystick','analogue','analog'].includes(c.type))id=axis==='rx'?16:15;
+   if(c.type==='hud_f1')id=20;
    if(id<0)continue;
    const w=clamp(100*c.width,6,100),h=clamp(100*c.height,6,100);
-   list.push(item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h));
+   list.push({...item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h),label:c.text});
   }
   if(list.length){const name='Import · '+row.name;layouts.set(name,list);first=first||name}
  }

@@ -33,6 +33,7 @@ public class HudWidget extends Item {
 	public static String normalizeKind(String k) {
 		if (k == null) return "hud_pod";
 		String s = k.trim().toLowerCase();
+		if (s.equals("hud_f1")) return s;
 		if (s.equals("hud_rpm") || s.equals("rpm")) return "hud_rpm";
 		if (s.equals("hud_gear") || s.equals("gear")) return "hud_gear";
 		if (s.equals("hud_speed") || s.equals("speed")) return "hud_speed";
@@ -44,6 +45,8 @@ public class HudWidget extends Item {
 		this.label = label != null ? label : "";
 		return this;
 	}
+
+	public boolean isFormula() { return "hud_f1".equals(kind); }
 
 	public String getLabel() {
 		return label;
@@ -86,8 +89,22 @@ public class HudWidget extends Item {
 		// Custom per-HUD background inside drawInArea
 	}
 
-	@Override
-	public void drawInArea(Canvas c, RectF r, PointF centre, boolean landscape) {
+	private transient Formula formula;
+
+    public boolean capture(float x, float y) {
+        return formula != null && formula.area.contains(x,y);
+    }
+
+    public void swipe(float dx) {
+        if (formula != null) formula.swipe(dx);
+    }
+
+    public void drawInArea(Canvas c, RectF r, PointF centre, boolean landscape) {
+        if ("hud_f1".equals(kind)) {
+            if (formula == null) formula = new Formula();
+            formula.draw(c,r);
+            return;
+        }
 		BGService.TelemetryState t = BGService.TELEMETRY;
 		boolean live = t.lastUpdateMs != 0 && (System.currentTimeMillis() - t.lastUpdateMs) <= 2500;
 		if (!live && !alwaysShow) return;
@@ -101,6 +118,7 @@ public class HudWidget extends Item {
 			Canvas c, RectF r, String kind, boolean live,
 			int speed, int gear, int rpmPct, int rpmBits, int ersPct, int ersMode, int flags,
 			Paint pFill, Paint pStroke, Paint pLed, Paint pTxt, RectF tmpRect) {
+        if ("hud_f1".equals(kind)) { new Formula().draw(c,r); return; }
 		boolean drsActive = live && (flags & 0x01) != 0;
 		boolean drsAllowed = live && (flags & 0x02) != 0;
 		boolean pitLim = live && (flags & 0x04) != 0;

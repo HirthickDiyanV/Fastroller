@@ -36,7 +36,7 @@ MAX_LAYOUT_BYTES = 32768
 GAME_TAGS = ("All", "F1 25", "Racing", "Fighting", "FPS", "Trackpad", "Slideshow", "Other")
 ALLOWED_ITEM_TYPES = {
     "button", "toggle", "slider", "panel", "touchpanel",
-    "hud_rpm", "hud_gear", "hud_speed", "hud_drs", "hud_ers", "hud_pit",
+    "hud_f1", "hud_rpm", "hud_gear", "hud_speed", "hud_drs", "hud_ers", "hud_pit",
 }
 
 

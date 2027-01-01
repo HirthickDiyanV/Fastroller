@@ -241,7 +241,10 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		int numRawDevs = 1;
 		int numAxes = 0;
 		int numButtons = 0;
-		for(Item item : info.spec.getLayout()) {
+        boolean formula = false;
+        for(Item item : info.spec.getLayout()) {
+            if (item instanceof uk.digitalsquid.droidpad.buttons.HudWidget &&
+                    ((uk.digitalsquid.droidpad.buttons.HudWidget)item).isFormula()) formula = true;
 			if(item instanceof Slider) {
 				Slider s = (Slider)item;
 				switch(s.type) {
@@ -288,8 +291,8 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				}
 			} catch (Throwable ignored) { }
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s%s\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s%s%s\n",
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, formula ? "<F1HUD>" : "", wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
@@ -408,7 +411,11 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 									dataInput.skipBytes(msgLen);
 								}
 								info.callbacks.onVersionWarning(severity, msg);
-							} else if (cmd == 6) {
+							} else if (cmd == 7) {
+                                byte[] dash = new byte[dataInput.readUnsignedShort()];
+                                dataInput.readFully(dash);
+                                uk.digitalsquid.droidpad.buttons.Formula.receive(new String(dash,"UTF-8"));
+                            } else if (cmd == 6) {
 								int pathLen = dataInput.readUnsignedShort();
 								int dataLen = dataInput.readInt();
 								if (pathLen > 0 && pathLen <= 256 && dataLen > 0 && dataLen <= 262144) {

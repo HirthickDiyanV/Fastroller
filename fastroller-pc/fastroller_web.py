@@ -178,7 +178,22 @@ class Session:
             if not getattr(self.app, "_closing", False):
                 self.app.after(0,self.app._web_buttons,self.sid)
 
+    def stream_dashboard(self):
+        last = None
+        while not self.done.wait(.1):
+            if not self.show_dashboard or not self.slot.live_cfg.telemetry_enabled:
+                continue
+            frame = self.app.telemetry_listener.dashboard.read()
+            if frame and last is not frame:
+                last = frame
+                try:
+                    self.send(dash=frame)
+                except Exception:
+                    return
+
     def run(self):
+        self.show_dashboard = False
+        threading.Thread(target=self.stream_dashboard,daemon=True).start()
         self.slot.worker_thread = threading.current_thread()
         self.app.after(0,self.app._web_buttons,self.sid)
         self.slot.last_mode = "iPhone"
@@ -208,6 +223,9 @@ class Session:
 
     def command(self, m):
         op = m["op"]
+        if op == "dashboard":
+            self.show_dashboard = bool(m.get("enabled"))
+            return
         if op in ("pad","move","laser","ping"):
             self.last = time.monotonic()
         if op == "reset":

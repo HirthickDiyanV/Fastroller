@@ -31,7 +31,10 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Tuple
 
 # Protocol constants (matching BinarySerialiser.java / dataDecode.hpp)
-APP_VERSION = "5.4.0"
+import json
+from fastroller_f1 import Dashboard
+
+APP_VERSION = "6.0.0"
 PROTOCOL_VERSION = 1
 MODE_JS = 1
 MODE_ABSMOUSE = 2
@@ -502,6 +505,7 @@ class F1TelemetryListener:
 
     def __init__(self, port: int = 20777) -> None:
         self.port = int(port)
+        self.dashboard = Dashboard()
         self.state = F1TelemetryState()
         self._lock = __import__("threading").Lock()
         self._stop = __import__("threading").Event()
@@ -554,6 +558,7 @@ class F1TelemetryListener:
                     continue
                 except OSError:
                     break
+                self.dashboard.feed(data)
                 with self._lock:
                     parse_f1_udp_packet(data, self.state)
         except OSError as exc:
@@ -2097,6 +2102,7 @@ def run_session(
     stats_start = time.perf_counter()
     current_hz = 0.0
     last_tel_send = 0.0
+    last_dash = None
     last_cb_t = 0.0
     last_pkt_t = 0.0
     mean_dt_ms = 0.0
@@ -2204,6 +2210,14 @@ def run_session(
                     if snap.active:
                         send_telemetry_packet(snap)
                         last_tel_send = now_loop
+                if "<F1HUD>" in mode_line and telemetry_listener and cfg.telemetry_enabled:
+                    dash = telemetry_listener.dashboard.read()
+                    if dash and dash is not last_dash:
+                        last_dash = dash
+                        raw = json.dumps(dash, separators=(",",":")).encode()
+                        with send_lock:
+                            sock.sendall(struct.pack(">4sIH",b"DCMD",7,len(raw))+raw)
+                    last_tel_send = now_loop
 
             if stop_event is not None and stop_event.is_set():
                 break

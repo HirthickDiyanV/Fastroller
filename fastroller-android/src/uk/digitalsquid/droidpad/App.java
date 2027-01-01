@@ -153,6 +153,27 @@ public class App extends Application {
 			wheel.add(steerToggle);
 			wheel.add(new Slider(0.54f, 0.77f, 0.17f, 0.20f, true, Orientation.Both));
 			ret.add(wheel);
+			Layout f1 = new Layout("Formula Wheel", "F1 25 live dashboard. Swipe to change page.", 1, 1);
+			f1.setActivityHorizontal(true);
+			f1.setGyroSteering(false);
+			f1.add(new HudWidget(0.23f, 0.17f, 0.54f, 0.66f, true, "hud_f1"));
+			f1.add(new Slider(0.01f, 0.18f, 0.12f, 0.8f, true, Orientation.Y).setPedal(true).setLabel("BRAKE").setAxisTarget("lt"));
+			f1.add(new Slider(0.87f, 0.18f, 0.12f, 0.8f, true, Orientation.Y).setPedal(true).setLabel("GAS").setAxisTarget("rt"));
+			f1.add(new Button(0.01f, 0.01f, 0.13f, 0.14f, true, "Shift -", 12).setXboxTarget("LB"));
+			f1.add(new Button(0.15f, 0.01f, 0.13f, 0.14f, true, "DRS", 12).setXboxTarget("A"));
+			f1.add(new Button(0.29f, 0.01f, 0.13f, 0.14f, true, "PIT", 12).setXboxTarget("X"));
+			f1.add(new Button(0.43f, 0.01f, 0.13f, 0.14f, true, "BOX", 12).setXboxTarget("BACK"));
+			f1.add(new Button(0.57f, 0.01f, 0.13f, 0.14f, true, "Radio", 12).setXboxTarget("Y"));
+			f1.add(new Button(0.71f, 0.01f, 0.13f, 0.14f, true, "ERS", 12).setXboxTarget("B"));
+			f1.add(new Button(0.85f, 0.01f, 0.13f, 0.14f, true, "Shift +", 12).setXboxTarget("RB"));
+			f1.add(new Button(0.24f, 0.85f, 0.16f, 0.14f, true, "N", 12).setXboxTarget("L3"));
+			f1.add(new Button(0.42f, 0.85f, 0.16f, 0.14f, true, "R", 12).setXboxTarget("R3"));
+			f1.add(new Button(0.6f, 0.85f, 0.16f, 0.14f, true, "MFD", 12).setXboxTarget("START"));
+			f1.add(new Button(0.14f, 0.2f, 0.08f, 0.29f, true, "BB +", 12).setXboxTarget("DPAD_UP"));
+			f1.add(new Button(0.14f, 0.52f, 0.08f, 0.29f, true, "BB -", 12).setXboxTarget("DPAD_DOWN"));
+			f1.add(new Button(0.78f, 0.2f, 0.08f, 0.29f, true, "DIFF +", 12).setXboxTarget("DPAD_RIGHT"));
+			f1.add(new Button(0.78f, 0.52f, 0.08f, 0.29f, true, "DIFF -", 12).setXboxTarget("DPAD_LEFT"));
+			ret.add(f1);
 
 			// Built-in Fighting Pad (Street Fighter 3x3 arcade grid with Y+B & A+B combo buttons — matches Ref SS/Update 3)
 			Layout fight = new Layout("Fighting Pad (Street Fighter)", "Arcade 3x3 grid (LB/LT/RB, Y+B/Y/A+B, X/A/B), RT, Back/Start & dual sticks.", 1, 1);
@@ -228,7 +249,7 @@ public class App extends Application {
 		for (int i = 0; i < ret.size(); i++) {
 			Layout l = ret.get(i);
 			String t = l.getTitle();
-			if (t == null || (!t.startsWith("Racing Wheel") && !t.startsWith("Fighting Pad") && !t.startsWith("Xbox Controller") && !t.startsWith("PS5 DualSense"))) {
+			if (t == null || (!t.startsWith("Formula Wheel") && !t.startsWith("Racing Wheel") && !t.startsWith("Fighting Pad") && !t.startsWith("Xbox Controller") && !t.startsWith("PS5 DualSense"))) {
 				l.setFolder("Classic Joysticks");
 			}
 		}
