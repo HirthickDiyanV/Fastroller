@@ -77,7 +77,7 @@ public class ConnectActivity extends Activity {
 		LinearLayout ipCard = makeCard(cardBg, pad, gap);
 		LinearLayout heading = new LinearLayout(this);
 		heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
-		heading.addView(makeTitle("Your Phone Wi-Fi IP", fg), new LinearLayout.LayoutParams(0,-2,1));
+		heading.addView(makeTitle("Phone network address", fg), new LinearLayout.LayoutParams(0,-2,1));
 		powerControls = new PcPowerControls(this);
 		int iconSize=Math.round(48*d);
 		heading.addView(powerControls.powerIcon(android.graphics.Color.WHITE),iconSize,iconSize);
@@ -190,18 +190,38 @@ public class ConnectActivity extends Activity {
 	@Override protected void onDestroy(){ if (powerControls != null) powerControls.stop(); super.onDestroy(); }
 
 	private void refreshIp() {
-		String ip = findLanIpv4();
+		String tether = tetherAddress();
+        String ip = findLanIpv4();
 		currentIp = ip;
-		if (ip.length() > 0) {
+		if (!tether.isEmpty()) {
+            lblIp.setText(tether);
+            lblIpHint.setText("USB tethering · port 3141. Choose USB tethering on Windows." + (ip.isEmpty()?"":"  Wi-Fi: "+ip));
+        } else if (ip.length() > 0) {
 			lblIp.setText(ip);
 			lblIpHint.setText("Controller port: 3141 · Mic port: 3145 (same Wi-Fi required)");
 		} else {
 			lblIp.setText("Not on Wi-Fi");
-			lblIpHint.setText("Connect to the same Wi-Fi as your PC, then tap Refresh.");
+			lblIpHint.setText("Join the same Wi-Fi or enable USB tethering in Android settings, then tap Refresh.");
 		}
 	}
 
-	private String findLanIpv4() {
+	private String tetherAddress() {
+        try {
+            Enumeration<NetworkInterface> all=NetworkInterface.getNetworkInterfaces();
+            while(all.hasMoreElements()){
+                NetworkInterface iface=all.nextElement();
+                if (!iface.getName().matches("(rndis|usb|ncm)[0-9]+")) continue;
+                Enumeration<java.net.InetAddress> addresses=iface.getInetAddresses();
+                while(addresses.hasMoreElements()){
+                    java.net.InetAddress ip=addresses.nextElement();
+                    if(ip instanceof java.net.Inet4Address && ip.isSiteLocalAddress())return ip.getHostAddress();
+                }
+            }
+        } catch(Exception ignored) {}
+        return "";
+    }
+
+    private String findLanIpv4() {
 		try {
 			WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
 			if (wm != null) {

@@ -34,7 +34,9 @@ public class ButtonView extends View implements LogTag, UICallbacks
 	private final Paint pHudBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint pLed = new Paint(Paint.ANTI_ALIAS_FLAG);
 	private final Paint pHudText = new Paint(Paint.ANTI_ALIAS_FLAG);
-	private int dashId = -1;
+	private int dialId = -1;
+    private uk.digitalsquid.droidpad.buttons.Button dialButton;
+    private int dashId = -1;
     private float dashX, dashY;
     private HudWidget dashboard;
     private final android.graphics.RectF tmpRect = new android.graphics.RectF();
@@ -171,6 +173,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		
 		int actionCode = event.getActionMasked();
 		int actionIndex = event.getActionIndex();
+        if (actionCode == MotionEvent.ACTION_DOWN || actionCode == MotionEvent.ACTION_CANCEL) dialId = -1;
         if (actionCode == MotionEvent.ACTION_DOWN) dashId = -1;
 
 		// Always rebuild active item states from currently-down pointers.
@@ -192,6 +195,14 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				float dy = event.getY(actionIndex) / scale;
 				capturedPedals[downPid] = null;
                 for (Item candidate : layout) {
+                    if (candidate instanceof uk.digitalsquid.droidpad.buttons.Button && dialId<0 &&
+                        ((uk.digitalsquid.droidpad.buttons.Button)candidate).dial()!=null &&
+                        candidate.pointIsInArea(tmpScreenInfo,dx,dy)) {
+                        dialButton=(uk.digitalsquid.droidpad.buttons.Button)candidate;
+                        dialId=downPid;
+                        dialButton.dial().begin(dx,dy);
+                        break;
+                    }
                     if (candidate instanceof uk.digitalsquid.droidpad.buttons.Button &&
                         "MFD".equalsIgnoreCase(((uk.digitalsquid.droidpad.buttons.Button)candidate).text) &&
                         candidate.pointIsInArea(tmpScreenInfo,dx,dy)) {
@@ -221,6 +232,12 @@ public class ButtonView extends View implements LogTag, UICallbacks
 
 		if (actionCode == MotionEvent.ACTION_UP || actionCode == MotionEvent.ACTION_POINTER_UP) {
 			int upPid = event.getPointerId(actionIndex);
+            boolean releasingDial = upPid==dialId;
+            if (releasingDial) {
+                dialButton.dial().move(event.getX(actionIndex)/scale,event.getY(actionIndex)/scale);
+                dialButton.dial().finish(uk.digitalsquid.droidpad.buttons.Button.xboxTargetToCode(dialButton.getXboxTarget()));
+                dialId=-1;
+            }
             if (upPid == dashId) {
                 dashboard.swipe(dashX,dashY,event.getX(actionIndex)/scale-dashX,event.getY(actionIndex)/scale-dashY);
                 dashId = -1;
@@ -230,7 +247,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				capturedPedals[upPid].resetStickyLock();
 				capturedPedals[upPid] = null;
 			}
-			processPoint(event.getX(actionIndex), event.getY(actionIndex), true);
+			if (!releasingDial) processPoint(event.getX(actionIndex), event.getY(actionIndex), true);
 		} else if (actionCode == MotionEvent.ACTION_CANCEL) {
 			for (int k = 0; k < capturedPedals.length; k++) {
 				capturedPedals[k] = null;
@@ -244,6 +261,10 @@ public class ButtonView extends View implements LogTag, UICallbacks
 				if (i == skipIdx) continue;
 				int pid = event.getPointerId(i);
                 if (pid == dashId) continue;
+                if (pid==dialId) {
+                    dialButton.dial().move(event.getX(i)/scale,event.getY(i)/scale);
+                    continue;
+                }
 				Item cap = (pid >= 0 && pid < capturedPedals.length) ? capturedPedals[pid] : null;
 				if (cap != null) {
 					cap.onMouseOn(tmpScreenInfo, event.getX(i) / scale, event.getY(i) / scale);

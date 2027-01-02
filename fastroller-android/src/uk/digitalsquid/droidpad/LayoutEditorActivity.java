@@ -402,6 +402,9 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	    private void loadFormulaTemplate() {
         items.clear();
         layoutName = "Formula Wheel Custom";
+        volumeUpXbox = "KEY_W";
+        volumeDownXbox = "KEY_Q";
+        if (volKeysDrawerBtn!=null) volKeysDrawerBtn.setText(volKeysLabel());
         gyroSteering = false;
         items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.19f, 0.5f, 0.47f, false, false));
         EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.0f, 0.0167f, 0.24f, 0.9706f, true, false);
@@ -601,7 +604,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	private String volKeysLabel() {
 		String u = volumeUpXbox.length() > 0 ? volumeUpXbox : "Vol";
 		String d = volumeDownXbox.length() > 0 ? volumeDownXbox : "Vol";
-		return "   Vol Keys: +" + u + " / -" + d;
+		return "   Vol Keys: +" + u.replace("KEY_", "") + " / -" + d.replace("KEY_", "");
 	}
 
 	private void showVolumeKeysDialog() {
@@ -1453,6 +1456,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 	}
 
 	private class EditorCanvas extends View {
+        private final uk.digitalsquid.droidpad.buttons.ErsDial ersPreview = new uk.digitalsquid.droidpad.buttons.ErsDial();
 		private final Paint pBg = new Paint();
 		private final Paint pCard = new Paint(Paint.ANTI_ALIAS_FLAG);
 		private final Paint pBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1567,8 +1571,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					c.drawText(axTag + "/" + ayTag, cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
 				}
-			} else if (it.type.startsWith("hud_")) {
-				// Live realistic preview in the editor so user can see exact F1 25 HUD proportions!
+			} else if ("button".equals(it.type) && "ERS".equalsIgnoreCase(it.text) && it.xbox.startsWith("KEY_")) {
+                ersPreview.draw(c,r);
+            } else if (it.type.startsWith("hud_")) {
+                // Live realistic preview in the editor so user can see exact F1 25 HUD proportions!
 				HudWidget.drawHudContent(c, r, it.type, true, 294, 7, 86, 0x1FFF, 74, 3, 0x01 | 0x02 | 0x40, new Paint(pCard), new Paint(pBorder), new Paint(pGlow), new Paint(pText), new RectF());
 			} else if (it.type.equals("toggle")) {
 				float rad = Math.min(24f, Math.min(r.width(), r.height()) * 0.35f);

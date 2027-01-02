@@ -211,6 +211,7 @@ function pad(){
  if(!model||editing)return;
  const keys=[...heldKeys];
  if(pulse>=64)keys.push(pulse);
+ if(dialKey)keys.push(dialKey);
  send('pad',{bits:bits|(pulse>0&&pulse<16?1<<(pulse-1):0),axes,fingers,tpClick,keys});
 }
 function mfdTap(code){
@@ -292,6 +293,58 @@ function paintDash(){
  }
 }
 setInterval(()=>{if(dash&&performance.now()-dashTime>=2000){dash=null;paintDash()}},250);
+const dialQueue=[];
+let dialTimer, dialKey;
+function dialPulse(code){
+ if(dialQueue.length<12)dialQueue.push(code);
+ if(dialTimer)return;
+ function next(){
+  if(!dialQueue.length){dialTimer=null;return}
+  dialKey=dialQueue.shift();pad();
+  dialTimer=setTimeout(()=>{dialKey=null;pad();dialTimer=setTimeout(next,50)},80);
+ }
+ next();
+}
+function bindDial(b,id){
+ const face=document.createElement('canvas');
+ face.width=face.height=240;
+ face.style.cssText='display:block;width:100%;height:100%;object-fit:contain;pointer-events:none';
+ b.replaceChildren(face);b.setAttribute('aria-label','ERS. Tap or rotate to change mode');
+ const ctx=face.getContext('2d');
+ let step=0,delta,prev,turned;
+ function render(){
+  ctx.setTransform(1,0,0,1,120,120);
+  ctx.fillStyle='#111827';ctx.beginPath();ctx.arc(0,0,119,0,7);ctx.fill();
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 21px system-ui';
+  for(let i=0;i<12;i++){
+   const angle=i*Math.PI/6-Math.PI/2;
+   ctx.strokeStyle=['#ffcf39','#80d8ff','#87e6ad','#ff9768'][Math.floor(i/3)];
+   ctx.lineWidth=36;ctx.beginPath();ctx.arc(0,0,94,angle-.244,angle+.244);ctx.stroke();
+   ctx.fillText(i+1,94*Math.cos(angle),94*Math.sin(angle));
+  }
+  ctx.rotate(step*Math.PI/6);ctx.fillStyle='#ffd538';ctx.beginPath();ctx.arc(0,0,61,0,7);ctx.fill();
+  ctx.fillRect(-10,-75,20,32);ctx.fillStyle='#111827';ctx.fillRect(-5,-71,10,31);
+  ctx.rotate(-step*Math.PI/6);ctx.font='bold 38px system-ui';ctx.fillText('ERS',0,1);
+ }
+ function angle(e){
+  const r=b.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+  return Math.hypot(x,y)<Math.min(r.width,r.height)*.13?null:Math.atan2(y,x);
+ }
+ function move(e){
+  const a=angle(e);
+  if(prev!==null&&a!==null)delta+=Math.atan2(Math.sin(a-prev),Math.cos(a-prev));
+  prev=a;
+  while(Math.abs(delta)>=Math.PI/6){
+   const sign=Math.sign(delta);turned=true;step=(step+sign+12)%12;
+   delta-=sign*Math.PI/6;dialPulse(sign>0?85:66);render();
+  }
+ }
+ render();
+ pointer(b,e=>{prev=angle(e);delta=0;turned=false},move,e=>{
+  if(e.type!=='pointerup')return;
+  move(e);if(!turned)dialPulse(id-21+64);
+ });
+}
 function draw(){
  subscribeDash();
  const target=el('board');target.replaceChildren();
@@ -300,6 +353,7 @@ function draw(){
   const id=c.id,stick=id===15||id===16;
   b.textContent=el('model').value==='DS4'&&id<4?['✕','○','□','△'][id]:names[id];
   if(c.label)b.textContent=c.label;
+  if(!editing&&id>=21&&c.label==='ERS'){bindDial(b,id);return}
   if(id===20){
    const screen=document.createElement('canvas');
    screen.width=1200;screen.height=720;screen.idx=0;
@@ -540,6 +594,7 @@ el('file').onchange=()=>{
  const img=new Image();img.onload=()=>{picture(img,true);URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(file);el('file').value='';
 };
 function reset(){
+ clearTimeout(dialTimer);dialTimer=null;dialKey=null;dialQueue.length=0;
  heldKeys.clear();clearTimeout(pulseTimer);pulse=0;motionOff();fingers=[];tpClick=false;bits=buttons=0;axes.fill(0);send('reset');
  document.querySelectorAll('#board .lit').forEach(n=>n.classList.remove('lit'));
  document.querySelectorAll('.knob').forEach(n=>n.style.transform='');

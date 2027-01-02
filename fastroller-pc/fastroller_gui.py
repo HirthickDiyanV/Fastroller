@@ -470,7 +470,7 @@ def make_builtin_phone_layouts() -> List[Dict]:
         _classic_grid(0, 0, 1, 1, "toggle", "7"), _classic_grid(3, 0, 1, 1, "toggle", "8"),
     ]
     return [
-        {"name": "Formula Wheel", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
+        {"name": "Formula Wheel", "volumeUp": "KEY_W", "volumeDown": "KEY_Q", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
             {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.19, 'width': 0.5, 'height': 0.47, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'BRAKE', 'topHoldPct': 4, 'orientation': 'y', 'x': 0.0, 'y': 0.0167, 'width': 0.24, 'height': 0.9706, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'GAS', 'topHoldPct': 11, 'orientation': 'y', 'x': 0.76, 'y': 0.02, 'width': 0.24, 'height': 0.98, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
@@ -1315,6 +1315,41 @@ class WinSystemTray:
         self._hwnd = 0
 
 
+def apply_tether_priority(ip,automatic):
+    """Only change the IPv4 adapter whose USB gateway matches this phone."""
+    import ipaddress,base64
+    ip=ipaddress.IPv4Address(ip)
+    if not ip.is_private or ip.is_loopback or ip.is_unspecified:
+        raise ValueError("Invalid tether IP")
+    system=os.path.join(os.environ["SystemRoot"],"System32","WindowsPowerShell","v1.0","powershell.exe")
+    select = """
+$ErrorActionPreference='Stop'
+$matchesUsb = @(Get-NetIPConfiguration | Where-Object {
+    $_.InterfaceDescription -match 'RNDIS|Remote NDIS|USB.*(NCM|Tether)|Mobile.*Remote' -and
+    $_.IPv4DefaultGateway.NextHop -contains 'PHONE_IP'
+})
+if($matchesUsb.Count -ne 1){exit 2}
+$idx = $matchesUsb[0].InterfaceIndex
+""".replace("PHONE_IP",str(ip))
+    change = "-AutomaticMetric Enabled" if automatic else "-AutomaticMetric Disabled -InterfaceMetric 500"
+    verify = "$net.AutomaticMetric -eq 'Enabled'" if automatic else "$net.InterfaceMetric -eq 500"
+    command = select + f"""
+Set-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4 {change} -PolicyStore PersistentStore -ErrorAction Stop
+Set-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4 {change} -PolicyStore ActiveStore -ErrorAction Stop
+$net=Get-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4
+if(!({verify})){{exit 3}}
+"""
+    encoded = base64.b64encode(command.encode("utf-16le")).decode("ascii")
+    wrapper = select + """
+$p=Start-Process -FilePath "$PSHOME\\powershell.exe" -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','PAYLOAD'
+exit $p.ExitCode
+""".replace("PAYLOAD",encoded)
+    result = subprocess.run([system,"-NoProfile","-NonInteractive","-Command",wrapper],
+                            timeout=90,creationflags=subprocess.CREATE_NO_WINDOW,capture_output=True)
+    if result.returncode:
+        raise ValueError("No unique matching USB adapter." if result.returncode==2 else "Windows declined or could not apply the priority.")
+
+
 class FastrollerGUI(tk.Tk):
     def __init__(self, start_in_tray: bool = False) -> None:
         super().__init__()
@@ -2043,6 +2078,19 @@ class FastrollerGUI(tk.Tk):
         add_tip(rb_usb, "Connects over USB using ADB port forwarding (lowest latency and zero Wi-Fi jitter). Turn on USB Debugging on your phone.")
         rb_wifi = tk.Radiobutton(mode_row, text="Wi-Fi IP", variable=self.conn_mode, value="wifi", command=self._sync_slot_conn_fields, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG)
         rb_wifi.pack(side="left")
+        tether = tk.Radiobutton(mode_row,text="USB tethering",variable=self.conn_mode,value="tether",
+            command=self._detect_tether,bg=PANEL,fg=FG,selectcolor=BG,activebackground=PANEL,activeforeground=FG)
+        tether.pack(side="left",padx=6)
+        add_tip(tether,"Enable USB tethering in Android settings, then select this mode. If detection fails, enter the tether IP from Connect. No ADB required.")
+        tk.Button(mode_row,text="Priority…",command=self._tether_priority,bg=CARD,fg=FG,
+            relief="flat",padx=5,cursor="hand2").pack(side="left")
+        self.controller_keyboard = tk.BooleanVar(value=bool(fp.Dashboard.style["keyboard"]))
+        def keyboard_changed():
+            fp.Dashboard.configure(dict(fp.Dashboard.style,keyboard=self.controller_keyboard.get()))
+            self._save_settings()
+        tk.Checkbutton(conn_card,text="Controller keyboard input • sends keys to the focused window",
+            variable=self.controller_keyboard,command=keyboard_changed,bg=PANEL,fg=FG,selectcolor=BG,
+            activebackground=PANEL,activeforeground=FG).pack(anchor="w")
         tk.Button(conn_card, textvariable=self.power_controls.label, command=self.power_controls.show,
                   bg=CARD, fg=FG, relief="flat", cursor="hand2", pady=5).pack(fill="x", pady=4)
         add_tip(rb_wifi, "Connects wirelessly to your phone's local Wi-Fi IP address shown in Fastroller on the phone.")
@@ -3036,6 +3084,7 @@ class FastrollerGUI(tk.Tk):
                 tk.Label(r, text=v, bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=740).pack(side="left", fill="x", expand=True)
 
         add_card("1. Connection & Steering Settings (Hover any control for a quick tooltip)", "#d4d4d8", [
+            ("USB tethering", "Turn on tethering in Android USB settings, then choose USB tethering on the PC. Use the address on the Connect tab if needed. No USB debugging or shared Wi-Fi required."),
             ("USB (ADB) / Wi-Fi IP", "USB gives the lowest lag and zero Wi-Fi jitter (needs USB Debugging ON). Wi-Fi connects to the phone's IP address on the same network."),
             ("Phone IP / Port", "Used in Wi-Fi mode (Port default 3141). USB mode forwards localhost:3141 automatically."),
             ("Connect / Disconnect", "Connect opens the ViGEmBus virtual Xbox 360 controller and links to Fastroller on your phone. Disconnect resets all axes/buttons to neutral."),
@@ -3226,7 +3275,7 @@ class FastrollerGUI(tk.Tk):
         mode = sl.conn_mode
         if sl.on_wifi_fallback:
             mode = "wifi"
-        wifi_ip = sl.live_cfg.phone_wifi_ip or sl.ip
+        wifi_ip = sl.ip if mode=="tether" else sl.live_cfg.phone_wifi_ip or sl.ip
         target_serial = None if sl.serial in ("", "auto") else sl.serial
         local_mic_port = fmic.MIC_REMOTE_PORT + (sl.slot_id - 1)
         return mode, wifi_ip, local_mic_port, target_serial
@@ -3467,6 +3516,8 @@ class FastrollerGUI(tk.Tk):
     def _get_cam_target(self) -> Tuple[str, str, str]:
         sl = self._active_slot()
         mode = "wifi" if sl.on_wifi_fallback else sl.conn_mode
+        if mode=="tether":
+            return sl.ip.strip(), "", ""
         if mode == "wifi":
             host = (sl.live_cfg.phone_wifi_ip or sl.ip or "").strip()
             return host, "", ""
@@ -3950,10 +4001,77 @@ class FastrollerGUI(tk.Tk):
             self._ui_ready = prev_ready
         self._update_player_bar()
 
+    def _tether_priority(self):
+        import ipaddress
+        try:
+            ip = ipaddress.IPv4Address(self.entry_ip.get().strip())
+            if self.conn_mode.get()!="tether" or not ip.is_private:
+                raise ValueError
+        except ValueError:
+            messagebox.showinfo("USB tethering","Select USB tethering first and wait for the phone IP.")
+            return
+        dialog = tk.Toplevel(self)
+        dialog.title("USB tether priority")
+        dialog.configure(bg=PANEL)
+        tk.Label(dialog,text=f"Phone {ip}  •  Windows IPv4",bg=PANEL,fg=FG,
+                 font=("Segoe UI",11,"bold")).pack(pady=12)
+        tk.Label(dialog,wraplength=390,justify="left",bg=PANEL,fg=FG,text=(
+            "Prefer Wi-Fi raises this USB network adapter’s metric to 500. "
+            "Windows will prefer a lower-cost internet route while the phone stays reachable over USB. "
+            "The phone can still provide internet if Wi-Fi drops. "
+            "This affects the whole PC and needs administrator approval. "
+            "Automatic returns the adapter to Windows-managed priority.")).pack(padx=18,pady=8)
+        def change(automatic):
+            dialog.destroy()
+            def worker():
+                try:
+                    apply_tether_priority(ip,automatic)
+                    result="Windows automatic priority restored." if automatic else "USB tether IPv4 metric is now 500."
+                except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                    result="Could not verify the change. Check the USB tether IP and administrator approval. "+str(exc)[:140]
+                if not getattr(self,"_closing",False):
+                    self.after(0,lambda:messagebox.showinfo("USB tether priority",result))
+            threading.Thread(target=worker,daemon=True).start()
+        for text,auto in (("Prefer Wi-Fi",False),("Automatic",True)):
+            tk.Button(dialog,text=text,command=lambda a=auto:change(a),bg=CARD,fg=FG,
+                      relief="flat",pady=6).pack(fill="x",padx=18,pady=6)
+
+    def _detect_tether(self):
+        self._sync_slot_conn_fields()
+        slot = self._active_slot()
+        self.entry_ip.delete(0,"end")
+        slot.ip = ""
+        slot.live_cfg.phone_wifi_ip = ""
+        self._set_slot_status(slot.slot_id,"Looking for tether IP…",AMBER)
+        def done(address):
+            if slot.conn_mode != "tether" or slot.is_running():
+                return
+            if slot is self._active_slot() and not self.entry_ip.get().strip():
+                self.entry_ip.insert(0,address)
+                self._sync_slot_conn_fields()
+            self._set_slot_status(slot.slot_id,"Tether ready" if slot.ip else "Enter tether IP from phone",MUTED)
+        def detect():
+            import ipaddress
+            address = ""
+            try:
+                result = subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",
+                    "Get-NetIPConfiguration | Where-Object { $_.InterfaceDescription -match 'RNDIS|Remote NDIS|USB.*(NCM|Tether)|Mobile.*Remote' } | ForEach-Object { $_.IPv4DefaultGateway.NextHop }"],
+                    capture_output=True,text=True,timeout=10,creationflags=subprocess.CREATE_NO_WINDOW)
+                ips = {ipaddress.IPv4Address(v.strip()) for v in result.stdout.splitlines() if v.strip()}
+                if len(ips)==1:
+                    ip = ips.pop()
+                    if ip.is_private and not (ip.is_loopback or ip.is_unspecified):
+                        address=str(ip)
+            except (OSError,ValueError,subprocess.TimeoutExpired):
+                pass
+            if not getattr(self,"_closing",False):
+                self.after(0,done,address)
+        threading.Thread(target=detect,daemon=True).start()
+
     def _update_transport_visibility(self) -> None:
         if not hasattr(self, "transport_frame"):
             return
-        if self.conn_mode.get() == "wifi":
+        if self.conn_mode.get() in ("wifi","tether"):
             if not self.transport_frame.winfo_ismapped():
                 self.transport_frame.pack(side="left", padx=(6, 0))
         else:
@@ -4014,7 +4132,7 @@ class FastrollerGUI(tk.Tk):
             is_wifi_now = is_conn and (sl.on_wifi_fallback or sl.conn_mode == "wifi")
             dot_col = ("#38bdf8" if is_wifi_now else "#34d399") if is_conn else (AMBER if sl.is_running() else MUTED)
             is_sel = (sid == self.active_slot_id)
-            tag_short = " iOS" if sid in self.iphone.sessions else (" WF" if is_wifi_now else " USB") if is_conn else ""
+            tag_short = " iOS" if sid in self.iphone.sessions else (" TN" if sl.conn_mode=="tether" else " WF" if is_wifi_now else " USB") if is_conn else ""
             txt_btn = ("● " if is_conn else ("◐ " if sl.is_running() else "○ ")) + f"P{sid}{tag_short}"
             for b in self._player_btn_lists.get(sid, [btn] if btn else []):
                 b.config(bg=ACCENT if is_sel else CARD, fg="#e4e4e7" if is_sel else dot_col, text=txt_btn)
@@ -4178,7 +4296,7 @@ class FastrollerGUI(tk.Tk):
         keyboard = tk.BooleanVar(value=style["keyboard"])
         tk.Checkbutton(win,text="Allow connected controllers to send keyboard keys to the focused window",
                        variable=keyboard,bg=PANEL,fg=FG,selectcolor=BG).grid(row=7,columnspan=2)
-        tk.Label(win,text="Shift −/+  Q/W    DRS D    Radio R    ERS E    PIT P    BOX B    MFD M\nBB +/−  J/K    DIFF +/−  I/U    MFD  Arrows and F1–F5",
+        tk.Label(win,text="Shift −/+  Q/W    DRS D    Radio R    ERS E    PIT P    BOX B    MFD M\nBB +/−  J/K    DIFF +/−  I/U    MFD  Arrows and F1–F5\nERS dial   C / V     Volume down / up   Q / W",
                  bg=PANEL,fg=FG).grid(row=8,columnspan=2)
         def apply():
             try:
@@ -4190,6 +4308,7 @@ class FastrollerGUI(tk.Tk):
             except (IndexError,ValueError) as exc:
                 messagebox.showerror("Check dashboard settings",str(exc),parent=win)
                 return
+            self.controller_keyboard.set(keyboard.get())
             self._save_settings()
             win.destroy()
         tk.Button(win,text="Apply",command=apply,bg=CARD,fg=FG,relief="flat",padx=16,pady=6).grid(row=9,columnspan=2,pady=12)
@@ -4617,6 +4736,14 @@ class FastrollerGUI(tk.Tk):
         mode = sl.conn_mode
         ip = sl.ip.strip()
         target_serial = None if sl.serial in ("", "auto") else sl.serial
+        if mode=="tether":
+            import ipaddress
+            try:
+                addr=ipaddress.IPv4Address(ip)
+                if not addr.is_private or addr.is_loopback or addr.is_unspecified: raise ValueError()
+            except ValueError:
+                messagebox.showerror("USB tethering","Enable USB tethering on Android. Tap Refresh in Fastroller Connect and enter the tether address under Phone IP.")
+                return
         if mode == "wifi" and not ip:
             messagebox.showerror("Missing IP", f"Enter Player {sid}'s phone Wi-Fi IP address.")
             return
@@ -4721,9 +4848,9 @@ class FastrollerGUI(tk.Tk):
 
             try:
                 while not sl.stop_event.is_set():
-                    use_wifi_now = (mode == "wifi") or on_wifi_fallback
+                    use_wifi_now = (mode in ("wifi","tether")) or on_wifi_fallback
                     if use_wifi_now:
-                        fb_ip = ip if mode == "wifi" else (_get_fallback_ip() or "")
+                        fb_ip = ip if mode in ("wifi","tether") else (_get_fallback_ip() or "")
                         if not fb_ip:
                             on_wifi_fallback = False
                             sl.on_wifi_fallback = False
@@ -4962,6 +5089,8 @@ class FastrollerGUI(tk.Tk):
             tr = str(sl.live_cfg.active_transport or "")
             if tr == "iPhone":
                 pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · Phone web", "#38bdf8"
+            elif sl.conn_mode == "tether":
+                pill_txt, pill_col = f"P{sl.slot_id}: CONNECTED · USB TETHER ({tr})", "#34d399"
             elif tr == "TCP (USB)" or (not sl.on_wifi_fallback and sl.conn_mode == "usb" and tr == "--"):
                 pill_txt = f"P{sl.slot_id}: CONNECTED · USB (ADB)"
                 pill_col = "#34d399"
@@ -5800,6 +5929,8 @@ class FastrollerGUI(tk.Tk):
             self.lm_mode.set(str(p.get("mode", "joystick")))
             self.lm_steering.set("accel")
             self.lm_landscape.set(bool(p.get("horizontal", True)))
+            self.lm_vol_up.set(p.get("volumeUp",""))
+            self.lm_vol_down.set(p.get("volumeDown",""))
             self.lm_items = [dict(it) for it in p.get("items", [])]
             self._lm_current_file = None
             self._lm_current_folder = str(p.get("folder", ""))

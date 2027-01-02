@@ -24,6 +24,9 @@ public class Button extends Item {
 	private static final long serialVersionUID = -7921469580817352801L;
 	
 	public final String text;
+    private transient volatile ErsDial dial;
+    private transient int sampledDialCode;
+    public ErsDial dial() { return dial; }
 	public final int textSize;
 	
 	private boolean resetButton;
@@ -62,7 +65,12 @@ public class Button extends Item {
 
 	@Override
 	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
-		float sz = Math.max(10f, Math.min(textSize, Math.min(area.width(), area.height()) * 0.42f));
+		if ("ERS".equalsIgnoreCase(text) && xboxTarget.startsWith("KEY_")) {
+            if (dial==null) dial=new ErsDial();
+            dial.draw(c,area);
+            return;
+        }
+        float sz = Math.max(10f, Math.min(textSize, Math.min(area.width(), area.height()) * 0.42f));
 		android.graphics.Paint label = isSelected() ? pTextS : pText;
         label.setTextAlign(android.graphics.Paint.Align.CENTER);
         label.setTextSize(sz);
@@ -231,7 +239,11 @@ public class Button extends Item {
 	 */
 	@Override
 	int getData1() {
-		int result = selected ? 1 : 0;
+		if(dial!=null) {
+            sampledDialCode=dial.code();
+            return sampledDialCode==16 ? 0 : 1;
+        }
+        int result = selected ? 1 : 0;
 		if(selectedOverride) {
 			selectedOverride = false;
 			selected = false;
@@ -241,7 +253,7 @@ public class Button extends Item {
 
 	@Override
 	int getData2() {
-		return xboxTargetToCode(xboxTarget);
+		return dial==null ? xboxTargetToCode(xboxTarget) : sampledDialCode;
 	}
 
 	@Override

@@ -59,6 +59,16 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2l. Release v6.4.0 (2027-01-02) — Formula controls and USB tethering
+
+### Formula Wheel inputs, ERS dial and USB tethering
+
+- Mapped controller keys now use Windows scan codes. Switch on Controller keyboard input in Connection for trusted phones. Input goes to the focused window.
+- Volume Up and Down shift up and down (W/Q) in the built-in Android Formula Wheel. Edit Copy → Menu → Vol Keys to change them. MFD opens locally and sends M. Its arrow buttons send cursor keys, with F1–F5 for panel shortcuts.
+- Twist the yellow ERS dial clockwise for V or counterclockwise for C. Each notch sends one press. Tap for E. Bind V/C to ERS mode increase/decrease and E to overtake in the game. Dial position reflects gestures, not confirmed game state.
+- Enable USB tethering on Android and select USB tethering on Windows. If needed, enter the USB address shown in Connect. Priority → Prefer Wi-Fi sets the matching tether adapter’s IPv4 metric to 500. Automatic restores Windows-managed priority. Administrator approval is required. Tethering can use mobile data if Wi-Fi drops.
+- Windows and Android 6.4.0 (318). Tested the Redmi tether and Windows key events. Live F1 gameplay and latency remain unmeasured.
+
 ## 2k. Release v6.3.0 (2027-01-01) — Formula Wheel shortcuts and Android display fixes
 
 ### Formula Wheel shortcuts and Android display fixes

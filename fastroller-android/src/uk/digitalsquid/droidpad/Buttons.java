@@ -456,11 +456,13 @@ public class Buttons extends Activity implements LogTag, OnClickListener
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     if (event.getRepeatCount() == 0) {
                         lay.setVolUpPressed(true);
+                    sendEvent(lay);
                         notifyInputChanged();
                     }
                     return true;
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
                     lay.setVolUpPressed(false);
+                    sendEvent(lay);
                     notifyInputChanged();
                     return true;
                 }
@@ -468,11 +470,13 @@ public class Buttons extends Activity implements LogTag, OnClickListener
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     if (event.getRepeatCount() == 0) {
                         lay.setVolDownPressed(true);
+                    sendEvent(lay);
                         notifyInputChanged();
                     }
                     return true;
                 } else if (event.getAction() == KeyEvent.ACTION_UP) {
                     lay.setVolDownPressed(false);
+                    sendEvent(lay);
                     notifyInputChanged();
                     return true;
                 }

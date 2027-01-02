@@ -156,6 +156,8 @@ public class App extends Application {
 			Layout f1 = new Layout("Formula Wheel", "F1 25 live dashboard. Swipe to change page.", 1, 1);
 			f1.setActivityHorizontal(true);
 			f1.setGyroSteering(false);
+            f1.setVolumeUpXbox("KEY_W");
+            f1.setVolumeDownXbox("KEY_Q");
 			f1.add(new HudWidget(0.25f, 0.19f, 0.5f, 0.47f, true, "hud_f1"));
 			f1.add(new Slider(0.0f, 0.0167f, 0.24f, 0.9706f, true, Orientation.Y).setPedal(true).setTopHoldPct(0.04f).setLabel("BRAKE").setAxisTarget("lt"));
 			f1.add(new Slider(0.76f, 0.02f, 0.24f, 0.98f, true, Orientation.Y).setPedal(true).setTopHoldPct(0.11f).setLabel("GAS").setAxisTarget("rt"));
