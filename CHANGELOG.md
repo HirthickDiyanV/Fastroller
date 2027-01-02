@@ -59,6 +59,13 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2n. Release v6.6.0 (2027-01-02) — Native Android keyboard and Windows key tester
+
+- Added a native Android Keyboard tab for live typing, sending a line of text, arrow keys, navigation, and F1–F12.
+- Added a Windows Keyboard tab with temporary PIN pairing and explicit approval. Click the keyboard diagram to test phone, controller and physical keyboard input. Highlights are limited to the focused tester.
+- Removed the eight built-in Classic Joysticks presets and their folder. Existing user-created layouts are preserved on upgrade.
+- Android keyboard pairing uses TCP port 3153. Use a trusted private network only. Traffic is unencrypted, so avoid passwords and sensitive text. Leaving the Android tab or pressing Stop on Windows ends the session.
+
 ## 2m. Release v6.5.0 (2027-01-02) — Rotary dials and Formula Wheel rev lights
 
 - Added adjustable rotary dials to the Android, Windows and iPhone web layout editors. Choose two or more positions, map clockwise and counterclockwise keys (V/C), or assign one key per position (A,B,C). The tap action is separate.

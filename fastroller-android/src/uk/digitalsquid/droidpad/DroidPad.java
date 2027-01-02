@@ -172,10 +172,15 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
         spec.setContent(new Intent(this, SpeakerActivity.class));
         tabHost.addTab(spec);
 
+        spec = tabHost.newTabSpec("keyboardTab");
+        spec.setIndicator("Keyboard", getResources().getDrawable(R.drawable.ic_tab_js));
+        spec.setContent(new Intent(this, KeyboardActivity.class));
+        tabHost.addTab(spec);
+
         tabHost.setOnTabChangedListener(new TabHost.OnTabChangeListener() {
 			@Override
 			public void onTabChanged(String tabId) {
-				if (!"speakerTab".equals(tabId) && !"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"camTab".equals(tabId) && !"connectTab".equals(tabId)) {
+				if (!"keyboardTab".equals(tabId) && !"speakerTab".equals(tabId) && !"communityTab".equals(tabId) && !"micTab".equals(tabId) && !"camTab".equals(tabId) && !"connectTab".equals(tabId)) {
 					rescanAndRefreshLists();
 				}
 				updateBottomAndDrawerSelection(tabId);
@@ -596,6 +601,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if ("mouseTab".equals(tag)) return "Mouse";
 		if ("slideTab".equals(tag)) return "Slide";
 		if ("micTab".equals(tag)) return "Mic";
+		if ("keyboardTab".equals(tag)) return "Keyboard";
 		if ("speakerTab".equals(tag)) return "Speaker";
 		if ("camTab".equals(tag)) return "Cam";
 		if ("communityTab".equals(tag)) return "Hub";
@@ -604,7 +610,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 
 	private static boolean isValidNavTag(String tag) {
 		return "jsTab".equals(tag) || "mouseTab".equals(tag) || "slideTab".equals(tag)
-				|| "speakerTab".equals(tag) || "micTab".equals(tag) || "camTab".equals(tag) || "communityTab".equals(tag);
+				|| "keyboardTab".equals(tag) || "speakerTab".equals(tag) || "micTab".equals(tag) || "camTab".equals(tag) || "communityTab".equals(tag);
 	}
 
 	private void loadBarState() {
@@ -802,6 +808,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			addDrawerSection(dc, "PLAY", new String[][] {
 				{ "jsTab", "Gamepad / Wheel" },
 				{ "mouseTab", "Mouse / Trackpad" },
+				{ "keyboardTab", "Keyboard" },
 				{ "communityTab", "Community Hub" },
 			}, d, muted, fg);
 
@@ -1013,6 +1020,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 		if ("camTab".equals(tag)) return 5;
 		if ("communityTab".equals(tag)) return 6;
 		if ("speakerTab".equals(tag)) return 7;
+		if ("keyboardTab".equals(tag)) return 8;
 		return -1;
 	}
 
@@ -1470,7 +1478,7 @@ public class DroidPad extends TabActivity implements OnClickListener, OnItemClic
 			if (list == null) continue;
 			for (Layout l : list) {
 				String f = l.getFolder();
-				if (f != null && f.trim().length() > 0 && !f.equalsIgnoreCase("Classic Joysticks")) {
+				if (f != null && f.trim().length() > 0) {
 					folders.add(f.trim());
 				}
 			}

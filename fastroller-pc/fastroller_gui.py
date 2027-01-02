@@ -40,6 +40,7 @@ import fastroller_pc as fp
 import fastroller_qr as fqr
 from fastroller_power import PowerControls
 from fastroller_speaker import Speaker
+from fastroller_keyboard import KeyboardPanel
 from fastroller_web import WebApp
 
 APP_VERSION = fp.APP_VERSION
@@ -411,64 +412,7 @@ AXIS_LABEL_BY_KEY = {k: lbl for lbl, k in AXIS_OPTIONS}
 AXIS_KEY_BY_LABEL = {lbl: k for lbl, k in AXIS_OPTIONS}
 
 
-def _classic_grid(x: int, y: int, w: int, h: int, kind: str, text: str) -> Dict:
-    return {
-        "type": kind,
-        "orientation": "both" if kind != "slider" else ("x" if w > h else ("y" if h > w else "both")),
-        "text": text,
-        "x": round(x / 4.0, 4),
-        "y": round(y / 5.0, 4),
-        "width": round(w / 4.0, 4),
-        "height": round(h / 5.0, 4),
-        "pedal": False,
-        "autoReset": True,
-        "autoResetPos": 0.0,
-        "axis": "",
-        "axisX": "",
-        "axisY": "",
-        "reset": False,
-        "xbox": "",
-    }
-
-
 def make_builtin_phone_layouts() -> List[Dict]:
-    """Mirror of built-in Joystick layouts generated inside Android App.java (4 root + 8 Classic Joysticks)."""
-    c1 = [_classic_grid(0, 0, 4, 3, "button", "1"), _classic_grid(0, 3, 4, 2, "button", "2")]
-    c2 = [_classic_grid(0, 0, 4, 2, "button", "1"), _classic_grid(0, 2, 2, 3, "button", "2"), _classic_grid(2, 2, 2, 3, "button", "3")]
-    c3 = [_classic_grid(0, 0, 2, 2, "button", "1"), _classic_grid(2, 0, 2, 2, "button", "2"), _classic_grid(0, 2, 2, 3, "button", "3"), _classic_grid(2, 2, 2, 3, "button", "4")]
-    c4 = [_classic_grid(0, 0, 2, 2, "button", "1"), _classic_grid(2, 0, 2, 2, "button", "2"), _classic_grid(0, 2, 2, 3, "button", "3"), _classic_grid(2, 2, 2, 2, "button", "4"), _classic_grid(2, 4, 2, 1, "button", "5")]
-    c5 = [
-        _classic_grid(1, 0, 2, 1, "button", "1"), _classic_grid(1, 1, 2, 2, "slider", ""),
-        _classic_grid(0, 1, 1, 2, "slider", ""), _classic_grid(3, 0, 1, 1, "button", "2"),
-        _classic_grid(0, 0, 1, 1, "button", "3"), _classic_grid(3, 1, 1, 2, "button", "4"),
-        _classic_grid(0, 3, 1, 1, "button", "5"), _classic_grid(1, 3, 1, 1, "toggle", "6"),
-        _classic_grid(2, 3, 1, 1, "toggle", "7"), _classic_grid(3, 3, 1, 1, "button", "8"),
-        _classic_grid(0, 4, 1, 1, "toggle", "9"), _classic_grid(1, 4, 2, 1, "button", "10"),
-        _classic_grid(3, 4, 1, 1, "button", "11"),
-    ]
-    c6 = [
-        _classic_grid(0, 1, 4, 3, "slider", ""),
-        _classic_grid(0, 4, 1, 1, "button", "1"), _classic_grid(1, 4, 2, 1, "button", "2"),
-        _classic_grid(3, 4, 1, 1, "button", "3"), _classic_grid(0, 0, 1, 1, "button", "4"),
-        _classic_grid(1, 0, 1, 1, "button", "5"), _classic_grid(2, 0, 1, 1, "button", "6"),
-        _classic_grid(3, 0, 1, 1, "button", "7"),
-    ]
-    c7 = [
-        _classic_grid(0, 1, 4, 3, "slider", ""),
-        _classic_grid(0, 4, 1, 1, "button", "1"), _classic_grid(1, 4, 2, 1, "button", "2"),
-        _classic_grid(3, 4, 1, 1, "toggle", "3"), _classic_grid(0, 0, 1, 1, "toggle", "4"),
-        _classic_grid(1, 0, 1, 1, "button", "5"), _classic_grid(2, 0, 1, 1, "button", "6"),
-        _classic_grid(3, 0, 1, 1, "toggle", "7"),
-    ]
-    c8 = [
-        _classic_grid(1, 1, 2, 2, "slider", ""),
-        _classic_grid(1, 0, 2, 1, "slider", ""), _classic_grid(0, 1, 1, 2, "slider", ""),
-        _classic_grid(1, 3, 2, 1, "slider", ""), _classic_grid(3, 1, 1, 2, "slider", ""),
-        _classic_grid(0, 3, 1, 1, "button", "1"), _classic_grid(3, 3, 1, 1, "button", "2"),
-        _classic_grid(0, 4, 1, 1, "button", "3"), _classic_grid(1, 4, 1, 1, "button", "4"),
-        _classic_grid(2, 4, 1, 1, "button", "5"), _classic_grid(3, 4, 1, 1, "button", "6"),
-        _classic_grid(0, 0, 1, 1, "toggle", "7"), _classic_grid(3, 0, 1, 1, "toggle", "8"),
-    ]
     return [
         {"name": "Formula Wheel", "volumeUp": "KEY_W", "volumeDown": "KEY_Q", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
             {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.18, 'width': 0.34, 'height': 0.64, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
@@ -489,14 +433,6 @@ def make_builtin_phone_layouts() -> List[Dict]:
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
         {"name": "PS5 DualSense", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_ps5_items()},
-        {"name": "Classic Joystick 1 (2 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c1},
-        {"name": "Classic Joystick 2 (3 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c2},
-        {"name": "Classic Joystick 3 (4 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c3},
-        {"name": "Classic Joystick 4 (5 Buttons)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c4},
-        {"name": "Classic Joystick 5 (Stick + 11 Btns)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c5},
-        {"name": "Classic Joystick 6 (Large Stick + 7)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c6},
-        {"name": "Classic Joystick 7 (Large Stick + Toggles)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c7},
-        {"name": "Classic Joystick 8 (Crosshair + 4 Sliders)", "folder": "Classic Joysticks", "mode": "joystick", "steering": "accel", "horizontal": False, "items": c8},
     ]
 
 
@@ -1743,6 +1679,7 @@ class FastrollerGUI(tk.Tk):
         tab_connection = tk.Frame(self._content_host, bg=BG)
         tab_ctrl = tk.Frame(self._content_host, bg=BG)
         tab_slide = tk.Frame(self._content_host, bg=BG)
+        self._tab_keyboard = tk.Frame(self._content_host, bg=BG)
         self._tab_speaker = tk.Frame(self._content_host, bg=BG)
         tab_mic = tk.Frame(self._content_host, bg=BG)
         tab_cam = tk.Frame(self._content_host, bg=BG)
@@ -1755,7 +1692,7 @@ class FastrollerGUI(tk.Tk):
         self._tab_layout = tab_layout
         self._tab_community = tab_community
         self._nav_pages: List[tk.Frame] = [
-            tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help, self._tab_speaker
+            tab_connection, tab_ctrl, tab_slide, tab_mic, tab_cam, tab_layout, tab_community, tab_help, self._tab_speaker, self._tab_keyboard
         ]
         self._active_page: tk.Frame = tab_connection
         self._sidebar_rows: Dict[tk.Frame, Tuple[tk.Frame, tk.Frame, tk.Label]] = {}
@@ -1829,6 +1766,7 @@ class FastrollerGUI(tk.Tk):
         nav_groups = [
             ("PLAY", [
                 ("Controller", tab_ctrl),
+                ("Keyboard", self._tab_keyboard),
                 ("Layout Maker", tab_layout),
                 ("Community", tab_community),
             ]),
@@ -1849,10 +1787,10 @@ class FastrollerGUI(tk.Tk):
                 self._sidebar, text=group_title, bg=PANEL, fg=MUTED,
                 font=("Segoe UI", 8, "bold"), anchor="w", padx=14,
             )
-            glbl.pack(fill="x", pady=(8 if gi == 0 else 12, 4))
+            glbl.pack(fill="x", pady=(4 if gi == 0 else 7, 2))
             self._sidebar_headers.append(glbl)
             for label_txt, page in items:
-                row = tk.Frame(self._sidebar, bg=PANEL, cursor="hand2", height=36)
+                row = tk.Frame(self._sidebar, bg=PANEL, cursor="hand2", height=30)
                 row.pack(fill="x", padx=6, pady=1)
                 row.pack_propagate(False)
                 bar = tk.Frame(row, bg=PANEL, width=3)
@@ -1865,6 +1803,7 @@ class FastrollerGUI(tk.Tk):
         self._build_connection_tab(tab_connection)
         self._build_controller_tab(tab_ctrl)
         self._build_slideshow_tab(tab_slide)
+        self.keyboard_panel = KeyboardPanel(self._tab_keyboard)
         self.speaker.show(self._tab_speaker)
         self._build_mic_tab(tab_mic)
         self._build_webcam_tab(tab_cam)
@@ -1898,8 +1837,12 @@ class FastrollerGUI(tk.Tk):
         # Raising stacked frames still makes Tk lay out every hidden page on drag.
         # Unmap without destroying widgets so controls retain their state.
         if self._active_page is not page:
+            if self._active_page is self._tab_keyboard:
+                self.focus_set()
             self._active_page.place_forget()
         self._active_page = page
+        if page is self._tab_keyboard:
+            self.keyboard_panel.board.after_idle(self.keyboard_panel.board.focus_set)
         page.place(x=0, y=0, relwidth=1, relheight=1)
         self._sidebar_refresh()
         self._on_notebook_tab_changed()
@@ -3116,7 +3059,7 @@ class FastrollerGUI(tk.Tk):
 
         add_card("3. Custom Layout Maker Guide", "#34d399", [
             ("Multi-Controller (P1–P4)", "Click P1, P2, P3, or P4 at the top of Controller & Connection to connect multiple phones for local multiplayer (e.g. fighting games). Unused slots stay 100% idle with zero overhead."),
-            ("Layout Folders", "Group layouts into folders (e.g. Classic Joysticks, Fighting Games). Use '+ Folder' or right-click -> 'Move to Folder...'. Folders stay synced when pushed via ADB."),
+            ("Layout Folders", "Group layouts into folders (e.g. Fighting Games, Racing). Use '+ Folder' or right-click -> 'Move to Folder...'. Folders stay synced when pushed via ADB."),
             ("Phone Layout Panel", "Each phone has its own isolated layout folder (layouts/<serial>/). Layouts are NEVER auto-copied to a new/unknown phone."),
             ("Friendly Phone Name (✎)", "Auto-detects your phone model (e.g. Redmi Note 13 5G). Click the ✎ button to rename it however you like — saved in settings.json."),
             ("Right-click a layout", "Right-click any saved layout in the sidebar to Edit, Duplicate, Push to THIS Phone (ADB), manually Copy to Another Phone, or Delete."),
@@ -5597,7 +5540,7 @@ class FastrollerGUI(tk.Tk):
             self.lm_phone_hint.config(text=f"○ Offline · {short_id}", fg=AMBER)
 
         subfolders = self._lm_list_folders(dev)
-        all_folders = sorted(set(subfolders) | {"Classic Joysticks"})
+        all_folders = sorted(set(subfolders))
         combo_vals = ["[All Folders]", "(Root)"] + all_folders
         if hasattr(self, "lm_folder_combo"):
             self.lm_folder_combo["values"] = combo_vals
@@ -5624,7 +5567,7 @@ class FastrollerGUI(tk.Tk):
         self._lm_entry_meta = []
         self.lm_layout_listbox.delete(0, "end")
 
-        # 1. Built-in presets matching Android App.java (4 root + Classic Joysticks folder)
+        # 1. Built-in presets matching Android App.java
         builtins = make_builtin_phone_layouts()
         for preset in builtins:
             pf = str(preset.get("folder", ""))
@@ -6660,6 +6603,7 @@ class FastrollerGUI(tk.Tk):
 
     def _force_exit(self) -> None:
         self.iphone.stop()
+        self.keyboard_panel.stop()
         self.speaker.stop()
         self.power_controls.disable()
         try:

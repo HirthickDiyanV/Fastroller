@@ -44,88 +44,6 @@ public class App extends Application {
 	
 	private List<Layout> getJSLayouts() {
 		List<Layout> ret = new ArrayList<Layout>();
-		ret.add(new Layout(new Item[] {
-				new Button(0, 0, 4, 3, "1", 30),
-				new Button(0, 3, 4, 2, "2", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Button(0, 0, 4, 2, "1", 30),
-				new Button(0, 2, 2, 3, "2", 30),
-				new Button(2, 2, 2, 3, "3", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Button(0, 0, 2, 2, "1", 30),
-				new Button(2, 0, 2, 2, "2", 30),
-				new Button(0, 2, 2, 3, "3", 30),
-				new Button(2, 2, 2, 3, "4", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Button(0, 0, 2, 2, "1", 30),
-				new Button(2, 0, 2, 2, "2", 30),
-				new Button(0, 2, 2, 3, "3", 30),
-				new Button(2, 2, 2, 2, "4", 30),
-				new Button(2, 4, 2, 1, "5", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Button(1, 0, 2, 1, "1", 30),
-				new Slider(1, 1, 2, 2, Orientation.Both),
-				new Slider(0, 1, 1, 2, Orientation.Y),
-				new Button(3, 0, 1, 1, "2", 30),
-				new Button(0, 0, 1, 1, "3", 30),
-				new Button(3, 1, 1, 2, "4", 30),
-				new Button(0, 3, 1, 1, "5", 30),
-				new ToggleButton(1, 3, 1, 1, "6", 30),
-				new ToggleButton(2, 3, 1, 1, "7", 30),
-				new Button(3, 3, 1, 1, "8", 30),
-				
-				new ToggleButton(0, 4, 1, 1, "9", 30),
-				new Button(1, 4, 2, 1, "10", 30),
-				new Button(3, 4, 1, 1, "11", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Slider(0, 1, 4, 3, Orientation.Both),
-				
-				new Button(0, 4, 1, 1, "1", 30),
-				new Button(1, 4, 2, 1, "2", 30),
-				new Button(3, 4, 1, 1, "3", 30),
-
-				new Button(0, 0, 1, 1, "4", 30),
-				new Button(1, 0, 1, 1, "5", 30),
-				new Button(2, 0, 1, 1, "6", 30),
-				new Button(3, 0, 1, 1, "7", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Slider(0, 1, 4, 3, Orientation.Both),
-				
-				new Button(0, 4, 1, 1, "1", 30),
-				new Button(1, 4, 2, 1, "2", 30),
-				new ToggleButton(3, 4, 1, 1, "3", 30),
-
-				new ToggleButton(0, 0, 1, 1, "4", 30),
-				new Button(1, 0, 1, 1, "5", 30),
-				new Button(2, 0, 1, 1, "6", 30),
-				new ToggleButton(3, 0, 1, 1, "7", 30),
-		}));
-		ret.add(new Layout(new Item[] {
-				new Slider(1, 1, 2, 2, Orientation.Both),
-				
-				new Slider(1, 0, 2, 1, Orientation.X),
-				new Slider(0, 1, 1, 2, Orientation.Y),
-				new Slider(1, 3, 2, 1, Orientation.X),
-				new Slider(3, 1, 1, 2, Orientation.Y),
-				
-				new Button(0, 3, 1, 1, "1", 30),
-				new Button(3, 3, 1, 1, "2", 30),
-
-				new Button(0, 4, 1, 1, "3", 30),
-				new Button(1, 4, 1, 1, "4", 30),
-				new Button(2, 4, 1, 1, "5", 30),
-				new Button(3, 4, 1, 1, "6", 30),
-				
-				new ToggleButton(0, 0, 1, 1, "7", 30),
-				new ToggleButton(3, 0, 1, 1, "8", 30),
-		}));
-		// Put built-in Racing Wheel & Fighting Pad at root, and group legacy Joystick 1..8 into "Classic Joysticks" folder!
 		{
 			Layout wheel = new Layout("Racing Wheel (Pedals + Gyro)", "Spring-return Brake/Gas pedals (0->100%), ABXY, STEER toggle, mini stick & F1 25 HUD.", 1, 1);
 			wheel.setActivityHorizontal(true);
@@ -244,13 +162,6 @@ public class App extends Application {
 			ps5.add(new Slider(0.22f, 0.69f, 0.16f, 0.27f, true, Orientation.Both).setAxisXTarget("lx").setAxisYTarget("ly"));
 			ps5.add(new Slider(0.62f, 0.69f, 0.16f, 0.27f, true, Orientation.Both).setAxisXTarget("rx").setAxisYTarget("ry"));
 			ret.add(ps5);
-		}
-		for (int i = 0; i < ret.size(); i++) {
-			Layout l = ret.get(i);
-			String t = l.getTitle();
-			if (t == null || (!t.startsWith("Formula Wheel") && !t.startsWith("Racing Wheel") && !t.startsWith("Fighting Pad") && !t.startsWith("Xbox Controller") && !t.startsWith("PS5 DualSense"))) {
-				l.setFolder("Classic Joysticks");
-			}
 		}
 		return ret;
 	}
