@@ -421,7 +421,7 @@ def make_builtin_phone_layouts() -> List[Dict]:
             {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_Q', 'reset': False},
             {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.376, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_D', 'reset': False},
             {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.502, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_R', 'reset': False},
-            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.6, 'y': 0.18, 'width': 0.15, 'height': 0.33, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_E', 'reset': False, 'dialSteps': 12, 'dialKeys': 'V/C'},
+            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.6, 'y': 0.18, 'width': 0.15, 'height': 0.33, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_E', 'reset': False, 'dialSteps': 2, 'dialKeys': 'V/C', 'springSlider': True},
             {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.628, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_W', 'reset': False},
             {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_K', 'reset': False},
             {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.376, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
@@ -3788,6 +3788,7 @@ class FastrollerGUI(tk.Tk):
         for label, key in [
             ("Button", "button:both:0"),
             ("Rotary dial", "dial:both:0"),
+            ("Spring slider", "spring:both:0"),
             ("Toggle", "toggle:both:0"),
             ("Pedal 0-100%", "slider:y:1"),
             ("Joystick", "slider:both:0"),
@@ -5661,7 +5662,7 @@ class FastrollerGUI(tk.Tk):
                     "reset": bool(it.get("reset", False)),
                     "alwaysShow": bool(it.get("alwaysShow", False)),
                     "xbox": str(it.get("xbox", "")),
-                    **{k: it[k] for k in ("dialSteps", "dialKeys") if k in it},
+                    **{k: it[k] for k in ("dialSteps", "dialKeys", "springSlider") if k in it},
                 }
                 for it in self.lm_items
             ],
@@ -5703,7 +5704,7 @@ class FastrollerGUI(tk.Tk):
                 "reset": bool(o.get("reset", False)),
                 "alwaysShow": bool(o.get("alwaysShow", False)),
                 "xbox": str(o.get("xbox", "")),
-                **{k: o[k] for k in ("dialSteps", "dialKeys") if k in o},
+                **{k: o[k] for k in ("dialSteps", "dialKeys", "springSlider") if k in o},
             })
         self._lm_current_file = path
         self._draw_layout_canvas()
@@ -5980,10 +5981,11 @@ class FastrollerGUI(tk.Tk):
         pedal = is_p == "1"
         if pedal:
             it = {"type": t_type, "orientation": t_ori, "text": "PEDAL", "x": 0.74, "y": 0.16, "width": 0.21, "height": 0.70, "pedal": True, "autoReset": True, "autoResetPos": -1.0, "axis": "rt", "reset": False, "xbox": ""}
-        elif t_type == "dial":
+        elif t_type in ("dial","spring"):
             it = dict(type="button", text="DIAL", orientation="both", x=.42, y=.33,
                       width=.16, height=.34, pedal=False, axis="", reset=False,
-                      xbox="KEY_E", dialSteps=12, dialKeys="V/C")
+                      xbox="KEY_E", dialSteps=2 if t_type=="spring" else 12,
+                      dialKeys="V/C", springSlider=t_type=="spring")
         elif t_type == "slider" and t_ori == "both":
             it = {"type": t_type, "orientation": t_ori, "text": "", "x": 0.54, "y": 0.74, "width": 0.16, "height": 0.21, "pedal": False, "autoReset": True, "autoResetPos": 0.0, "axis": "", "reset": False, "xbox": ""}
         elif t_type == "hud_rpm":
@@ -6057,6 +6059,10 @@ class FastrollerGUI(tk.Tk):
                     gy = y0 + gj * (y1 - y0) / 6.0
                     c.create_line(x0 + 4, gy, x1 - 4, gy, fill="#163242")
                 c.create_text(cx, cy, text="TOUCHPAD", fill="#94a3b8", font=("Segoe UI", 8, "bold"))
+            elif it.get("springSlider"):
+                c.create_rectangle(x0,y0,x1,y1,fill="#182436",outline="")
+                for text, pos in (("+",.22),("━",.5),("−",.78)):
+                    c.create_text(cx,y0+(y1-y0)*pos,text=text,fill="#edf5ff",font=("Segoe UI",11,"bold"))
             elif it.get("dialSteps"):
                 radius = min(x1-x0,y1-y0)*.45
                 c.create_oval(cx-radius,cy-radius,cx+radius,cy+radius,fill="#ffd538",outline="#111827",width=3)
@@ -6276,7 +6282,9 @@ class FastrollerGUI(tk.Tk):
         if it.get("dialSteps"):
             positions = tk.StringVar(value=str(it["dialSteps"]))
             keys = tk.StringVar(value=it.get("dialKeys","V/C"))
-            for title, var in (("Positions",positions),("CW/CCW or A,B,C…",keys)):
+            entries = (("Up / Down keys",keys),) if it.get("springSlider") else (
+                ("Positions",positions),("CW/CCW or A,B,C…",keys))
+            for title, var in entries:
                 tk.Label(dlg,text=title,bg=PANEL,fg=FG).grid(row=r,column=0,sticky="w",padx=12)
                 tk.Entry(dlg,textvariable=var,bg=BG,fg=FG,insertbackground=FG).grid(row=r,column=1,sticky="ew",pady=4)
                 r += 1
@@ -6288,7 +6296,7 @@ class FastrollerGUI(tk.Tk):
                 raw = keys.get().upper().replace(" ","")
                 slash = "/" in raw
                 tokens = raw.split("/" if slash else ",")
-                if not 2 <= n <= 2147483647 or len(tokens)!=(2 if slash else n) or any("KEY_"+k not in fp.KEY_NAMES for k in tokens):
+                if (it.get("springSlider") and not slash) or not 2 <= n <= 2147483647 or len(tokens)!=(2 if slash else n) or any("KEY_"+k not in fp.KEY_NAMES for k in tokens):
                     messagebox.showerror("Dial","Use at least 2 positions and two direction keys (V/C) or one key per position (A,B,C).",parent=dlg)
                     return
                 it.update(dialSteps=n,dialKeys=raw)

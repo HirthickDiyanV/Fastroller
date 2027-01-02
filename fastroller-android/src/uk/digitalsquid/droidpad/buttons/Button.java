@@ -24,6 +24,8 @@ public class Button extends Item {
 	private static final long serialVersionUID = -7921469580817352801L;
 	
 	public final String text;
+    private boolean spring;
+    public Button setSpring(boolean value){ spring=value; return this; }
     private int dialSteps=-1;
     private String dialKeys="V/C";
     public Button setDial(int count,String keys){
@@ -74,7 +76,7 @@ public class Button extends Item {
 	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
 		if (dialSteps>=2 || (dialSteps<0 && "ERS".equalsIgnoreCase(text) && xboxTarget.startsWith("KEY_"))) {
             if (dial==null) {
-                ErsDial created=new ErsDial();
+                ErsDial created=new ErsDial().setSpring(spring);
                 created.configure(text,dialSteps<0?12:dialSteps,dialKeys);
                 dial=created;
             }

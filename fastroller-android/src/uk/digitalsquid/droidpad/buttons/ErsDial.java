@@ -14,6 +14,9 @@ public final class ErsDial {
     private String label="ERS";
     private int[] options;
     private boolean directional;
+    private boolean spring;
+    private float startY, offset, travel;
+    public ErsDial setSpring(boolean value){ spring=value; return this; }
 
     public static int[] keys(int count,String mapping) {
         if(count<2 || mapping==null)return null;
@@ -57,12 +60,22 @@ public final class ErsDial {
         return t/130<count && t%130<80 ? queue[(int)(t/130)] : 16;
     }
     public void begin(float px,float py){
+        startY=py;
+        offset=0;
         turning=Math.hypot(px-x,py-y)>radius*.26;
         moved=false;
         previous=Math.atan2(py-y,px-x);
         delta=0;
     }
     public void move(float px,float py){
+        if(spring){
+            offset=Math.max(-travel,Math.min(travel,py-startY));
+            if(!moved && Math.abs(offset)>=travel*.65f && travel>0){
+                moved=true;
+                if(options!=null)pulse(options[offset<0?0:1]);
+            }
+            return;
+        }
         if(Math.hypot(px-x,py-y)<radius*.26){turning=false;return;}
         double angle=Math.atan2(py-y,px-x);
         if(turning) delta+=Math.IEEEremainder(angle-previous,Math.PI*2);
@@ -77,10 +90,24 @@ public final class ErsDial {
             delta-=step*sign;
         }
     }
-    public void finish(int tap){ if(!moved && tap>0 && tap!=16) pulse(tap); }
+    public void finish(int tap){ offset=0; if(!spring && !moved && tap>0 && tap!=16) pulse(tap); }
 
     public void draw(Canvas c,RectF area){
         x=area.centerX();y=area.centerY();radius=Math.min(area.width(),area.height())/2;
+        if(spring){
+            travel=area.height()*.29f;
+            paint.setColor(0xff182436);
+            c.drawRect(area,paint);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(Math.min(area.width()*.42f,area.height()*.20f));
+            paint.setColor(0xffedf5ff);
+            c.drawText("+",x,y-travel+paint.getTextSize()*.32f,paint);
+            c.drawText("−",x,y+travel+paint.getTextSize()*.32f,paint);
+            paint.setColor(0xff78e4c4);
+            c.drawRect(x-area.width()*.30f,y+offset-area.height()*.075f,
+                       x+area.width()*.30f,y+offset+area.height()*.075f,paint);
+            return;
+        }
         c.save();c.translate(x,y);c.scale(radius/50,radius/50);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xff101319);c.drawCircle(0,0,50,paint);

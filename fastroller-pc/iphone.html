@@ -58,7 +58,7 @@ nav{overflow-x:auto;justify-content:flex-start}nav button{flex:1 0 auto}
 <div id="ds4" hidden><div class="surface" id="psTouch" style="height:120px;margin:10px 0">DS4 touchpad · two fingers</div>
  <button id="psClick" style="touch-action:none;width:100%">Touchpad click</button></div>
 <article id="editor" hidden><h2>Layout editor</h2><p>Drag controls to move them. Tap one to resize or remove it.</p>
-<div class="row"><select id="binding"></select><button id="add">Add</button><button id="newDial">Add dial</button><button id="editDial">Edit dial</button><button id="remove">Remove</button></div>
+<div class="row"><select id="binding"></select><button id="add">Add</button><button id="spring">Add spring slider</button><button id="newDial">Add dial</button><button id="editDial">Edit dial</button><button id="remove">Remove</button></div>
 <div class="row"><button id="smaller">Smaller</button><button id="larger">Larger</button><button id="save">Save</button></div></article>
 <div class="row"><select id="layouts"></select><button id="library">PC layouts</button><button id="feed">Community</button></div>
 <small>Turn sideways for more room. Tilt steering uses the accelerometer. Use the left stick for touch steering.</small>
@@ -196,7 +196,7 @@ const standard=[item(4,2,2,16,11),item(17,20,2,18,11),item(6,40,2,9,11),item(7,5
  item(15,3,18,38,38),item(16,56,60,36,36),item(0,71,44,13),item(1,84,31,13),item(2,58,31,13),item(3,71,18,13),
  item(11,19,59,13),item(12,19,85,13),item(13,6,72,13),item(14,32,72,13)];
 const race=[item(19,5,10,90,36),item(17,5,52,23,44),item(18,72,52,23,44),item(0,35,64,13,20),item(1,52,64,13,20)];
-const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 18, "w": 34, "h": 64, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 37, "x": 25.0, "y": 1, "w": 12, "h": 16, "label": "Shift -"}, {"id": 24, "x": 37.6, "y": 1, "w": 12, "h": 16, "label": "DRS"}, {"id": 38, "x": 50.2, "y": 1, "w": 12, "h": 16, "label": "Radio"}, {"id": 25, "x": 60, "y": 18, "w": 15, "h": 33, "label": "ERS", "dialSteps": 12, "dialKeys": "V/C"}, {"id": 43, "x": 62.8, "y": 1, "w": 12, "h": 16, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 83, "w": 12, "h": 16, "label": "BB -"}, {"id": 30, "x": 37.6, "y": 83, "w": 12, "h": 16, "label": "BB +"}, {"id": 41, "x": 50.2, "y": 83, "w": 12, "h": 16, "label": "DIFF -"}, {"id": 29, "x": 62.8, "y": 83, "w": 12, "h": 16, "label": "DIFF +"}, {"id": 36, "x": 60, "y": 52, "w": 15, "h": 14, "label": "PIT"}, {"id": 33, "x": 60, "y": 67, "w": 15, "h": 15, "label": "MFD"}]]]);
+const layouts=new Map([['Classic',standard],['Racing',race],['Formula Wheel',[{"id": 20, "x": 25, "y": 18, "w": 34, "h": 64, "label": "Formula"}, {"id": 17, "x": 0, "y": 1.67, "w": 24, "h": 97.06, "topHoldPct": 4, "label": "BRAKE"}, {"id": 18, "x": 76, "y": 2, "w": 24, "h": 98, "topHoldPct": 11, "label": "GAS"}, {"id": 37, "x": 25.0, "y": 1, "w": 12, "h": 16, "label": "Shift -"}, {"id": 24, "x": 37.6, "y": 1, "w": 12, "h": 16, "label": "DRS"}, {"id": 38, "x": 50.2, "y": 1, "w": 12, "h": 16, "label": "Radio"}, {"id": 25, "x": 60, "y": 18, "w": 15, "h": 33, "label": "ERS", "dialSteps": 2, "dialKeys": "V/C", "springSlider": true}, {"id": 43, "x": 62.8, "y": 1, "w": 12, "h": 16, "label": "Shift +"}, {"id": 31, "x": 25.0, "y": 83, "w": 12, "h": 16, "label": "BB -"}, {"id": 30, "x": 37.6, "y": 83, "w": 12, "h": 16, "label": "BB +"}, {"id": 41, "x": 50.2, "y": 83, "w": 12, "h": 16, "label": "DIFF -"}, {"id": 29, "x": 62.8, "y": 83, "w": 12, "h": 16, "label": "DIFF +"}, {"id": 36, "x": 60, "y": 52, "w": 15, "h": 14, "label": "PIT"}, {"id": 33, "x": 60, "y": 67, "w": 15, "h": 15, "label": "MFD"}]]]);
 let saved=JSON.parse(localStorage.getItem('custom')||'{}');
 for(const [name,list] of Object.entries(saved))layouts.set(name,list);
 let board=[],selected=-1,axes=[0,0,0,0,0,0],bits=0;
@@ -321,7 +321,45 @@ function configureDial(add){
  draw();
 }
 el('newDial').onclick=()=>configureDial(true);
-el('editDial').onclick=()=>configureDial(false);
+el('editDial').onclick=()=>board[selected]?.springSlider?configureSpring(false):configureDial(false);
+el('spring').onclick=()=>configureSpring(true);
+function configureSpring(add){
+ const c=add?item(25,42,33,16,34):board[selected];
+ const keys=prompt('Up / down Windows keys',c.dialKeys||'V/C');
+ if(keys===null)return;
+ const tokens=keys.toUpperCase().split('/').map(key=>key.trim());
+ if(tokens.length!==2||tokens.some(k=>!keyTargets.includes('KEY_'+k)))return note('Enter two keys, such as V/C.');
+ Object.assign(c,{label:c.label||'Spring slider',springSlider:true,dialSteps:2,dialKeys:tokens.join('/')});
+ if(add)selected=board.push(c)-1;
+ draw();
+}
+function bindSpring(button,c){
+ const keys=(c.dialKeys||'V/C').split('/').map(k=>keyTargets.indexOf('KEY_'+k));
+ button.setAttribute('aria-label',c.label+' spring slider. Drag up or down.');
+ button.style.background='#182436';
+ button.style.display='grid';
+ button.style.placeItems='center';
+ button.style.gridTemplateRows='1fr 1fr 1fr';
+ const thumb=document.createElement('span');
+ thumb.textContent='━';
+ thumb.style.color='#78e4c4';
+ button.replaceChildren(document.createTextNode('+'),thumb,document.createTextNode('−'));
+ let start,fired;
+ function move(e){
+  const travel=button.getBoundingClientRect().height*.28;
+  const delta=e.clientY-start;
+  thumb.style.transform='translateY('+Math.max(-travel,Math.min(travel,delta))+'px)';
+  if(!fired&&travel>0&&Math.abs(delta)>=travel*.65){
+   fired=true;
+   const key=keys[delta<0?0:1];
+   if(key>=0)dialPulse(64+key);
+  }
+ }
+ pointer(button,e=>{start=e.clientY;fired=false},move,e=>{
+  if(e.type==='pointerup')move(e);
+  thumb.style.transform='';
+ });
+}
 function bindDial(b,id,c={}){
  const count=Number.isInteger(c.dialSteps)&&c.dialSteps>=2?c.dialSteps:12;
  const visible=Math.min(24,count),pitch=Math.PI*2/visible;
@@ -375,6 +413,7 @@ function draw(){
   const id=c.id,stick=id===15||id===16;
   b.textContent=el('model').value==='DS4'&&id<4?['✕','○','□','△'][id]:names[id];
   if(c.label)b.textContent=c.label;
+  if(!editing&&c.springSlider){bindSpring(b,c);return}
   if(!editing&&id>=21&&(c.dialSteps>=2||c.label==='ERS')){bindDial(b,id,c);return}
   if(id===20){
    const screen=document.createElement('canvas');
@@ -471,7 +510,7 @@ function loadLibrary(rows){
    if(keyTargets.includes(key))id=21+keyTargets.indexOf(key);
    if(id<0)continue;
    const w=clamp(100*c.width,6,100),h=clamp(100*c.height,6,100);
-   list.push({...item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h),label:c.text,dialSteps:c.dialSteps,dialKeys:c.dialKeys,topHoldPct:c.topHoldPct});
+   list.push({...item(id,clamp(100*c.x,0,100-w),clamp(100*c.y,0,100-h),w,h),label:c.text,dialSteps:c.dialSteps,dialKeys:c.dialKeys,springSlider:c.springSlider,topHoldPct:c.topHoldPct});
   }
   if(list.length){const name='Import · '+row.name;layouts.set(name,list);first=first||name}
  }

@@ -109,7 +109,7 @@ public class JsonDecoder implements LogTag {
 						.setLongPressHold(item.optBoolean("longPress", false))
 						.setRepeatMode(item.optBoolean("repeat", false))
 						.setXboxTarget(item.optString("xbox", ""))
-                        .setDial(item.optInt("dialSteps",-1),item.optString("dialKeys","V/C"));
+                        .setDial(item.optInt("dialSteps",-1),item.optString("dialKeys","V/C")).setSpring(item.optBoolean("springSlider",false));
 			} else if(type.equals("toggle")) {
 				String xbox = item.optString("xbox", "");
 				if (xbox.length() == 0 && text.equalsIgnoreCase("STEER")) {

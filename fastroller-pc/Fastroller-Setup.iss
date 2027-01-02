@@ -2,7 +2,7 @@
 ; Bundles: Fastroller.exe + modern ADB + ViGEmBusSetup_x64.msi + Fastroller.apk
 
 #define MyAppName "Fastroller"
-#define MyAppVersion "6.8.0"
+#define MyAppVersion "6.9.0"
 #define MyAppPublisher "Fastroller (based on DroidPad by William Shackleton)"
 #define MyAppExeName "Fastroller.exe"
 #define RootDir "c:\Users\hirth\Downloads\DroidPad"

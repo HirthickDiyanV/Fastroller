@@ -82,7 +82,7 @@ public class App extends Application {
 			f1.add(new Button(0.25f, 0.01f, 0.12f, 0.16f, true, "Shift -", 12).setXboxTarget("KEY_Q"));
 			f1.add(new Button(0.376f, 0.01f, 0.12f, 0.16f, true, "DRS", 12).setXboxTarget("KEY_D"));
 			f1.add(new Button(0.502f, 0.01f, 0.12f, 0.16f, true, "Radio", 12).setXboxTarget("KEY_R"));
-			f1.add(new Button(0.6f, 0.18f, 0.15f, 0.33f, true, "ERS", 12).setXboxTarget("KEY_E").setDial(12,"V/C"));
+			f1.add(new Button(0.6f, 0.18f, 0.15f, 0.33f, true, "ERS", 12).setXboxTarget("KEY_E").setDial(2,"V/C").setSpring(true));
 			f1.add(new Button(0.628f, 0.01f, 0.12f, 0.16f, true, "Shift +", 12).setXboxTarget("KEY_W"));
 			f1.add(new Button(0.25f, 0.83f, 0.12f, 0.16f, true, "BB -", 12).setXboxTarget("KEY_K"));
 			f1.add(new Button(0.376f, 0.83f, 0.12f, 0.16f, true, "BB +", 12).setXboxTarget("KEY_J"));

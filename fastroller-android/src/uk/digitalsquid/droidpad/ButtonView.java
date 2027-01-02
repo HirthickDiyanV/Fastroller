@@ -173,6 +173,7 @@ public class ButtonView extends View implements LogTag, UICallbacks
 		
 		int actionCode = event.getActionMasked();
 		int actionIndex = event.getActionIndex();
+        if(actionCode==MotionEvent.ACTION_CANCEL && dialId!=-1)dialButton.dial().finish(0);
         if (actionCode == MotionEvent.ACTION_DOWN || actionCode == MotionEvent.ACTION_CANCEL) dialId = -1;
         if (actionCode == MotionEvent.ACTION_DOWN) dashId = -1;
 

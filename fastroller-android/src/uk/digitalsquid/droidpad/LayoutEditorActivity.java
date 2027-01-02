@@ -121,6 +121,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		boolean repeat;
 		boolean alwaysShow;
 		String xbox;
+        boolean springSlider;
         int dialSteps;
         String dialKeys="V/C";
 		boolean testOn;
@@ -216,7 +217,15 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		drawerScroll.addView(drawerList);
 		drawerPanel.addView(drawerScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-		drawerList.addView(makeDrawerItem("+  Rotary dial", v -> {
+		        drawerList.addView(makeDrawerItem("+  Spring slider", v -> {
+            addWidget("button","both","Spring slider",.42f,.30f,.16f,.34f,false,"");
+            EditorItem slider=items.get(items.size()-1);
+            slider.springSlider=true;
+            slider.dialSteps=2;
+            slider.xbox="KEY_E";
+            showItemSettings(slider);
+        }));
+drawerList.addView(makeDrawerItem("+  Rotary dial", v -> {
             addWidget("button","both","DIAL",.42f,.30f,.16f,.34f,false,"");
             EditorItem dial = items.get(items.size()-1);
             dial.dialSteps=12;
@@ -424,7 +433,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
         items.add(withXbox(new EditorItem("button", "both", "DRS", 0.376f, 0.01f, 0.12f, 0.16f, false, false), "KEY_D"));
         items.add(withXbox(new EditorItem("button", "both", "Radio", 0.502f, 0.01f, 0.12f, 0.16f, false, false), "KEY_R"));
         items.add(withXbox(new EditorItem("button", "both", "ERS", 0.6f, 0.18f, 0.15f, 0.33f, false, false), "KEY_E"));
-        items.get(items.size()-1).dialSteps=12;
+        items.get(items.size()-1).dialSteps=2;
+        items.get(items.size()-1).springSlider=true;
         items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.628f, 0.01f, 0.12f, 0.16f, false, false), "KEY_W"));
         items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.83f, 0.12f, 0.16f, false, false), "KEY_K"));
         items.add(withXbox(new EditorItem("button", "both", "BB +", 0.376f, 0.83f, 0.12f, 0.16f, false, false), "KEY_J"));
@@ -751,9 +761,10 @@ public class LayoutEditorActivity extends Activity implements LogTag {
         EditText mapping=makeDarkInput(it.dialKeys);
         form.addView(makeSubText("Positions (minimum 2)"));
         form.addView(count);
-        form.addView(makeSubText("Clockwise / counterclockwise keys, e.g. V/C. Or one key per position, e.g. A,B,C for 3 positions."));
+        if(it.springSlider){count.setVisibility(View.GONE); form.getChildAt(0).setVisibility(View.GONE);}
+        form.addView(makeSubText(it.springSlider?"Up / down keys, e.g. V/C.":"Clockwise / counterclockwise keys, e.g. V/C. Or one key per position, e.g. A,B,C for 3 positions."));
         form.addView(mapping);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Rotary dial").setView(form)
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(it.springSlider?"Spring slider":"Rotary dial").setView(form)
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             int n;
@@ -761,7 +772,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
             catch(NumberFormatException e){ n=0; }
             String keys=mapping.getText().toString().trim().toUpperCase(Locale.US);
             if(n<2){ count.setError("Enter at least 2 positions");return; }
-            if(uk.digitalsquid.droidpad.buttons.ErsDial.keys(n,keys)==null){
+            if((it.springSlider && !keys.contains("/")) || uk.digitalsquid.droidpad.buttons.ErsDial.keys(n,keys)==null){
                 mapping.setError("Use two keys separated by / or "+n+" comma-separated keyboard keys");return;
             }
             it.dialSteps=n;
@@ -1043,7 +1054,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				}
 			});
 			if(it.dialSteps>0){
-                final Button settings=makePickerButton("Dial • "+it.dialSteps+" positions   "+it.dialKeys);
+                final Button settings=makePickerButton(it.springSlider?"Up / down  "+it.dialKeys:"Dial • "+it.dialSteps+" positions   "+it.dialKeys);
                 settings.setOnClickListener(v -> editDial(it,settings));
                 mapCard.addView(makeSubText("Button above controls tap. Rotate to change position."));
                 mapCard.addView(settings);
@@ -1361,6 +1372,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			o.put("repeat", it.repeat);
 			o.put("alwaysShow", it.alwaysShow);
 			o.put("xbox", it.xbox != null ? it.xbox : "");
+            if(it.springSlider)o.put("springSlider",true);
             if(it.dialSteps>0){o.put("dialSteps",it.dialSteps);o.put("dialKeys",it.dialKeys);}
 			arr.put(o);
 		}
@@ -1487,6 +1499,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				ei.repeat = o.optBoolean("repeat", false);
 				ei.alwaysShow = o.optBoolean("alwaysShow", false);
 				ei.xbox = o.optString("xbox", "");
+                ei.springSlider=o.optBoolean("springSlider",false);
                 ei.dialSteps=o.optInt("dialSteps","ERS".equalsIgnoreCase(ei.text)&&ei.xbox.startsWith("KEY_")?12:0);
                 ei.dialKeys=o.optString("dialKeys","V/C");
 				if (ei.type.equals("toggle") && ei.xbox.length() == 0 && ei.text.equalsIgnoreCase("STEER")) {
@@ -1620,7 +1633,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					pText.setColor(oldCol);
 				}
 			} else if ("button".equals(it.type) && it.dialSteps>0) {
-                ersPreview.preview(it.text,it.dialSteps);
+                ersPreview.setSpring(it.springSlider).preview(it.text,it.dialSteps);
                 ersPreview.draw(c,r);
             } else if (it.type.startsWith("hud_")) {
                 // Live realistic preview in the editor so user can see exact F1 25 HUD proportions!

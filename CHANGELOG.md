@@ -59,6 +59,11 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2q. Release v6.9.0 (2027-01-02) — Spring-return sliders
+
+- Added a spring-return slider with independent up and down Windows key bindings. A drag fires once, and the slider returns to center on release.
+- The Formula Wheel preset uses the slider for ERS + and −, with the existing V and C bindings. Rotary dials remain available in the editor and in saved layouts.
+
 ## 2p. Release v6.8.0 (2027-01-02) — PC Speaker over controller connections
 
 - Android PC Speaker uses the selected controller player’s USB (ADB), Wi-Fi or USB tethering connection. Open PC Speaker on both devices and select Start controller audio on Windows.
