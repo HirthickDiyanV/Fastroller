@@ -10,7 +10,35 @@ public final class ErsDial {
     private float x,y,radius;
     private double previous,delta;
     private boolean turning, moved;
-    private int mark;
+    private int mark,steps=12;
+    private String label="ERS";
+    private int[] options;
+    private boolean directional;
+
+    public static int[] keys(int count,String mapping) {
+        if(count<2 || mapping==null)return null;
+        boolean pair=mapping.contains("/");
+        String[] parts=mapping.toUpperCase(java.util.Locale.US).split(pair?"/":",",-1);
+        if(parts.length!=(pair?2:count))return null;
+        int[] codes=new int[parts.length];
+        for(int i=0;i<parts.length;i++){
+            String token=parts[i].trim();
+            if(!token.matches("[A-Z0-9]+"))return null;
+            codes[i]=Button.xboxTargetToCode("KEY_"+token);
+            if(codes[i]<64)return null;
+        }
+        return codes;
+    }
+    public void configure(String title,int count,String mapping){
+        preview(title,count);
+        options=keys(steps,mapping);
+        directional=mapping!=null && mapping.contains("/");
+    }
+    public void preview(String title,int count){
+        steps=Math.max(2,count);
+        label=title;
+        mark%=steps;
+    }
     private final int[] queue = new int[12];
     private int count;
     private long start;
@@ -40,16 +68,16 @@ public final class ErsDial {
         if(turning) delta+=Math.IEEEremainder(angle-previous,Math.PI*2);
         turning=true;
         previous=angle;
-        double step=Math.PI/6;
+        double step=2*Math.PI/Math.min(24,steps);
         while(Math.abs(delta)>=step){
             int sign=delta>0?1:-1;
             moved=true;
-            mark=(mark+sign+12)%12;
-            pulse(Button.xboxTargetToCode(sign>0?"KEY_V":"KEY_C"));
+            mark=sign>0 ? (mark==steps-1?0:mark+1) : (mark==0?steps-1:mark-1);
+            if(options!=null)pulse(options[directional?(sign>0?0:1):mark]);
             delta-=step*sign;
         }
     }
-    public void finish(int tap){ if(!moved) pulse(tap); }
+    public void finish(int tap){ if(!moved && tap>0 && tap!=16) pulse(tap); }
 
     public void draw(Canvas c,RectF area){
         x=area.centerX();y=area.centerY();radius=Math.min(area.width(),area.height())/2;
@@ -58,24 +86,33 @@ public final class ErsDial {
         paint.setColor(0xff101319);c.drawCircle(0,0,50,paint);
         paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.DEFAULT_BOLD);
         paint.setTextSize(10);
-        for(int i=0;i<12;i++){
-            c.save();c.rotate(30*i);
-            paint.setColor(i<3?0xfff7cb33:i<6?0xff80d8ff:i<9?0xff87e6ad:0xffff9768);
-            c.drawArc(ring,-104,28,true,paint);
+        int visible=Math.min(steps,24);
+        float pitch=360f/visible;
+        for(int i=0;i<visible;i++){
+            c.save();c.rotate(pitch*i);
+            paint.setColor(i*4<visible?0xfff7cb33:i*4<visible*2?0xff80d8ff:i*4<visible*3?0xff87e6ad:0xffff9768);
+            c.drawArc(ring,-89-pitch/2,pitch-2,true,paint);
             c.restore();
         }
         paint.setColor(0xff17202a);
-        for(int i=0;i<12;i++){
-            double a=i*Math.PI/6;
+        paint.setTextSize(visible>14?7:10);
+        for(int i=0;i<visible && steps<=24;i++){
+            double a=i*2*Math.PI/visible;
             c.drawText(String.valueOf(i+1),39*(float)Math.sin(a),3-39*(float)Math.cos(a),paint);
         }
         c.drawCircle(0,0,31,paint);
-        c.save();c.rotate(mark*30);
+        c.save();c.rotate((mark%visible)*pitch);
         paint.setColor(0xffb57909);c.drawCircle(0,2,26,paint);
         paint.setColor(0xffffd538);c.drawCircle(0,-1,25,paint);
         c.drawRect(-4,-31,4,-20,paint);
         paint.setColor(0xff1b2331);c.drawRect(-2,-29,2,-16,paint);
         c.restore();paint.setColor(0xff111827);paint.setTextSize(15);
-        c.drawText("ERS",0,5,paint);c.restore();
+        float width=paint.measureText(label);
+        if(width>40)paint.setTextSize(15*40/width);
+        c.drawText(label,0,-1,paint);
+        String number=String.valueOf(mark+1);
+        paint.setTextSize(11);
+        if(paint.measureText(number)>36)paint.setTextSize(11*36/paint.measureText(number));
+        c.drawText(number,0,12,paint);c.restore();
     }
 }

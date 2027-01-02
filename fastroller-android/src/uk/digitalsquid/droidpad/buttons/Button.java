@@ -24,6 +24,13 @@ public class Button extends Item {
 	private static final long serialVersionUID = -7921469580817352801L;
 	
 	public final String text;
+    private int dialSteps=-1;
+    private String dialKeys="V/C";
+    public Button setDial(int count,String keys){
+        dialSteps=count;
+        dialKeys=keys;
+        return this;
+    }
     private transient volatile ErsDial dial;
     private transient int sampledDialCode;
     public ErsDial dial() { return dial; }
@@ -65,8 +72,12 @@ public class Button extends Item {
 
 	@Override
 	public void drawInArea(Canvas c, RectF area, PointF centre, boolean landscape) {
-		if ("ERS".equalsIgnoreCase(text) && xboxTarget.startsWith("KEY_")) {
-            if (dial==null) dial=new ErsDial();
+		if (dialSteps>=2 || (dialSteps<0 && "ERS".equalsIgnoreCase(text) && xboxTarget.startsWith("KEY_"))) {
+            if (dial==null) {
+                ErsDial created=new ErsDial();
+                created.configure(text,dialSteps<0?12:dialSteps,dialKeys);
+                dial=created;
+            }
             dial.draw(c,area);
             return;
         }
@@ -258,7 +269,7 @@ public class Button extends Item {
 
 	@Override
 	int getData3() {
-		return xboxTargetToExtraData3(xboxTarget);
+		return dial==null ? xboxTargetToExtraData3(xboxTarget) : 0;
 	}
 
 	public boolean isResetButton() {

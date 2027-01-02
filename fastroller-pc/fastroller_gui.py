@@ -471,21 +471,20 @@ def make_builtin_phone_layouts() -> List[Dict]:
     ]
     return [
         {"name": "Formula Wheel", "volumeUp": "KEY_W", "volumeDown": "KEY_Q", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": [
-            {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.19, 'width': 0.5, 'height': 0.47, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
+            {'type': 'hud_f1', 'text': 'Formula', 'orientation': 'both', 'x': 0.25, 'y': 0.18, 'width': 0.34, 'height': 0.64, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'BRAKE', 'topHoldPct': 4, 'orientation': 'y', 'x': 0.0, 'y': 0.0167, 'width': 0.24, 'height': 0.9706, 'pedal': True, 'axis': 'lt', 'axisX': '', 'axisY': 'lt', 'xbox': '', 'reset': False},
             {'type': 'slider', 'text': 'GAS', 'topHoldPct': 11, 'orientation': 'y', 'x': 0.76, 'y': 0.02, 'width': 0.24, 'height': 0.98, 'pedal': True, 'axis': 'rt', 'axisX': '', 'axisY': 'rt', 'xbox': '', 'reset': False},
-            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_Q', 'reset': False},
-            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.35, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_D', 'reset': False},
-            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.45, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_R', 'reset': False},
-            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.55, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_E', 'reset': False},
-            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.65, 'y': 0.01, 'width': 0.095, 'height': 0.17, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_W', 'reset': False},
-            {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.25, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_K', 'reset': False},
-            {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.375, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
-            {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.5, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_U', 'reset': False},
-            {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.625, 'y': 0.67, 'width': 0.12, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_I', 'reset': False},
-            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_P', 'reset': False},
-            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.42, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_M', 'reset': False},
-            {'type': 'button', 'text': 'BOX', 'orientation': 'both', 'x': 0.59, 'y': 0.83, 'width': 0.16, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_B', 'reset': False}]},
+            {'type': 'button', 'text': 'Shift -', 'orientation': 'both', 'x': 0.25, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_Q', 'reset': False},
+            {'type': 'button', 'text': 'DRS', 'orientation': 'both', 'x': 0.376, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_D', 'reset': False},
+            {'type': 'button', 'text': 'Radio', 'orientation': 'both', 'x': 0.502, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_R', 'reset': False},
+            {'type': 'button', 'text': 'ERS', 'orientation': 'both', 'x': 0.6, 'y': 0.18, 'width': 0.15, 'height': 0.33, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_E', 'reset': False, 'dialSteps': 12, 'dialKeys': 'V/C'},
+            {'type': 'button', 'text': 'Shift +', 'orientation': 'both', 'x': 0.628, 'y': 0.01, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_W', 'reset': False},
+            {'type': 'button', 'text': 'BB -', 'orientation': 'both', 'x': 0.25, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_K', 'reset': False},
+            {'type': 'button', 'text': 'BB +', 'orientation': 'both', 'x': 0.376, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_J', 'reset': False},
+            {'type': 'button', 'text': 'DIFF -', 'orientation': 'both', 'x': 0.502, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_U', 'reset': False},
+            {'type': 'button', 'text': 'DIFF +', 'orientation': 'both', 'x': 0.628, 'y': 0.83, 'width': 0.12, 'height': 0.16, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_I', 'reset': False},
+            {'type': 'button', 'text': 'PIT', 'orientation': 'both', 'x': 0.6, 'y': 0.52, 'width': 0.15, 'height': 0.14, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_P', 'reset': False},
+            {'type': 'button', 'text': 'MFD', 'orientation': 'both', 'x': 0.6, 'y': 0.67, 'width': 0.15, 'height': 0.15, 'pedal': False, 'axis': '', 'axisX': '', 'axisY': '', 'xbox': 'KEY_M', 'reset': False}]},
         {"name": "Racing Wheel (Pedals + Gyro)", "folder": "", "mode": "joystick", "steering": "gyro", "horizontal": True, "items": make_default_racing_items()},
         {"name": "Fighting Pad (Street Fighter)", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_fighting_items()},
         {"name": "Xbox Controller", "folder": "", "mode": "joystick", "steering": "accel", "horizontal": True, "items": make_default_xbox_items()},
@@ -3845,6 +3844,7 @@ class FastrollerGUI(tk.Tk):
         self._lm_tool_btns = {}
         for label, key in [
             ("Button", "button:both:0"),
+            ("Rotary dial", "dial:both:0"),
             ("Toggle", "toggle:both:0"),
             ("Pedal 0-100%", "slider:y:1"),
             ("Joystick", "slider:both:0"),
@@ -4296,7 +4296,7 @@ class FastrollerGUI(tk.Tk):
         keyboard = tk.BooleanVar(value=style["keyboard"])
         tk.Checkbutton(win,text="Allow connected controllers to send keyboard keys to the focused window",
                        variable=keyboard,bg=PANEL,fg=FG,selectcolor=BG).grid(row=7,columnspan=2)
-        tk.Label(win,text="Shift −/+  Q/W    DRS D    Radio R    ERS E    PIT P    BOX B    MFD M\nBB +/−  J/K    DIFF +/−  I/U    MFD  Arrows and F1–F5\nERS dial   C / V     Volume down / up   Q / W",
+        tk.Label(win,text="Shift −/+  Q/W    DRS D    Radio R    ERS E    PIT P    MFD M\nBB +/−  J/K    DIFF +/−  I/U    MFD  Arrows and F1–F5\nERS dial   C / V     Volume down / up   Q / W",
                  bg=PANEL,fg=FG).grid(row=8,columnspan=2)
         def apply():
             try:
@@ -5714,6 +5714,7 @@ class FastrollerGUI(tk.Tk):
                     "reset": bool(it.get("reset", False)),
                     "alwaysShow": bool(it.get("alwaysShow", False)),
                     "xbox": str(it.get("xbox", "")),
+                    **{k: it[k] for k in ("dialSteps", "dialKeys") if k in it},
                 }
                 for it in self.lm_items
             ],
@@ -5755,6 +5756,7 @@ class FastrollerGUI(tk.Tk):
                 "reset": bool(o.get("reset", False)),
                 "alwaysShow": bool(o.get("alwaysShow", False)),
                 "xbox": str(o.get("xbox", "")),
+                **{k: o[k] for k in ("dialSteps", "dialKeys") if k in o},
             })
         self._lm_current_file = path
         self._draw_layout_canvas()
@@ -6031,6 +6033,10 @@ class FastrollerGUI(tk.Tk):
         pedal = is_p == "1"
         if pedal:
             it = {"type": t_type, "orientation": t_ori, "text": "PEDAL", "x": 0.74, "y": 0.16, "width": 0.21, "height": 0.70, "pedal": True, "autoReset": True, "autoResetPos": -1.0, "axis": "rt", "reset": False, "xbox": ""}
+        elif t_type == "dial":
+            it = dict(type="button", text="DIAL", orientation="both", x=.42, y=.33,
+                      width=.16, height=.34, pedal=False, axis="", reset=False,
+                      xbox="KEY_E", dialSteps=12, dialKeys="V/C")
         elif t_type == "slider" and t_ori == "both":
             it = {"type": t_type, "orientation": t_ori, "text": "", "x": 0.54, "y": 0.74, "width": 0.16, "height": 0.21, "pedal": False, "autoReset": True, "autoResetPos": 0.0, "axis": "", "reset": False, "xbox": ""}
         elif t_type == "hud_rpm":
@@ -6104,6 +6110,15 @@ class FastrollerGUI(tk.Tk):
                     gy = y0 + gj * (y1 - y0) / 6.0
                     c.create_line(x0 + 4, gy, x1 - 4, gy, fill="#163242")
                 c.create_text(cx, cy, text="TOUCHPAD", fill="#94a3b8", font=("Segoe UI", 8, "bold"))
+            elif it.get("dialSteps"):
+                radius = min(x1-x0,y1-y0)*.45
+                c.create_oval(cx-radius,cy-radius,cx+radius,cy+radius,fill="#ffd538",outline="#111827",width=3)
+                ticks = min(24,it["dialSteps"])
+                for i in range(ticks):
+                    angle = math.tau*i/ticks
+                    dx,dy = radius*math.sin(angle), -radius*math.cos(angle)
+                    c.create_line(cx+dx,cy+dy,cx+.8*dx,cy+.8*dy,fill="#111827",width=2)
+                c.create_text(cx,cy,text=f"{it['text']}\n{it['dialSteps']}",justify="center",fill="#111827")
             else:
                 c.create_rectangle(x0 + 2, y0 + 2, x1 - 2, y1 - 2, fill="#141418", outline="#3f3f46", width=2)
                 lbl = f"{it['text']}*" if (t == "button" and it.get("reset")) else it["text"]
@@ -6311,7 +6326,25 @@ class FastrollerGUI(tk.Tk):
             tk.Checkbutton(dlg, text="Reset / Re-center gyro button", variable=v_rst, bg=PANEL, fg=FG, selectcolor=BG, activebackground=PANEL, activeforeground=FG).grid(row=r, column=0, columnspan=2, padx=12, pady=4, sticky="w")
             r += 1
 
+        if it.get("dialSteps"):
+            positions = tk.StringVar(value=str(it["dialSteps"]))
+            keys = tk.StringVar(value=it.get("dialKeys","V/C"))
+            for title, var in (("Positions",positions),("CW/CCW or A,B,C…",keys)):
+                tk.Label(dlg,text=title,bg=PANEL,fg=FG).grid(row=r,column=0,sticky="w",padx=12)
+                tk.Entry(dlg,textvariable=var,bg=BG,fg=FG,insertbackground=FG).grid(row=r,column=1,sticky="ew",pady=4)
+                r += 1
+
         def apply() -> None:
+            if it.get("dialSteps"):
+                value = positions.get().strip()
+                n = int(value) if value.isdecimal() and len(value)<=10 else 0
+                raw = keys.get().upper().replace(" ","")
+                slash = "/" in raw
+                tokens = raw.split("/" if slash else ",")
+                if not 2 <= n <= 2147483647 or len(tokens)!=(2 if slash else n) or any("KEY_"+k not in fp.KEY_NAMES for k in tokens):
+                    messagebox.showerror("Dial","Use at least 2 positions and two direction keys (V/C) or one key per position (A,B,C).",parent=dlg)
+                    return
+                it.update(dialSteps=n,dialKeys=raw)
             it["text"] = v_txt.get().strip()
             it["width"] = max(0.05, min(1.00, v_w.get() / 100.0))
             min_h = 0.02 if it["type"].startswith("hud_") else 0.06

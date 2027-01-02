@@ -13,6 +13,19 @@ def clock(ms):
     return f'{ms//60000}:{ms%60000/1000:06.3f}' if ms else NA
 
 
+def shift_lights(bits, percentage, rpm, maximum):
+    """Prefer the game’s explicit light pattern, then rev percentage."""
+    if bits & 0x7fff:
+        return bits & 0x7fff
+    if 0 < percentage <= 100:
+        count = (percentage*15+99)//100
+    else:
+        # Approximate the upper rev range only when both game fields are empty.
+        limit = maximum if maximum and maximum >= 4000 else 15000
+        count = round((rpm/limit-.55)*40)
+    return (1 << max(0,min(15,count))) - 1
+
+
 def heat(n):
     return 'blue' if n < 80 else 'green' if n <= 105 else 'orange' if n <= 115 else 'red'
 
@@ -51,6 +64,8 @@ class Dashboard:
         struct.pack_into('<H',tel,0,294)
         struct.pack_into('<bHBBH4H4B4BH4f',tel,15,7,11400,1,89,8191,544,541,675,678,
                          94,95,91,92,99,98,94,96,108,21.3,21.2,23.4,23.6)
+        count = int(now*9)%16
+        struct.pack_into('<HBBH',tel,16,8000+count*390,1,0,(1<<count)-1)
         status = demo.records[7][1]
         status[3],status[26],status[27] = 55,17,6
         for i,n in [(5,48.1),(13,.8),(37,3040000)]:
@@ -181,5 +196,5 @@ class Dashboard:
             for rows in pages:
                 for j,(label,value,*tint) in enumerate(rows):
                     rows[j] = (label,re.sub(r'(-?\d+)°',lambda m:str(round(int(m[1])*1.8+32))+'°F',value),*tint)
-        return dict(style=style, pages=pages, leds=tel(20,'H'), rpm=tel(16,'H'),
+        return dict(style=style, pages=pages, leds=shift_lights(tel(20,'H'),tel(19),tel(16,'H'),status(17,'H')), rpm=tel(16,'H'),
                     ers=ers, alert='' if not style['warnings'] else 'PIT LIMITER' if status(4) else 'HOT TYRES' if max(tel(34+i) for i in ORDER)>115 else '')

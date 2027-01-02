@@ -121,6 +121,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		boolean repeat;
 		boolean alwaysShow;
 		String xbox;
+        int dialSteps;
+        String dialKeys="V/C";
 		boolean testOn;
 		float testVal;
 		float testValX;
@@ -214,7 +216,14 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		drawerScroll.addView(drawerList);
 		drawerPanel.addView(drawerScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-		drawerList.addView(makeDrawerItem("+  Add button", new View.OnClickListener() {
+		drawerList.addView(makeDrawerItem("+  Rotary dial", v -> {
+            addWidget("button","both","DIAL",.42f,.30f,.16f,.34f,false,"");
+            EditorItem dial = items.get(items.size()-1);
+            dial.dialSteps=12;
+            dial.xbox="KEY_E";
+            showItemSettings(dial);
+        }));
+        drawerList.addView(makeDrawerItem("+  Add button", new View.OnClickListener() {
 			@Override public void onClick(View v) { addWidget("button", "both", "BTN", 0.44f, 0.42f, 0.12f, 0.16f, false, ""); }
 		}));
 		drawerList.addView(makeDrawerItem("o  Add joystick", new View.OnClickListener() {
@@ -406,23 +415,23 @@ public class LayoutEditorActivity extends Activity implements LogTag {
         volumeDownXbox = "KEY_Q";
         if (volKeysDrawerBtn!=null) volKeysDrawerBtn.setText(volKeysLabel());
         gyroSteering = false;
-        items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.19f, 0.5f, 0.47f, false, false));
+        items.add(new EditorItem("hud_f1", "both", "Formula", 0.25f, 0.18f, 0.34f, 0.64f, false, false));
         EditorItem lt = new EditorItem("slider", "y", "BRAKE", 0.0f, 0.0167f, 0.24f, 0.9706f, true, false);
         lt.axis = "lt"; lt.topHoldPct = 4f; items.add(lt);
         EditorItem rt = new EditorItem("slider", "y", "GAS", 0.76f, 0.02f, 0.24f, 0.98f, true, false);
         rt.axis = "rt"; rt.topHoldPct = 11f; items.add(rt);
-        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.25f, 0.01f, 0.095f, 0.17f, false, false), "KEY_Q"));
-        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.35f, 0.01f, 0.095f, 0.17f, false, false), "KEY_D"));
-        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.45f, 0.01f, 0.095f, 0.17f, false, false), "KEY_R"));
-        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.55f, 0.01f, 0.095f, 0.17f, false, false), "KEY_E"));
-        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.65f, 0.01f, 0.095f, 0.17f, false, false), "KEY_W"));
-        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.67f, 0.12f, 0.15f, false, false), "KEY_K"));
-        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.375f, 0.67f, 0.12f, 0.15f, false, false), "KEY_J"));
-        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.5f, 0.67f, 0.12f, 0.15f, false, false), "KEY_U"));
-        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.625f, 0.67f, 0.12f, 0.15f, false, false), "KEY_I"));
-        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.25f, 0.83f, 0.16f, 0.16f, false, false), "KEY_P"));
-        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.42f, 0.83f, 0.16f, 0.16f, false, false), "KEY_M"));
-        items.add(withXbox(new EditorItem("button", "both", "BOX", 0.59f, 0.83f, 0.16f, 0.16f, false, false), "KEY_B"));
+        items.add(withXbox(new EditorItem("button", "both", "Shift -", 0.25f, 0.01f, 0.12f, 0.16f, false, false), "KEY_Q"));
+        items.add(withXbox(new EditorItem("button", "both", "DRS", 0.376f, 0.01f, 0.12f, 0.16f, false, false), "KEY_D"));
+        items.add(withXbox(new EditorItem("button", "both", "Radio", 0.502f, 0.01f, 0.12f, 0.16f, false, false), "KEY_R"));
+        items.add(withXbox(new EditorItem("button", "both", "ERS", 0.6f, 0.18f, 0.15f, 0.33f, false, false), "KEY_E"));
+        items.get(items.size()-1).dialSteps=12;
+        items.add(withXbox(new EditorItem("button", "both", "Shift +", 0.628f, 0.01f, 0.12f, 0.16f, false, false), "KEY_W"));
+        items.add(withXbox(new EditorItem("button", "both", "BB -", 0.25f, 0.83f, 0.12f, 0.16f, false, false), "KEY_K"));
+        items.add(withXbox(new EditorItem("button", "both", "BB +", 0.376f, 0.83f, 0.12f, 0.16f, false, false), "KEY_J"));
+        items.add(withXbox(new EditorItem("button", "both", "DIFF -", 0.502f, 0.83f, 0.12f, 0.16f, false, false), "KEY_U"));
+        items.add(withXbox(new EditorItem("button", "both", "DIFF +", 0.628f, 0.83f, 0.12f, 0.16f, false, false), "KEY_I"));
+        items.add(withXbox(new EditorItem("button", "both", "PIT", 0.6f, 0.52f, 0.15f, 0.14f, false, false), "KEY_P"));
+        items.add(withXbox(new EditorItem("button", "both", "MFD", 0.6f, 0.67f, 0.15f, 0.15f, false, false), "KEY_M"));
     }
 
     private void loadDefaultRacingTemplate() {
@@ -732,7 +741,38 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 		canvasView.invalidate();
 	}
 
-	private void closeSettingsPanel() {
+	private void editDial(final EditorItem it,final Button settings){
+        LinearLayout form=new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18),dp(8),dp(18),dp(8));
+        form.setBackgroundColor(AppTheme.card(isWhite));
+        EditText count=makeDarkInput(String.valueOf(it.dialSteps));
+        count.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        EditText mapping=makeDarkInput(it.dialKeys);
+        form.addView(makeSubText("Positions (minimum 2)"));
+        form.addView(count);
+        form.addView(makeSubText("Clockwise / counterclockwise keys, e.g. V/C. Or one key per position, e.g. A,B,C for 3 positions."));
+        form.addView(mapping);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Rotary dial").setView(form)
+            .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            int n;
+            try { n=Integer.parseInt(count.getText().toString()); }
+            catch(NumberFormatException e){ n=0; }
+            String keys=mapping.getText().toString().trim().toUpperCase(Locale.US);
+            if(n<2){ count.setError("Enter at least 2 positions");return; }
+            if(uk.digitalsquid.droidpad.buttons.ErsDial.keys(n,keys)==null){
+                mapping.setError("Use two keys separated by / or "+n+" comma-separated keyboard keys");return;
+            }
+            it.dialSteps=n;
+            it.dialKeys=keys;
+            settings.setText("Dial • "+n+" positions   "+keys);
+            canvasView.invalidate();
+            dialog.dismiss();
+        });
+    }
+
+    private void closeSettingsPanel() {
 		settingsHost.removeAllViews();
 		settingsHost.setVisibility(View.GONE);
         menuDotBtn.setVisibility(View.VISIBLE);
@@ -1002,7 +1042,12 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 						.show();
 				}
 			});
-			mapCard.addView(comboBtn);
+			if(it.dialSteps>0){
+                final Button settings=makePickerButton("Dial • "+it.dialSteps+" positions   "+it.dialKeys);
+                settings.setOnClickListener(v -> editDial(it,settings));
+                mapCard.addView(makeSubText("Button above controls tap. Rotate to change position."));
+                mapCard.addView(settings);
+            } else mapCard.addView(comboBtn);
 			body.addView(mapCard);
 		}
 
@@ -1316,6 +1361,7 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 			o.put("repeat", it.repeat);
 			o.put("alwaysShow", it.alwaysShow);
 			o.put("xbox", it.xbox != null ? it.xbox : "");
+            if(it.dialSteps>0){o.put("dialSteps",it.dialSteps);o.put("dialKeys",it.dialKeys);}
 			arr.put(o);
 		}
 		root.put("items", arr);
@@ -1441,6 +1487,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 				ei.repeat = o.optBoolean("repeat", false);
 				ei.alwaysShow = o.optBoolean("alwaysShow", false);
 				ei.xbox = o.optString("xbox", "");
+                ei.dialSteps=o.optInt("dialSteps","ERS".equalsIgnoreCase(ei.text)&&ei.xbox.startsWith("KEY_")?12:0);
+                ei.dialKeys=o.optString("dialKeys","V/C");
 				if (ei.type.equals("toggle") && ei.xbox.length() == 0 && ei.text.equalsIgnoreCase("STEER")) {
 					ei.xbox = "STEER";
 				}
@@ -1571,7 +1619,8 @@ public class LayoutEditorActivity extends Activity implements LogTag {
 					c.drawText(axTag + "/" + ayTag, cx, r.bottom - 8f, pText);
 					pText.setColor(oldCol);
 				}
-			} else if ("button".equals(it.type) && "ERS".equalsIgnoreCase(it.text) && it.xbox.startsWith("KEY_")) {
+			} else if ("button".equals(it.type) && it.dialSteps>0) {
+                ersPreview.preview(it.text,it.dialSteps);
                 ersPreview.draw(c,r);
             } else if (it.type.startsWith("hud_")) {
                 // Live realistic preview in the editor so user can see exact F1 25 HUD proportions!

@@ -1,6 +1,6 @@
 import struct
 import unittest
-from fastroller_f1 import Dashboard, SIZES
+from fastroller_f1 import Dashboard, SIZES, shift_lights
 
 
 def packet(kind, session=1, car=5):
@@ -46,6 +46,18 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(dash.read()['pages'][0][6][1],'--')
         dash.updated -= 3
         self.assertIsNone(dash.read())
+
+    def test_lights(self):
+        self.assertEqual(shift_lights(0x422,100,12000,14000),0x422)
+        self.assertEqual(shift_lights(0,100,0,0),32767)
+        self.assertEqual(shift_lights(0,50,0,0),255)
+        self.assertEqual(shift_lights(0,0,0,None),0)
+        self.assertGreater(shift_lights(0,0,11200,14000),0)
+        dash=Dashboard()
+        data=packet(6)
+        data[29+60*5+19]=80
+        dash.feed(data)
+        self.assertEqual(dash.read()['leds'],4095)
 
     def test_invalid(self):
         dash = Dashboard()

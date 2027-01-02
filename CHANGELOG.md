@@ -59,6 +59,13 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2m. Release v6.5.0 (2027-01-02) — Rotary dials and Formula Wheel rev lights
+
+- Added adjustable rotary dials to the Android, Windows and iPhone web layout editors. Choose two or more positions, map clockwise and counterclockwise keys (V/C), or assign one key per position (A,B,C). The tap action is separate.
+- Enlarged ERS on the built-in Formula Wheel, removed BOX and narrowed the dashboard while keeping both pedals at their existing widths. Saved custom layouts stay unchanged.
+- Added rev percentage and estimated RPM fallbacks when F1 supplies no lit shift LEDs. Test HUD now cycles the lights.
+- Dial position tracks local turns and can differ from the game. Above 24 positions the dial uses multiple turns.
+
 ## 2l. Release v6.4.0 (2027-01-02) — Formula controls and USB tethering
 
 ### Formula Wheel inputs, ERS dial and USB tethering
