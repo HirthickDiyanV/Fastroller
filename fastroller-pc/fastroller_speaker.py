@@ -5,8 +5,8 @@ import http.server
 import queue
 import secrets
 import socket
-import subprocess
 import threading
+import time
 import tkinter as tk
 import uuid
 
@@ -207,9 +207,56 @@ class Speaker:
     def __init__(self, app):
         self.app = app
         self.stream = self.dialog = None
+        self.controller_slot = None
         self.label = tk.StringVar(value="PC Speaker")
 
+    def controller_audio(self, sid, sock, stop_event, handoff_event, on_state):
+        from fastroller_pc import FrameData
+        stopped = threading.Event()
+        blocks = queue.Queue(12)
+
+        def publish(block):
+            try:
+                blocks.put_nowait(block)
+            except queue.Full:
+                pass
+
+        def capture_audio():
+            try:
+                capture(stopped, publish, lambda: None)
+            finally:
+                stopped.set()
+
+        worker = None
+        sock.settimeout(.5)
+        try:
+            while not stopped.is_set():
+                if any(event is not None and event.is_set() for event in (stop_event, handoff_event)):
+                    break
+                if self.controller_slot != sid:
+                    if worker is not None:
+                        break
+                    # Keep the audio socket alive while the user enables playback.
+                    time.sleep(.08)
+                    sock.sendall(bytes(15360))
+                else:
+                    if worker is None:
+                        worker = threading.Thread(target=capture_audio, daemon=True)
+                        worker.start()
+                    try:
+                        block = blocks.get(timeout=.08)
+                    except queue.Empty:
+                        block = bytes(15360)
+                    sock.sendall(block)
+                if on_state:
+                    on_state("PC Speaker", FrameData(), 0)
+        finally:
+            stopped.set()
+            if worker is not None:
+                worker.join(timeout=1)
+
     def stop(self):
+        self.controller_slot = None
         if self.stream:
             self.stream.stop.set()
             self.stream = None
@@ -238,23 +285,10 @@ class Speaker:
         url = tk.StringVar()
         address.configure(textvariable=url,state="readonly")
         address.pack(padx=18,pady=6)
-        def start(usb):
-            if self.stream and not self.stream.stop.is_set():
-                return
-            if usb:
-                slot = self.app._active_slot()
-                serial = slot.active_serial or slot.serial
-                args = [self.app.adb_path]
-                if serial and serial != "auto":
-                    args += ["-s",serial]
-                try:
-                    subprocess.run(args+["reverse","tcp:3150","tcp:3150"],timeout=3,check=True,
-                                   creationflags=subprocess.CREATE_NO_WINDOW)
-                except (OSError,subprocess.SubprocessError):
-                    status.configure(text="Connect and authorize your Android USB device.")
-                    return
-            stream = Stream(usb)
-            if not usb and stream.host.startswith("127."):
+        def start_browser():
+            self.stop()
+            stream = Stream(False)
+            if stream.host.startswith("127."):
                 status.configure(text="Connect your PC to a local network.")
                 return
             self.stream = stream
@@ -264,16 +298,32 @@ class Speaker:
             b=tk.Button(win,text=title,command=cmd,bg=panel,fg=fg,relief="flat",pady=7)
             b.pack(fill="x",padx=18,pady=3)
             return b
-        wifi=button("Start Wi-Fi sharing",lambda:start(False))
-        usb=button("Start Android USB sharing",lambda:start(True))
+        def start_controller():
+            self.stop()
+            sid = self.app.active_slot_id
+            self.app._start_connection(sid)
+            if self.app.players[sid].is_running():
+                self.controller_slot = sid
+
+        controller=button("Start controller audio",start_controller)
+        wifi=button("Start browser sharing",start_browser)
         end=button("Stop sharing",self.stop)
-        label("Scan the QR with your phone camera or copy the link into Fastroller on Android. Keep Windows playback active.",muted)
+        label("For Android, use the controller connection. For iPhone or a browser, scan the sharing QR.",muted)
         def refresh():
             stream=self.stream
             active=stream and not stream.stop.is_set()
-            for b in (wifi,usb):
+            for b in (wifi,controller):
                 b.configure(state="disabled" if active else "normal")
-            end.configure(state="normal" if active else "disabled")
+            if self.controller_slot is not None:
+                player = self.app.players[self.controller_slot]
+                if not player.is_running():
+                    self.controller_slot = None
+                else:
+                    connected = player.status_text=="CONNECTED" and player.last_mode=="PC Speaker"
+                    status.configure(text="Streaming to phone" if connected else "Open PC Speaker on Android")
+                    controller.configure(state="disabled")
+                    wifi.configure(state="disabled")
+            end.configure(state="normal" if active or self.controller_slot is not None else "disabled")
             if stream:
                 status.configure(text=f"{stream.status} · {len(stream.clients)} listening" if active else stream.status)
                 if not active:

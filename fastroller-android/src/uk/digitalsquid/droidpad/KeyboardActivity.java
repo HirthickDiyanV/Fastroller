@@ -114,6 +114,7 @@ public final class KeyboardActivity extends Activity {
         pane.setFocusableInTouchMode(true);
         scroll.addView(pane);
         setContentView(scroll);
+        EdgeToEdgeHelper.apply(this,AppTheme.bg(light),light);
         status=label(pane,"Waiting for controller connection…",16);
         pair=button(pane,"Start typing",v->{
             ModeSpec.KeyboardPeer peer=mode==null?null:mode.keyboard;

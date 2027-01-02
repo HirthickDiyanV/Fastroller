@@ -33,7 +33,8 @@ public class ModeSpec implements Serializable {
 	
 	private boolean landscape;
 	
-	public static final int LAYOUTS_KEYBOARD = 5;
+	public static final int LAYOUTS_SPEAKER = 6;
+    public static final int LAYOUTS_KEYBOARD = 5;
     public static final class KeyboardPeer {
         public final String address;
         public volatile boolean enabled;
@@ -66,7 +67,8 @@ public class ModeSpec implements Serializable {
 			return "mouse";
 		case LAYOUTS_MOUSE_ABS:
 			return "absmouse";
-		case LAYOUTS_KEYBOARD: return "keyboard";
+		case LAYOUTS_SPEAKER: return "speaker";
+        case LAYOUTS_KEYBOARD: return "keyboard";
 		case LAYOUTS_SLIDE:
 			return "slide";
 		}

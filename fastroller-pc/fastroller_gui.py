@@ -4846,6 +4846,7 @@ class FastrollerGUI(tk.Tk):
                             pad_holder=pad_holder,
                             handoff_event=handoff_ev,
                             connect_timeout=conn_to,
+                            speaker_source=lambda *params: self.speaker.controller_audio(sid, *params),
                             keyboard_permitted=lambda: self.keyboard_panel.enabled_slot == sid,
                         )
                         switching_to_usb = False

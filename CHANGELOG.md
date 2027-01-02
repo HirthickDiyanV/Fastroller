@@ -59,6 +59,12 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2p. Release v6.8.0 (2027-01-02) — PC Speaker over controller connections
+
+- Android PC Speaker uses the selected controller player’s USB (ADB), Wi-Fi or USB tethering connection. Open PC Speaker on both devices and select Start controller audio on Windows.
+- Browser listening remains available through its sharing QR.
+- Applied embedded Android window inset handling to the Keyboard tab and removed the editable speaker URL field.
+
 ## 2o. Release v6.7.0 (2027-01-02) — Keyboard over controller connections
 
 - Android Keyboard now connects as a controller mode. It uses the selected Windows player's USB (ADB), saved Wi-Fi or USB tethering route. The separate keyboard port, address prompt and PIN have been removed.

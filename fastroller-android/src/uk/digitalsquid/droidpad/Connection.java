@@ -242,6 +242,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		int numAxes = 0;
 		int numButtons = 0;
         boolean formula = false;
+        final boolean speaker = info.spec.getMode()==uk.digitalsquid.droidpad.buttons.ModeSpec.LAYOUTS_SPEAKER;
         final boolean keyboard = info.spec.getMode()==uk.digitalsquid.droidpad.buttons.ModeSpec.LAYOUTS_KEYBOARD;
         for(Item item : info.spec.getLayout()) {
             if (item instanceof uk.digitalsquid.droidpad.buttons.HudWidget &&
@@ -293,7 +294,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 			} catch (Throwable ignored) { }
 			bufferedOutput.write(
 					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC>%s<APPVER=%s><PROTO=1><WARN><SYNC>%s%s%s\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons, keyboard?"<KEYS1>":"<SUPPORTSBINARY><UDP>", appVer, formula ? "<F1HUD>" : "", wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, speaker?"<PCM1>":keyboard?"<KEYS1>":"<SUPPORTSBINARY><UDP>", appVer, formula ? "<F1HUD>" : "", wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
@@ -310,7 +311,18 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		
 		publishProgress(new Progress(STATE_CONNECTED, socket.getInetAddress().getHostAddress()));
 		
-		if (keyboard) {
+		if (speaker) {
+            try {
+                socket.setSoTimeout(3000);
+                PcSpeaker.play(dataInput);
+            } catch (IOException | RuntimeException ignored) {
+            } finally {
+                releaseActiveState(socket,null);
+                closeConnections(socket,dataInput,rawInput,dataOutput,bufferedOutput);
+            }
+            return !isCancelled();
+        }
+        if (keyboard) {
             uk.digitalsquid.droidpad.buttons.ModeSpec spec=info.spec;
             uk.digitalsquid.droidpad.buttons.ModeSpec.KeyboardPeer peer=
                 new uk.digitalsquid.droidpad.buttons.ModeSpec.KeyboardPeer(socket.getInetAddress().getHostAddress());
