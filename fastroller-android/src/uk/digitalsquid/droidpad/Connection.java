@@ -242,6 +242,7 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		int numAxes = 0;
 		int numButtons = 0;
         boolean formula = false;
+        final boolean keyboard = info.spec.getMode()==uk.digitalsquid.droidpad.buttons.ModeSpec.LAYOUTS_KEYBOARD;
         for(Item item : info.spec.getLayout()) {
             if (item instanceof uk.digitalsquid.droidpad.buttons.HudWidget &&
                     ((uk.digitalsquid.droidpad.buttons.HudWidget)item).isFormula()) formula = true;
@@ -291,8 +292,8 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 				}
 			} catch (Throwable ignored) { }
 			bufferedOutput.write(
-					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC><SUPPORTSBINARY><UDP><APPVER=%s><PROTO=1><WARN><SYNC>%s%s%s\n",
-					info.spec.getModeString(), numRawDevs, numAxes, numButtons, appVer, formula ? "<F1HUD>" : "", wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
+					String.format("<MODE>%s</MODE><MODESPEC>%d,%d,%d</MODESPEC>%s<APPVER=%s><PROTO=1><WARN><SYNC>%s%s%s\n",
+					info.spec.getModeString(), numRawDevs, numAxes, numButtons, keyboard?"<KEYS1>":"<SUPPORTSBINARY><UDP>", appVer, formula ? "<F1HUD>" : "", wifiIpTag, wantsDs4 ? "<DS4>" : "").getBytes());
 			bufferedOutput.flush();
 		} catch (IOException e) {
 			Log.e(TAG, "Error sending info to computer", e);
@@ -309,7 +310,40 @@ public class Connection extends AsyncTask<ConnectionInfo, Progress, Void> implem
 		
 		publishProgress(new Progress(STATE_CONNECTED, socket.getInetAddress().getHostAddress()));
 		
-		// Begin looping
+		if (keyboard) {
+            uk.digitalsquid.droidpad.buttons.ModeSpec spec=info.spec;
+            uk.digitalsquid.droidpad.buttons.ModeSpec.KeyboardPeer peer=
+                new uk.digitalsquid.droidpad.buttons.ModeSpec.KeyboardPeer(socket.getInetAddress().getHostAddress());
+            try {
+                socket.setSoTimeout(3000);
+                // A response to every frame also bounds the lifetime of a lost connection.
+                while (!isCancelled()) {
+                    String message=spec.keyboard==peer ?
+                        peer.messages.poll(250,java.util.concurrent.TimeUnit.MILLISECONDS) : null;
+                    byte[] bytes=message==null ? new byte[0] : message.getBytes("UTF-8");
+                    dataOutput.writeShort(bytes.length);
+                    dataOutput.write(bytes);
+                    dataOutput.flush();
+                    int reply=dataInput.readUnsignedByte();
+                    if(reply!=0x70 && reply!=0x71) break;
+                    peer.enabled=reply==0x71;
+                    if(!peer.enabled)peer.messages.clear();
+                    spec.keyboard=peer;
+                }
+            } catch(IOException ignored) {
+            } catch(InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                peer.enabled=false;
+                if(spec.keyboard==peer)spec.keyboard=null;
+                peer.messages.clear();
+                releaseActiveState(socket,null);
+                closeConnections(socket,dataInput,rawInput,dataOutput,bufferedOutput);
+            }
+            return !isCancelled();
+        }
+
+        // Begin looping
 		boolean sendBinary = false;
 		boolean wantUdp = false;
 		DatagramSocket udpSocket = null;

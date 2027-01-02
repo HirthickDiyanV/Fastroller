@@ -1,19 +1,7 @@
-"""One-session Android keyboard and focus-scoped Windows key tester."""
-import ipaddress
-import json
-import secrets
-import socket
-import time
+"""Controller keyboard permissions and focus-scoped Windows key tester."""
 import tkinter as tk
-from tkinter import messagebox
+from fastroller_pc import KEYBOARD_SPECIAL as SPECIAL
 
-from fastroller_pc import WinMouseKeyboard
-from fastroller_qr import get_local_lan_ip
-
-PORT = 3153
-SPECIAL = dict(Backspace=8, Tab=9, Enter=13, Esc=27, Space=32, End=35, Home=36,
-               Left=37, Up=38, Right=39, Down=40, Delete=46)
-SPECIAL.update({f"F{i}":111+i for i in range(1,13)})
 ROWS = [
     "Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 Delete",
     "\u0060 1 2 3 4 5 6 7 8 9 0 - = Backspace",
@@ -31,10 +19,9 @@ BASE = "\u00601234567890-=[]\\;',./"
 
 
 class KeyboardPanel:
-    def __init__(self, parent):
-        self.io = WinMouseKeyboard()
-        self.listener = self.peer = None
-        self.authorized = False
+    def __init__(self, parent, app):
+        self.app = app
+        self.enabled_slot = None
         self.highlights = {}
         self.cells = {}
         bg = "#10141c"
@@ -45,11 +32,11 @@ class KeyboardPanel:
             label.pack(fill="x",pady=3)
             return label
         line("Keyboard",19,"#f4f7ff")
-        line("Android  •  Open Keyboard on your phone and enter the PC address and PIN.",10,"#c1ccde")
-        line("Use trusted Wi-Fi only. Typing is unencrypted. Avoid passwords.",10,"#ffcb80")
+        line("Open Keyboard on Android. Use the same player and connection as your controller.",10,"#c1ccde")
+        line("Use USB or trusted Wi-Fi. Typing goes to the focused app. Avoid passwords.",10,"#ffcb80")
         bar = tk.Frame(body,bg=bg)
         bar.pack(fill="x",pady=10)
-        self.toggle = tk.Button(bar,text="Start pairing",command=self.toggle_pair,
+        self.toggle = tk.Button(bar,text="Enable typing",command=self.toggle_typing,
                                 bg="#77e4c4",fg="#10212c",relief="flat",padx=14,pady=6)
         self.toggle.pack(side="left")
         self.status = tk.Label(bar,bg=bg,fg="#ffffff",font=("Segoe UI",11,"bold"),text="Off")
@@ -65,6 +52,41 @@ class KeyboardPanel:
         self.board.bind("<KeyPress>",self.press)
         self.board.bind("<KeyRelease>",self.release)
         self.board.bind("<Unmap>",self.clear)
+
+        self.refresh()
+
+    def toggle_typing(self):
+        if self.enabled_slot is not None:
+            self.stop()
+            return
+        sid = self.app.active_slot_id
+        self.app._start_connection(sid)
+        if self.app.players[sid].is_running():
+            self.enabled_slot = sid
+            self.toggle.config(text="Disable typing")
+            self.board.focus_set()
+
+    def stop(self):
+        self.enabled_slot = None
+        self.toggle.config(text="Enable typing")
+
+    def refresh(self):
+        sid = self.enabled_slot
+        if sid is None:
+            text = f"Off  •  P{self.app.active_slot_id}"
+        else:
+            player = self.app.players[sid]
+            if not player.is_running():
+                self.stop()
+                text = "Disconnected"
+            elif player.status_text=="CONNECTED" and player.last_mode=="Keyboard":
+                route = player.live_cfg.active_transport
+                text = f"P{sid}  •  {route}  •  Ready"
+            else:
+                text = f"P{sid}  •  Waiting for Android Keyboard"
+        if text != self.status.cget("text"):
+            self.status.config(text=text)
+        self.board.after(350,self.refresh)
 
     def draw(self,event):
         b = self.board
@@ -136,106 +158,3 @@ class KeyboardPanel:
     def release(self,e):
         self.fade(self.key(e))
         return "break"
-
-    def stop(self,reason="Off"):
-        for sock in (self.listener,self.peer):
-            if sock:
-                sock.close()
-        self.listener = self.peer = None
-        self.authorized = False
-        self.buffer = b""
-        self.pin = ""
-        self.toggle.config(text="Start pairing")
-        self.status.config(text=reason)
-
-    def toggle_pair(self):
-        if self.listener or self.peer:
-            self.stop()
-            return
-        try:
-            ip = get_local_lan_ip()
-            if not ipaddress.ip_address(ip).is_private or ip.startswith("127."):
-                raise OSError("Join a private Wi-Fi network first")
-            self.start(ip)
-        except OSError as exc:
-            self.stop(str(exc))
-
-    def start(self,ip):
-        try:
-            self.listener = socket.socket()
-            self.listener.bind((ip,PORT))
-            self.listener.listen(1)
-            self.listener.setblocking(False)
-        except OSError as exc:
-            self.stop(str(exc))
-            return
-        self.pin = f"{secrets.randbelow(100000000):08d}"
-        self.toggle.config(text="Stop")
-        self.status.config(text=f"{ip}     PIN  {self.pin}     •  2 minutes")
-        self.deadline = time.monotonic()+120
-        self.poll(self.listener)
-
-    def poll(self,session):
-        if session is not self.listener and session is not self.peer:
-            return
-        try:
-            if time.monotonic()>self.deadline:
-                self.stop("Timed out")
-                return
-            if self.listener:
-                self.peer,_ = self.listener.accept()
-                self.listener.close()
-                self.listener = None
-                session = self.peer
-                self.peer.setblocking(False)
-                self.buffer = b""
-                self.deadline = time.monotonic()+8
-            data = self.peer.recv(4096)
-            if not data:
-                self.stop("Disconnected")
-                return
-            self.buffer += data
-            while b"\n" in self.buffer:
-                raw,self.buffer = self.buffer.split(b"\n",1)
-                if not self.authorized:
-                    if not secrets.compare_digest(raw,self.pin.encode()):
-                        self.stop("Incorrect PIN. Start again.")
-                        return
-                    host = self.peer.getpeername()[0]
-                    allowed = messagebox.askyesno("Android keyboard",
-                        f"Allow {host} to type into the focused Windows app until disconnected?",
-                        parent=self.board,default="no")
-                    if self.peer is not session:
-                        return
-                    if not allowed:
-                        self.stop("Declined")
-                        return
-                    self.peer.sendall(b"OK\n")
-                    self.authorized = True
-                    self.status.config(text="Connected  •  "+host)
-                    if self.board.winfo_viewable():
-                        self.board.focus_set()
-                else:
-                    self.handle(json.loads(raw))
-                self.deadline = time.monotonic()+30
-            if len(self.buffer)>8192:
-                self.stop("Message too long")
-                return
-        except BlockingIOError:
-            pass
-        except (OSError,ValueError,TypeError,RecursionError):
-            self.stop("Disconnected")
-            return
-        self.board.after(12 if self.authorized else 80,self.poll,session)
-
-    def handle(self,msg):
-        if not isinstance(msg,dict):
-            raise ValueError()
-        key = SPECIAL.get(msg.get("key"))
-        text = msg.get("text")
-        if key:
-            self.io.send_keys([(key,True),(key,False)])
-        elif isinstance(text,str) and 0<len(text)<=1024 and all(ord(c)>=32 for c in text):
-            self.io.type_text(text)
-        elif msg!={"ping":1}:
-            raise ValueError()

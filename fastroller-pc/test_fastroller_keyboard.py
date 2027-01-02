@@ -1,4 +1,6 @@
-import socket, time, tkinter as tk, unittest
+import time, tkinter as tk, unittest
+import struct, threading
+import fastroller_pc as fp
 from unittest.mock import patch, Mock
 import fastroller_keyboard as kb
 
@@ -6,8 +8,9 @@ class TestKeyboard(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
         self.root.geometry("840x480")
-        self.panel = kb.KeyboardPanel(self.root)
-        self.panel.io = Mock()
+        self.app = Mock(active_slot_id=1)
+        self.app.players = {1:Mock()}
+        self.panel = kb.KeyboardPanel(self.root,self.app)
         self.root.update()
         self.addCleanup(self.root.destroy)
         self.addCleanup(self.panel.stop)
@@ -18,39 +21,36 @@ class TestKeyboard(unittest.TestCase):
             self.root.update()
             time.sleep(.005)
 
-    def connect(self):
-        with patch.object(kb,"PORT",0):
-            self.panel.start("127.0.0.1")
-        sock=socket.create_connection(self.panel.listener.getsockname(),timeout=1)
-        self.addCleanup(sock.close)
-        return sock
+    def test_controller_route(self):
+        panel = self.panel
+        panel.toggle_typing()
+        self.app._start_connection.assert_called_once_with(1)
+        self.assertEqual(panel.enabled_slot,1)
+        panel.stop()
+        self.assertIsNone(panel.enabled_slot)
 
-    def test_pairing(self):
-        p=self.panel
-        sock=self.connect()
-        sock.sendall(b'wrong\n{"key":"Enter"}\n')
-        self.pump()
-        self.assertFalse(p.authorized)
-        self.assertFalse(p.io.send_keys.called)
-        sock=self.connect()
-        sock.sendall((p.pin+"\n").encode())
-        with patch.object(kb.messagebox,"askyesno",return_value=False):
-            self.pump()
-        self.assertFalse(p.authorized)
-        sock=self.connect()
-        sock.sendall((p.pin+"\n").encode())
-        with patch.object(kb.messagebox,"askyesno",return_value=True):
-            self.pump()
-        self.assertEqual(sock.recv(3),b'OK\n')
-        sock.sendall(b'{"key":"F5"}\n{"text":"')
-        self.pump(.05)
-        sock.sendall('Hello 🌍"}\n'.encode())
-        self.pump()
-        p.io.send_keys.assert_called_once_with([(116,True),(116,False)])
-        p.io.type_text.assert_called_once_with('Hello 🌍')
-        sock.close()
-        self.pump()
-        self.assertFalse(p.authorized)
+    def test_stream(self):
+        events = [b'',b'{"key":"F5"}','{"text":"Hello 🌍"}'.encode(),b'{"key":"Enter"}']
+        raw = b''.join(struct.pack(">H",len(e))+e for e in events)
+        handoff = threading.Event()
+        sock = Mock()
+        sock.recv.side_effect = [raw[:1],raw[1:5],raw[5:]]
+        def ack(value):
+            if sock.sendall.call_count==4:
+                handoff.set()
+        sock.sendall.side_effect = ack
+        with patch.object(fp,"WinMouseKeyboard") as io:
+            fp.keyboard_session(sock,fp.BufferedSocketReader(sock),
+                Mock(side_effect=[True,True,True,False]),None,handoff,None)
+            io.return_value.send_keys.assert_called_once_with([(116,True),(116,False)])
+            io.return_value.type_text.assert_called_once_with("Hello 🌍")
+        self.assertEqual([c.args[0] for c in sock.sendall.call_args_list],[b'q',b'q',b'q',b'p'])
+
+    def test_oversized_frame(self):
+        sock = Mock()
+        sock.recv.return_value = struct.pack(">H",8193)
+        with self.assertRaises(ValueError):
+            fp.keyboard_session(sock,fp.BufferedSocketReader(sock),None,None,None,None)
 
     def test_focus(self):
         p=self.panel

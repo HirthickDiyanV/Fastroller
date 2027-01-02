@@ -34,11 +34,12 @@ from typing import List, Optional, Tuple
 import json
 from fastroller_f1 import Dashboard, shift_lights
 
-APP_VERSION = "6.6.0"
+APP_VERSION = "6.7.0"
 # Shared button IDs 64+ with Android and the web layout editor.
 KEY_CODES = dict(enumerate([65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 32, 13, 38, 40, 37, 39],64))
 KEY_NAMES = ['KEY_A', 'KEY_B', 'KEY_C', 'KEY_D', 'KEY_E', 'KEY_F', 'KEY_G', 'KEY_H', 'KEY_I', 'KEY_J', 'KEY_K', 'KEY_L', 'KEY_M', 'KEY_N', 'KEY_O', 'KEY_P', 'KEY_Q', 'KEY_R', 'KEY_S', 'KEY_T', 'KEY_U', 'KEY_V', 'KEY_W', 'KEY_X', 'KEY_Y', 'KEY_Z', 'KEY_0', 'KEY_1', 'KEY_2', 'KEY_3', 'KEY_4', 'KEY_5', 'KEY_6', 'KEY_7', 'KEY_8', 'KEY_9', 'KEY_F1', 'KEY_F2', 'KEY_F3', 'KEY_F4', 'KEY_F5', 'KEY_F6', 'KEY_F7', 'KEY_F8', 'KEY_F9', 'KEY_F10', 'KEY_F11', 'KEY_F12', 'KEY_SPACE', 'KEY_ENTER', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT']
 PROTOCOL_VERSION = 1
+MODE_KEYBOARD = 5
 MODE_JS = 1
 MODE_ABSMOUSE = 2
 MODE_MOUSE = 3
@@ -726,7 +727,9 @@ def parse_mode_line(line: str) -> Tuple[int, int, int, int, bool]:
         raise ValueError(f"Invalid mode handshake line: {line!r}")
 
     mode_str = m_mode.group(1)
-    if mode_str.startswith("mouse"):
+    if mode_str == "keyboard":
+        mode_type = MODE_KEYBOARD
+    elif mode_str.startswith("mouse"):
         mode_type = MODE_MOUSE
     elif mode_str.startswith("absmouse"):
         mode_type = MODE_ABSMOUSE
@@ -1909,6 +1912,50 @@ def apply_steering_override(
     return lx, ly, rem_sliders, gyro_zero, tilt_zero
 
 
+KEYBOARD_SPECIAL = dict(Backspace=8, Tab=9, Enter=13, Esc=27, Space=32, End=35, Home=36,
+                        Left=37, Up=38, Right=39, Down=40, Delete=46)
+KEYBOARD_SPECIAL.update({f"F{i}":111+i for i in range(1,13)})
+
+
+def keyboard_session(sock, reader, permitted, stop_event, handoff_event, on_state):
+    """Reliable keyboard frames on the controller TCP channel. Zero length is a heartbeat."""
+    io = WinMouseKeyboard()
+    sock.settimeout(2)
+    previous = False
+    last_update = 0
+    def stopped():
+        return any(event is not None and event.is_set() for event in (stop_event,handoff_event))
+    while not stopped():
+        size, = struct.unpack(">H", reader.read_exact(2))
+        if size>8192:
+            raise ValueError("Invalid keyboard frame")
+        raw = reader.read_exact(size) if size else b""
+        if stopped():
+            break
+        allowed = bool(permitted and permitted())
+        if raw and allowed and previous:
+            try:
+                msg = json.loads(raw)
+                if not isinstance(msg,dict):
+                    raise ValueError()
+                key = KEYBOARD_SPECIAL.get(msg.get("key"))
+                text = msg.get("text")
+                if key:
+                    io.send_keys([(key,True),(key,False)])
+                elif isinstance(text,str) and 0<len(text)<=1024 and all(ord(c)>=32 for c in text):
+                    io.type_text(text)
+                else:
+                    raise ValueError()
+            except (ValueError,TypeError,RecursionError):
+                raise ValueError("Invalid keyboard input") from None
+        sock.sendall(b"q" if allowed else b"p")
+        previous = allowed
+        now = time.monotonic()
+        if on_state and now-last_update>.2:
+            on_state("Keyboard",FrameData(),0.0)
+            last_update = now
+
+
 def run_session(
     host: str,
     port: int,
@@ -1921,6 +1968,7 @@ def run_session(
     pad_holder: Optional[Dict[str, object]] = None,
     handoff_event=None,
     connect_timeout: float = 2.5,
+    keyboard_permitted=None,
 ) -> None:
     sock = socket.create_connection((host, port), timeout=connect_timeout)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -1979,6 +2027,14 @@ def run_session(
     supports_sync = "<SYNC>" in mode_line
     is_usb = host in ("127.0.0.1", "localhost", "::1")
     _set_low_delay_tos(sock)
+    if mode_type == MODE_KEYBOARD:
+        with sock:
+            if "<KEYS1>" not in mode_line:
+                raise ValueError("Unsupported keyboard version")
+            cfg.active_transport = "TCP (USB)" if is_usb else "TCP"
+            cfg.jitter_ms = 0.0
+            keyboard_session(sock,reader,keyboard_permitted,stop_event,handoff_event,on_state)
+        return
 
     udp_sock: Optional[socket.socket] = None
     last_udp_seq = 0

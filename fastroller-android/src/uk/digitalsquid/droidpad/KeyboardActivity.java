@@ -6,20 +6,37 @@ import android.text.*;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
-import java.io.*;
-import java.net.*;
-import java.util.concurrent.*;
+import android.content.*;
+import android.os.IBinder;
+import uk.digitalsquid.droidpad.buttons.ModeSpec;
+import uk.digitalsquid.droidpad.buttons.Layout;
 import org.json.JSONObject;
 
 public final class KeyboardActivity extends Activity {
-    private EditText host, pin, input;
+    private EditText input;
     private android.widget.Button pair;
     private TextView status;
     private LinearLayout pane, controls;
     private boolean light, ready, changing;
     private CheckBox live;
-    private Socket session;
-    private ArrayBlockingQueue<String> outgoing;
+    private BGService service;
+    private ModeSpec mode;
+    private ModeSpec.KeyboardPeer target;
+    private boolean bound;
+    private final ServiceConnection connection=new ServiceConnection(){
+        @Override public void onServiceConnected(ComponentName name,IBinder binder){
+            if(!bound)return;
+            service=((BGService.LocalBinder)binder).getService();
+            ModeSpec request=new ModeSpec();
+            request.setMode(ModeSpec.LAYOUTS_KEYBOARD);
+            request.setLayout(new Layout("Keyboard","Phone keyboard",1,1));
+            mode=service.onModeChosen(request);
+        }
+        @Override public void onServiceDisconnected(ComponentName name){
+            service=null;
+            mode=null;
+        }
+    };
     private int pad;
 
     private TextView label(LinearLayout parent,String title,int size){
@@ -97,12 +114,17 @@ public final class KeyboardActivity extends Activity {
         pane.setFocusableInTouchMode(true);
         scroll.addView(pane);
         setContentView(scroll);
-        status=label(pane,"On Windows, open Keyboard and tap Start pairing.",16);
-        host=field(pane,"PC address",InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        host.setText(getPreferences(0).getString("address",""));
-        pin=field(pane,"8-digit PIN",InputType.TYPE_CLASS_NUMBER);
-        pin.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
-        pair=button(pane,"Connect",v->{if(session==null)connect();else close("Disconnected");});
+        status=label(pane,"Waiting for controller connection…",16);
+        pair=button(pane,"Start typing",v->{
+            ModeSpec.KeyboardPeer peer=mode==null?null:mode.keyboard;
+            if(ready)stopTyping();
+            else if(peer!=null && peer==target && peer.enabled){
+                ready=true;
+                controls.setVisibility(View.VISIBLE);
+                pair.setText("Pause typing");
+            }
+        });
+        pair.setVisibility(View.GONE);
         pair.setBackgroundColor(0xff77e4c4);
         pair.setTextColor(0xff10212c);
         controls=new LinearLayout(this);
@@ -149,7 +171,7 @@ public final class KeyboardActivity extends Activity {
             for(String name:group.split(" "))button(row,name,v->{flush();key(name);});
         }
         controls.setVisibility(View.GONE);
-        label(pane,"Trusted Wi-Fi only. Typing is unencrypted. Avoid passwords. Leaving this tab disconnects.",14);
+        label(pane,"On Windows, open Keyboard and enable typing for your controller player. Use USB or trusted Wi-Fi. Avoid passwords. Leaving this tab disconnects.",14);
         pane.requestFocus();
     }
 
@@ -163,79 +185,59 @@ public final class KeyboardActivity extends Activity {
         send("{\"text\":"+JSONObject.quote(text)+"}");
     }
     private void send(String msg){
-        if(ready && !outgoing.offer(msg))close("Connection too slow. Pair again.");
+        if(!ready)return;
+        if(mode==null || target==null || mode.keyboard!=target || !target.enabled ||
+                !target.messages.offer(msg))stopTyping();
     }
-
-    private void connect(){
-        String ip=host.getText().toString().trim(), code=pin.getText().toString();
-        if(!ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}") || !code.matches("[0-9]{8}")){
-            status.setText("Enter the PC IPv4 address and 8-digit PIN.");
-            return;
-        }
-        Socket socket=session=new Socket();
-        ArrayBlockingQueue<String> queue=outgoing=new ArrayBlockingQueue<>(128);
-        status.setText("Connecting… Approve on Windows.");
-        pair.setText("Cancel");
-        pin.setText("");
+    private void stopTyping(){
+        ready=false;
+        if(target!=null)target.messages.clear();
+        input.setText("");
         pane.requestFocus();
-        hideIme();
-        new Thread(()->{
-            try{
-                socket.connect(new InetSocketAddress(ip,3153),5000);
-                socket.setTcpNoDelay(true);
-                socket.setSoTimeout(60000);
-                OutputStream out=socket.getOutputStream();
-                InputStream in=socket.getInputStream();
-                out.write((code+"\n").getBytes("UTF-8"));
-                if(in.read()!='O'||in.read()!='K'||in.read()!='\n')return;
-                runOnUiThread(()->{
-                    if(session!=socket)return;
-                    ready=true;
-                    getPreferences(0).edit().putString("address",ip).apply();
-                    status.setText("Connected to "+ip);
-                    host.setVisibility(View.GONE);
-                    pin.setVisibility(View.GONE);
-                    controls.setVisibility(View.VISIBLE);
-                    pair.setText("Disconnect");
-                });
-                socket.setSoTimeout(1);
-                while(!socket.isClosed()){
-                    String data=queue.poll(1,TimeUnit.SECONDS);
-                    if(data==null){
-                        try{if(in.read()==-1)break;}catch(SocketTimeoutException ignored){}
-                        data="{\"ping\":1}";
-                    }
-                    out.write((data+"\n").getBytes("UTF-8"));
-                }
-            }catch(Exception ignored){
-            }finally{
-                try{socket.close();}catch(IOException ignored){}
-                runOnUiThread(()->{
-                    if(session==socket)close(ready?"Disconnected":"Check PC address, PIN and approval. Start pairing again.");
-                });
-            }
-        },"Phone keyboard").start();
-    }
-
-    private void hideIme(){
+        controls.setVisibility(View.GONE);
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(pane.getWindowToken(),0);
     }
-    private void close(String message){
-        ready=false;
-        if(session!=null)try{session.close();}catch(IOException ignored){}
-        session=null;
-        outgoing=null;
-        status.setText(message);
-        pair.setText("Connect");
-        input.setText("");
-        controls.setVisibility(View.GONE);
-        host.setVisibility(View.VISIBLE);
-        pin.setVisibility(View.VISIBLE);
-        pane.requestFocus();
-        hideIme();
+    private final Runnable refresh=new Runnable(){
+        @Override public void run(){
+            if(!bound)return;
+            ModeSpec.KeyboardPeer peer=mode==null?null:mode.keyboard;
+            boolean enabled=peer!=null && peer.enabled;
+            if(ready && (!enabled || peer!=target))stopTyping();
+            target=peer;
+            String address=peer==null?"":peer.address;
+            String destination="127.0.0.1".equals(address)?"USB / ADB":address;
+            String title=peer==null?"Waiting for controller connection…":
+                enabled?"Connected  •  "+destination:"Connected  •  Enable typing on Windows";
+            if(!title.contentEquals(status.getText()))status.setText(title);
+            pair.setVisibility(enabled?View.VISIBLE:View.GONE);
+            if(!ready && enabled)pair.setText("Type on "+destination);
+            pane.postDelayed(this,200);
+        }
+    };
+    @Override protected void onResume(){
+        super.onResume();
+        ((App)getApplication()).setServiceRequired(true);
+        Intent intent=new Intent(getApplicationContext(),BGService.class);
+        getApplicationContext().startService(intent);
+        bound=getApplicationContext().bindService(intent,connection,BIND_AUTO_CREATE);
+        if(!bound)getApplicationContext().stopService(intent);
+        if(bound)pane.post(refresh);
+        else status.setText("Could not start controller service");
     }
     @Override protected void onPause(){
-        if(session!=null)close("Disconnected");
+        pane.removeCallbacks(refresh);
+        stopTyping();
+        target=null;
+        mode=null;
+        pair.setVisibility(View.GONE);
+        ((App)getApplication()).setServiceRequired(false);
+        if(service!=null)service.disconnectAndStop();
+        if(bound){
+            getApplicationContext().unbindService(connection);
+            if(service==null)getApplicationContext().stopService(new Intent(this,BGService.class));
+        }
+        bound=false;
+        service=null;
         super.onPause();
     }
 }

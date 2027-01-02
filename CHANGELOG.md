@@ -59,6 +59,12 @@ Replaces the expired 2012 `droidpad.sys` KMDF 1.09 driver (which fails on Window
 
 ---
 
+## 2o. Release v6.7.0 (2027-01-02) — Keyboard over controller connections
+
+- Android Keyboard now connects as a controller mode. It uses the selected Windows player's USB (ADB), saved Wi-Fi or USB tethering route. The separate keyboard port, address prompt and PIN have been removed.
+- Open Keyboard on Android, choose Enable typing on Windows, then tap Type on the phone after checking the destination. Switching modes or losing the connection clears unsent input. The Windows tester remains available with typing disabled.
+- Keyboard frames use reliable TCP. Gamepad traffic keeps its existing transport. Use USB or a trusted network and avoid sensitive text. Update both apps together.
+
 ## 2n. Release v6.6.0 (2027-01-02) — Native Android keyboard and Windows key tester
 
 - Added a native Android Keyboard tab for live typing, sending a line of text, arrow keys, navigation, and F1–F12.

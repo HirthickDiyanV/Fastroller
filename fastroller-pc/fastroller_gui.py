@@ -1803,7 +1803,7 @@ class FastrollerGUI(tk.Tk):
         self._build_connection_tab(tab_connection)
         self._build_controller_tab(tab_ctrl)
         self._build_slideshow_tab(tab_slide)
-        self.keyboard_panel = KeyboardPanel(self._tab_keyboard)
+        self.keyboard_panel = KeyboardPanel(self._tab_keyboard,self)
         self.speaker.show(self._tab_speaker)
         self._build_mic_tab(tab_mic)
         self._build_webcam_tab(tab_cam)
@@ -4846,6 +4846,7 @@ class FastrollerGUI(tk.Tk):
                             pad_holder=pad_holder,
                             handoff_event=handoff_ev,
                             connect_timeout=conn_to,
+                            keyboard_permitted=lambda: self.keyboard_panel.enabled_slot == sid,
                         )
                         switching_to_usb = False
                         if sl.stop_event.is_set():
@@ -4933,6 +4934,8 @@ class FastrollerGUI(tk.Tk):
 
     def _stop_connection(self, slot_id: Optional[int] = None) -> None:
         sid = self.active_slot_id if slot_id is None else slot_id
+        if self.keyboard_panel.enabled_slot == sid:
+            self.keyboard_panel.stop()
         sl = self.players[sid]
         self.iphone.disconnect(sid)
         sl.stop_event.set()
